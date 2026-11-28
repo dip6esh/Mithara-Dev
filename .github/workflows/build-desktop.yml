@@ -12,22 +12,48 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: desktop
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
-      # Builds the installer, and publishes it (with the update info file) as a Release named after
-      # the version in desktop/package.json. Raise that version number before every release.
-      - run: npm run release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install
+        working-directory: desktop
+        run: npm install
+
+      - name: Build the installers
+        working-directory: desktop
+        run: npm run dist
+
+      # The in-app updater needs latest.yml next to the installer. electron-builder writes it; if it ever
+      # doesn't, this creates it. Also reads the version from desktop/package.json for the Release name.
+      - name: Prepare update info
+        working-directory: desktop
+        shell: bash
+        run: |
+          node scripts/make-latest-yml.js
+          echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+          ls -la dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: Mithara-Admin-Windows
           path: |
             desktop/dist/*.exe
+            desktop/dist/*.blockmap
+            desktop/dist/latest.yml
+
+      # Creates (or updates) the Release "v<version>" with the installer AND latest.yml.
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Mithara Admin ${{ env.VERSION }}
+          make_latest: true
+          fail_on_unmatched_files: false
+          files: |
+            desktop/dist/Mithara-Admin-Setup-*.exe
+            desktop/dist/Mithara-Admin-Portable-*.exe
+            desktop/dist/*.blockmap
+            desktop/dist/latest.yml

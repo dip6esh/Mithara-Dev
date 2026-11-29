@@ -24,13 +24,13 @@ export const ROLE_INFO: Record<AppRole, { label: string; short: string; descript
     label: "Manager",
     short: "Runs the day",
     description:
-      "Dashboard, orders, kitchen, customers, invoices, revenue and menu. Can cancel orders and undo payments. No settings or staff.",
+      "Dashboard, orders, kitchen, customers, invoices, refunds, revenue and menu. Can cancel orders and undo payments. No settings or staff.",
   },
   counter: {
     label: "Counter / Biller",
     short: "Billing",
     description:
-      "Creates walk-in orders, takes payment, hands orders over and prints invoices. Cannot cancel or undo.",
+      "Creates walk-in orders, takes payment, hands orders over, prints invoices and records refunds. Cannot cancel or undo orders.",
   },
   kitchen: {
     label: "Kitchen",
@@ -41,7 +41,7 @@ export const ROLE_INFO: Record<AppRole, { label: string; short: string; descript
     label: "Delivery",
     short: "Deliveries",
     description:
-      "Sees delivery orders with address and phone, and marks them handed over (recording cash or UPI collected).",
+      "Sees delivery orders with address and phone, marks them handed over (recording cash or UPI collected), collects returned items and can pay a refund at the door.",
   },
 };
 
@@ -52,6 +52,7 @@ export type AdminSection =
   | "kitchen"
   | "customers"
   | "invoices"
+  | "returns"
   | "revenue"
   | "menu"
   | "staff"
@@ -64,6 +65,7 @@ const SECTION_ACCESS: Record<AdminSection, AppRole[]> = {
   kitchen: ["owner", "manager", "kitchen"],
   customers: ["owner", "manager"],
   invoices: ["owner", "manager", "counter"],
+  returns: ["owner", "manager", "counter"],
   revenue: ["owner", "manager"],
   menu: ["owner", "manager"],
   staff: ["owner"],

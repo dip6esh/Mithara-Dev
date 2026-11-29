@@ -37,3 +37,4 @@ export function useCachedState<T>(key: string, initial: T) {
   );
   return [value, set] as const;
 }
+export const RETURNS_CACHE_KEY = "admin:returns:cases";

@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { FileText, Undo2 } from "lucide-react";
+import { formatINR } from "../../lib/enquiry";
+import {
+  METHOD_LABEL,
+  REASON_LABEL,
+  STATUS_LABEL,
+  fetchCasesForOrder,
+  remainingQtyByItem,
+  type ReturnCase,
+} from "../../lib/returns";
+import type { Order } from "../../lib/types";
+import { ReturnCaseDialog } from "./ReturnCaseDialog";
+
+/**
+ * Inside an order's detail window (paid and handed over): its refunds so far, and a button to record a
+ * new return / refund. Shown to the Owner, Managers and the Counter only (the parent decides).
+ */
+export function OrderReturnsPanel({ order }: { order: Order }) {
+  const [cases, setCases] = useState<ReturnCase[]>([]);
+  const [open, setOpen] = useState(false);
+
+  const load = useCallback(() => {
+    fetchCasesForOrder(order.id)
+      .then(setCases)
+      .catch(() => setCases([]));
+  }, [order.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Something can still be refunded or replaced while any item has quantity left.
+  const anyLeft = Object.values(remainingQtyByItem(order, cases)).some((q) => q > 0);
+  const live = cases.filter((c) => c.status !== "cancelled");
+
+  return (
+    <div className="mt-3 rounded-xl border border-neutral-800 bg-neutral-900/50 p-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-neutral-100">Returns, refunds &amp; replacements</p>
+          <p className="text-xs text-neutral-400">
+            {live.length === 0 ? "Nothing refunded on this order." : `${live.length} case${live.length > 1 ? "s" : ""} on this order`}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!anyLeft}
+          onClick={() => setOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/50 px-3.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Undo2 className="h-3.5 w-3.5" />
+          Refund / replace
+        </button>
+      </div>
+
+      {cases.length > 0 && (
+        <ul className="mt-3 space-y-2">
+          {cases.map((c) => (
+            <li key={c.id} className="rounded-lg border border-neutral-800 bg-neutral-950/40 px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-neutral-100">
+                  {c.case_number} · {c.resolution === "replacement" ? "Replacement" : formatINR(c.amount_inr)}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                    c.status === "completed"
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : c.status === "pending_refund"
+                        ? "bg-amber-500/15 text-amber-300"
+                        : "bg-neutral-700/60 text-neutral-300"
+                  }`}
+                >
+                  {STATUS_LABEL[c.status]}
+                </span>
+              </div>
+              <p className="mt-1 text-neutral-400">
+                {REASON_LABEL[c.reason]} ·{" "}
+                {(c.order_return_items ?? []).map((i) => `${i.qty}× ${i.name}`).join(", ")}
+              </p>
+              {c.resolution === "replacement" && (
+                <p className="mt-1 text-neutral-400">
+                  New order {c.replacement?.order_number ?? "—"}
+                  {c.status === "pending_replacement" ? " · waiting to be handed over" : ""}
+                </p>
+              )}
+              {c.pickup_required && c.status !== "cancelled" && (
+                <p className="mt-1 text-neutral-400">
+                  Old item pickup:{" "}
+                  {c.pickup_status === "picked_up"
+                    ? `collected${c.pickup_by_name ? ` by ${c.pickup_by_name}` : ""}`
+                    : "waiting for the delivery team"}
+                </p>
+              )}
+              {c.refund_at_door && c.status === "pending_refund" && (
+                <p className="mt-1 text-amber-300/90">To be refunded at the door by the delivery person.</p>
+              )}
+              {c.status === "completed" && c.resolution !== "replacement" && (
+                <p className="mt-1 text-neutral-400">
+                  Paid by {c.order_refunds?.[0] ? METHOD_LABEL[c.order_refunds[0].method] : "—"}
+                  {c.order_refunds?.[0]?.reference ? ` (${c.order_refunds[0].reference})` : ""}
+                  {c.order_refunds?.[0]?.paid_from && c.order_refunds[0].paid_from !== "business"
+                    ? ` · by ${c.order_refunds[0].paid_by_name ?? "delivery"} at the door`
+                    : ""}
+                  {c.credit_notes?.[0] && (
+                    <>
+                      {" · "}
+                      <Link
+                        to="/credit-note/$creditNoteId"
+                        params={{ creditNoteId: c.credit_notes[0].id }}
+                        className="inline-flex items-center gap-1 font-semibold text-amber-300 hover:underline"
+                      >
+                        <FileText className="h-3 w-3" />
+                        {c.credit_notes[0].credit_note_number}
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
+              {c.status === "pending_refund" && !c.refund_at_door && (
+                <p className="mt-1 text-amber-300/90">Waiting to be paid — see Returns.</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {open && (
+        <ReturnCaseDialog
+          order={order}
+          onClose={() => setOpen(false)}
+          onDone={() => {
+            setOpen(false);
+            load();
+          }}
+        />
+      )}
+    </div>
+  );
+}

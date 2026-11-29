@@ -34,8 +34,9 @@ import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { OrderProgress } from "../../components/admin/OrderProgress";
 import { describeAction, type PendingAction } from "../../lib/orderActions";
 import { useAuth } from "../../lib/auth";
-import { canReverseOrders } from "../../lib/roles";
+import { canAccess, canReverseOrders } from "../../lib/roles";
 import { withSortedItems } from "../../lib/orderItems";
+import { OrderReturnsPanel } from "../../components/admin/OrderReturnsPanel";
 
 /** The note a customer typed at checkout. Manual orders keep their item text in `notes`, so ignore a note that just repeats an item. */
 function customerNote(o: Order): string | null {
@@ -112,6 +113,8 @@ function AdminOrdersPage() {
   // Cancel, restore and the "undo" actions belong to the Owner and Managers; a Counter / Biller cannot do them.
   const { roles } = useAuth();
   const canReverse = canReverseOrders(roles);
+  // Refunds: Owner, Manager and Counter.
+  const canRefund = canAccess(roles, "returns");
 
   // Manual order modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -892,12 +895,18 @@ function AdminOrdersPage() {
                   })()}
 
                   {selectedOrder.status === "completed" && (
-                    <p className="text-sm text-neutral-300">
-                      Handed over · {paymentSummary(selectedOrder).label} ({paymentSummary(selectedOrder).detail})
-                      {selectedOrder.paid_at
-                        ? ` · ${new Date(selectedOrder.paid_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`
-                        : ""}
-                    </p>
+                    <>
+                      <p className="text-sm text-neutral-300">
+                        Handed over · {paymentSummary(selectedOrder).label} ({paymentSummary(selectedOrder).detail})
+                        {selectedOrder.paid_at
+                          ? ` · ${new Date(selectedOrder.paid_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`
+                          : ""}
+                      </p>
+                      {/* Owner, Manager and Counter can record a return / refund once the order is paid and handed over. */}
+                      {selectedOrder.payment_status === "paid" && canRefund && (
+                        <OrderReturnsPanel key={selectedOrder.id} order={selectedOrder} />
+                      )}
+                    </>
                   )}
 
                   {selectedOrder.status === "pending_payment" && (

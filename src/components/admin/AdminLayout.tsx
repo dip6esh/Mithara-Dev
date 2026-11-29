@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Truck,
+  Undo2,
   UserCog,
 } from "lucide-react";
 import { useAuth, signOut, refreshStaffRoles } from "../../lib/auth";
@@ -55,6 +56,7 @@ const NAV_GROUPS: Array<{
       { label: "Deliveries", href: "/admin/deliveries", icon: Truck, section: "deliveries" },
       { label: "Customers", href: "/admin/customers", icon: Users, section: "customers" },
       { label: "Invoices", href: "/admin/invoices", icon: FileText, section: "invoices" },
+      { label: "Returns", href: "/admin/returns", icon: Undo2, section: "returns" },
     ],
   },
   {

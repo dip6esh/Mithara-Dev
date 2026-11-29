@@ -25,7 +25,10 @@ const FADE_MS = 350;
 const isAllowedInApp = (url) => {
   try {
     const u = new URL(url);
-    return u.origin === ORIGIN && (u.pathname.startsWith("/admin") || u.pathname.startsWith("/invoice/"));
+    return (
+      u.origin === ORIGIN &&
+      (u.pathname.startsWith("/admin") || u.pathname.startsWith("/invoice/") || u.pathname.startsWith("/credit-note/"))
+    );
   } catch {
     return false;
   }

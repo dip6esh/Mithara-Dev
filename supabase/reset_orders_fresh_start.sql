@@ -2,7 +2,7 @@
 -- Mithara: reset orders, invoices and notifications (fresh start for testing)
 --
 -- WARNING: this permanently deletes all orders, order items (including the kitchen
--- tick-offs), invoices and admin notifications. Export anything you need first
+-- tick-offs), invoices, returns / refunds / credit notes and admin notifications. Export anything you need first
 -- (Supabase > Table Editor > Export to CSV).
 --
 -- Untouched: products, menu, settings, customer accounts, saved addresses, enquiries,
@@ -13,6 +13,21 @@
 -- ============================================================
 
 begin;
+
+-- 0. Returns, refunds and credit notes (only if the refunds update 017 is installed; skipped otherwise).
+--    Credit notes first: they point at invoices and orders.
+do $$
+begin
+  if to_regclass('public.credit_notes') is not null then
+    delete from public.credit_notes;
+    if to_regclass('public.refund_settlements') is not null then
+      delete from public.refund_settlements;   -- delivery settle-up history (step 2)
+    end if;
+    delete from public.order_refunds;
+    delete from public.order_returns;   -- their items go with them
+    alter sequence public.return_case_seq restart with 1;
+  end if;
+end $$;
 
 -- 1. Invoices first. invoices.order_id is "on delete set null", so deleting orders
 --    alone would leave orphan invoices behind.

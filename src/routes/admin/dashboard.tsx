@@ -24,6 +24,7 @@ import { CountUp } from "../../components/admin/CountUp";
 import { StatCard } from "../../components/admin/StatCard";
 import { refreshDailyStock } from "../../lib/dailyStock";
 import { kitchenStatusOf } from "../../lib/kitchen";
+import { fetchRefundsSince } from "../../lib/returns";
 import { LowStockPanel, refreshStockAlerts } from "../../components/admin/LowStockAlert";
 
 export const Route = createFileRoute("/admin/dashboard")({
@@ -91,6 +92,8 @@ const STATUS_STYLE: Record<string, { chip: string; dot: string }> = {
 function AdminDashboardPage() {
   const [orders, setOrders] = useCachedState<Order[]>("admin:dashboard:orders", []);
   const [products, setProducts] = useCachedState<Product[]>("admin:dashboard:products", []);
+  // Refunds paid in the last days (credit notes): they come off the sales figures on the day they were paid.
+  const [refunds, setRefunds] = useState<Array<{ total_inr: number; issued_at: string }>>([]);
   // Returning to this page shows the last data straight away and refreshes it quietly.
   const [isLoading, setIsLoading] = useState(() => !hasCache("admin:dashboard:orders"));
   const [stockFilter, setStockFilter] = useState<"all" | "kunafa" | "baklava" | "gelato">("all");
@@ -100,18 +103,20 @@ function AdminDashboardPage() {
     try {
       await refreshDailyStock(); // a new day starts with full stock
       // Orders and products are independent — fetch them at the same time.
-      const [ordersRes, productsRes] = await Promise.all([
+      const [ordersRes, productsRes, refundRows] = await Promise.all([
         supabase
           .from("orders")
           .select("*, order_items(*)")
           .order("created_at", { ascending: false })
           .limit(200),
         supabase.from("products").select("*").neq("status", "deleted"),
+        fetchRefundsSince(new Date(Date.now() - 9 * 86_400_000).toISOString()),
       ]);
       if (ordersRes.error) throw ordersRes.error;
       if (productsRes.error) throw productsRes.error;
       setOrders(ordersRes.data || []);
       setProducts(productsRes.data || []);
+      setRefunds(refundRows);
       void refreshStockAlerts();
     } catch (err: any) {
       console.error("Dashboard error:", err);
@@ -135,7 +140,10 @@ function AdminDashboardPage() {
   const todayOrders = orders.filter(
     (o) => countsAsSale(o) && localKey(new Date(o.created_at)) === todayKey,
   );
-  const todayRevenue = todayOrders.reduce((sum, o) => sum + (o.total_inr || 0), 0);
+  const todayRefunds = refunds
+    .filter((r) => localKey(new Date(r.issued_at)) === todayKey)
+    .reduce((sum, r) => sum + r.total_inr, 0);
+  const todayRevenue = todayOrders.reduce((sum, o) => sum + (o.total_inr || 0), 0) - todayRefunds;
 
   // Last 7 days of order value (abandoned and cancelled orders excluded)
   const week = useMemo(() => {
@@ -149,8 +157,12 @@ function AdminDashboardPage() {
       const day = days.find((d) => d.key === localKey(new Date(o.created_at)));
       if (day) day.total += o.total_inr || 0;
     }
+    for (const r of refunds) {
+      const day = days.find((d) => d.key === localKey(new Date(r.issued_at)));
+      if (day) day.total = Math.max(0, day.total - r.total_inr);
+    }
     return days;
-  }, [orders]);
+  }, [orders, refunds]);
   const weekMax = Math.max(...week.map((d) => d.total), 1);
   const weekTotal = week.reduce((s, d) => s + d.total, 0);
   const yesterday = week[5].total;

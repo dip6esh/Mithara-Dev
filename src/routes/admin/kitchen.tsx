@@ -312,6 +312,12 @@ function Ticket({
       {pickup ? "Pickup" : "Delivery"}
     </span>
   );
+  // A free remake for a customer's complaint: make it fresh, and don't mix it up with a normal order.
+  const replacementBadge = order.is_replacement ? (
+    <span className="inline-flex items-center rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase">
+      Replacement
+    </span>
+  ) : null;
 
   const ageChip = (
     <span
@@ -372,6 +378,7 @@ function Ticket({
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         {ageChip}
         {typeBadge}
+        {replacementBadge}
       </div>
     </div>
   );

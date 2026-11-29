@@ -51,4 +51,6 @@ export const PAYMENT_TONE_CLASS: Record<PaymentTone, string> = {
 };
 
 /** Orders that count towards sales: received or handed over (never abandoned or cancelled ones). */
-export const countsAsSale = (o: Pick<Order, "status">) => o.status === "new" || o.status === "completed";
+// A free replacement order is not a sale: it never counts toward revenue or order counts.
+export const countsAsSale = (o: Pick<Order, "status"> & { is_replacement?: boolean }) =>
+  (o.status === "new" || o.status === "completed") && !o.is_replacement;

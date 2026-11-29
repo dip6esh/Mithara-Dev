@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { CheckCircle2, ChefHat, Clock, MapPin, Phone, RefreshCw, Truck } from "lucide-react";
+import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, RefreshCw, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { DELIVERIES_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
@@ -11,6 +11,18 @@ import { describeAction, type PendingAction } from "../../lib/orderActions";
 import { formatAge, minutesSince } from "../../lib/kitchen";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { withSortedItems } from "../../lib/orderItems";
+import { ModalBackdrop } from "../../components/ModalBackdrop";
+import {
+  DOOR_REFUND_OPTIONS,
+  REASON_LABEL,
+  completePickup,
+  fetchMyRefundBalance,
+  fetchPickupData,
+  type DoorRefundSource,
+  type PickupData,
+  type PickupTask,
+  type RefundBalance,
+} from "../../lib/returns";
 import type { Order, PaidVia } from "../../lib/types";
 
 export const Route = createFileRoute("/admin/deliveries")({
@@ -34,6 +46,12 @@ function DeliveriesPage() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // Return pickups, replacements waiting for their old item, and what refunds this person has paid out of pocket.
+  const [pickups, setPickups] = useState<PickupData>({ tasks: [], replacement_pickups: [] });
+  const [balance, setBalance] = useState<RefundBalance | null>(null);
+  const [pickupDlg, setPickupDlg] = useState<PickupTask | null>(null);
+  const [repConfirm, setRepConfirm] = useState<Order | null>(null);
+  const [collectOld, setCollectOld] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async (silent = true) => {
     if (!silent) setLoading(true);
@@ -51,6 +69,10 @@ function DeliveriesPage() {
       setOrders(withSortedItems((data as Order[]) ?? []));
     }
     setLoading(false);
+    // Pickup jobs and refund balance (quietly empty if refunds step 2 is not installed yet).
+    const [pk, bal] = await Promise.all([fetchPickupData(), fetchMyRefundBalance()]);
+    setPickups(pk);
+    setBalance(bal);
   }, [setOrders]);
 
   useEffect(() => {
@@ -83,9 +105,11 @@ function DeliveriesPage() {
     [orders],
   );
 
-  const handOver = async (order: Order, via?: PaidVia) => {
+  const handOver = async (order: Order, via?: PaidVia, collectCaseId?: string) => {
     setBusy(true);
     try {
+      // A replacement that also collects the old item: record the pickup first.
+      if (collectCaseId) await completePickup({ caseId: collectCaseId });
       const update: Record<string, unknown> = { status: "completed", updated_at: new Date().toISOString() };
       if (order.payment_status !== "paid") {
         update.payment_status = "paid";
@@ -99,6 +123,7 @@ function DeliveriesPage() {
           : `Handed over · ${PAID_VIA_LABEL[via ?? "cash"]} received`,
       );
       setPending(null);
+      setRepConfirm(null);
       void load(true);
     } catch (err: any) {
       toast.error(err?.message || "Could not update the order");
@@ -115,7 +140,7 @@ function DeliveriesPage() {
         <div>
           <h1 className="font-serif text-3xl font-semibold text-foreground">Deliveries</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Orders going out. Mark each one as handed over when it reaches the customer.
+            Orders going out, and old items to collect. Mark each one when it is done.
           </p>
         </div>
         <button
@@ -127,9 +152,99 @@ function DeliveriesPage() {
         </button>
       </div>
 
+      {balance && (balance.owed > 0 || balance.cash_to_deduct > 0) && (
+        <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-foreground">Your refunds at the door</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Not settled with the shop yet ({balance.count}).</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-2xl bg-emerald-500/10 px-4 py-3">
+              <p className="text-xs text-muted-foreground">The shop owes you</p>
+              <p className="font-serif text-xl font-bold text-emerald-700">{formatINR(balance.owed)}</p>
+            </div>
+            <div className="rounded-2xl bg-amber-500/10 px-4 py-3">
+              <p className="text-xs text-muted-foreground">To deduct from the cash you hand in</p>
+              <p className="font-serif text-xl font-bold text-amber-700">{formatINR(balance.cash_to_deduct)}</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {pickups.tasks.length > 0 && (
+        <section>
+          <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+            <Undo2 className="h-4 w-4" /> Items to collect from customers
+          </h2>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {pickups.tasks.map((t) => {
+              const q = encodeURIComponent([t.customer_name, t.address ?? ""].filter(Boolean).join(", "));
+              return (
+                <article key={t.case_id} className="flex flex-col rounded-3xl border border-[#d39c54]/50 bg-card p-5 shadow-sm">
+                  <header className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold tracking-wide text-muted-foreground">
+                        {t.case_number} · {t.order_number}
+                      </p>
+                      <h3 className="mt-0.5 text-lg font-semibold text-foreground">{t.customer_name}</h3>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[#d39c54]/20 px-2.5 py-1 text-[11px] font-semibold text-[#9a6420]">
+                      {t.resolution === "replacement" ? "Old item" : "Collect"}
+                    </span>
+                  </header>
+                  <div className="mt-3 space-y-2 text-sm">
+                    <div className="flex items-start gap-2 text-foreground">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#b9772a]" />
+                      <div className="min-w-0">
+                        <p>{t.address || "No address saved"}</p>
+                        {t.address && (
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${q}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-block text-xs font-semibold text-[#b9772a] hover:underline"
+                          >
+                            Open in Maps
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    {t.customer_phone && (
+                      <a href={`tel:${t.customer_phone}`} className="flex items-center gap-2 font-medium text-foreground hover:text-[#b9772a]">
+                        <Phone className="h-4 w-4 text-[#b9772a]" />
+                        {t.customer_phone}
+                      </a>
+                    )}
+                  </div>
+                  <p className="mt-3 text-xs font-medium text-foreground">{REASON_LABEL[t.reason]}</p>
+                  <ul className="mt-1 space-y-1 rounded-2xl bg-muted/50 p-3 text-xs text-foreground">
+                    {t.items.map((i, idx) => (
+                      <li key={idx}>
+                        <span className="font-semibold">{i.qty}×</span> {i.name}
+                        {i.variant ? <span className="text-muted-foreground"> ({i.variant})</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                  {t.refund_at_door && (
+                    <div className="mt-3 flex items-center justify-between rounded-2xl bg-amber-500/10 px-4 py-2.5">
+                      <span className="text-xs text-foreground">Refund at the door</span>
+                      <span className="font-serif text-lg font-bold text-amber-700">{formatINR(t.amount)}</span>
+                    </div>
+                  )}
+                  <button
+                    onClick={() => setPickupDlg(t)}
+                    className="mt-4 h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733]"
+                  >
+                    {t.refund_at_door ? "Collected · record refund" : "Mark as collected"}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {loading && orders.length === 0 ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : open.length === 0 ? (
+      ) : open.length === 0 && pickups.tasks.length > 0 ? null : open.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center">
           <Truck className="mx-auto h-8 w-8 text-muted-foreground/60" />
           <p className="mt-3 text-sm font-medium text-foreground">No deliveries waiting</p>
@@ -144,11 +259,21 @@ function DeliveriesPage() {
             const mapQuery = encodeURIComponent([o.address_snapshot?.recipient_name, ...lines].filter(Boolean).join(", "));
             const phone = o.address_snapshot?.phone || o.customer_phone;
             const mins = minutesSince(new Date(o.created_at).getTime(), now);
+            const isRep = !!o.is_replacement;
+            const repPick = isRep ? pickups.replacement_pickups.find((p) => p.order_id === o.id) : undefined;
+            const collect = repPick ? (collectOld[o.id] ?? true) : false;
             return (
               <article key={o.id} className="flex flex-col rounded-3xl border border-border bg-card p-5 shadow-sm">
                 <header className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold tracking-wide text-muted-foreground">{o.order_number}</p>
+                    <p className="text-xs font-semibold tracking-wide text-muted-foreground">
+                      {o.order_number}
+                      {isRep && (
+                        <span className="ml-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700">
+                          Replacement
+                        </span>
+                      )}
+                    </p>
                     <h2 className="mt-0.5 text-lg font-semibold text-foreground">{o.customer_name}</h2>
                   </div>
                   <span
@@ -200,10 +325,25 @@ function DeliveriesPage() {
                   ))}
                 </ul>
 
+                {repPick && (
+                  <label className="mt-3 flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={collect}
+                      onChange={(e) => setCollectOld((m) => ({ ...m, [o.id]: e.target.checked }))}
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                    />
+                    <span>
+                      <b>Collect the old item</b> from the customer:{" "}
+                      {repPick.items.map((i) => `${i.qty}× ${i.name}${i.variant ? ` (${i.variant})` : ""}`).join(", ")}
+                    </span>
+                  </label>
+                )}
+
                 <div className="mt-4 flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">{paid ? "Paid" : "To collect"}</span>
-                  <span className={`text-lg font-semibold ${paid ? "text-emerald-600" : "text-amber-700"}`}>
-                    {formatINR(o.total_inr)}
+                  <span className="text-xs text-muted-foreground">{isRep ? "Replacement" : paid ? "Paid" : "To collect"}</span>
+                  <span className={`text-lg font-semibold ${isRep || paid ? "text-emerald-600" : "text-amber-700"}`}>
+                    {isRep ? "Free" : formatINR(o.total_inr)}
                   </span>
                 </div>
 
@@ -211,10 +351,10 @@ function DeliveriesPage() {
                   {paid ? (
                     <button
                       disabled={busy}
-                      onClick={() => setPending({ kind: "handover_paid", order: o })}
+                      onClick={() => (isRep ? setRepConfirm(o) : setPending({ kind: "handover_paid", order: o }))}
                       className="h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
                     >
-                      Mark handed over
+                      {isRep ? "Replacement delivered" : "Mark handed over"}
                     </button>
                   ) : (
                     <div className="grid grid-cols-2 gap-2">
@@ -259,6 +399,44 @@ function DeliveriesPage() {
         </section>
       )}
 
+      {repConfirm &&
+        (() => {
+          const rp = pickups.replacement_pickups.find((p) => p.order_id === repConfirm.id);
+          const collect = rp ? (collectOld[repConfirm.id] ?? true) : false;
+          return (
+            <ConfirmDialog
+              title="Replacement delivered?"
+              intro={`${repConfirm.order_number} for ${repConfirm.customer_name}`}
+              effects={[
+                "Marks the replacement as handed over.",
+                "No payment is taken: it is free.",
+                rp
+                  ? collect
+                    ? "The old item is recorded as collected."
+                    : "The old item is NOT recorded as collected: it stays on your pickup list."
+                  : "There is no old item to collect.",
+              ]}
+              confirmLabel="Yes, delivered"
+              cancelLabel="Go back"
+              tone="default"
+              busy={busy}
+              onConfirm={() => void handOver(repConfirm, undefined, collect ? rp?.case_id : undefined)}
+              onClose={() => setRepConfirm(null)}
+            />
+          );
+        })()}
+
+      {pickupDlg && (
+        <PickupDialog
+          task={pickupDlg}
+          onClose={() => setPickupDlg(null)}
+          onDone={() => {
+            setPickupDlg(null);
+            void load(true);
+          }}
+        />
+      )}
+
       {pending && copy && (
         <ConfirmDialog
           title={copy.title}
@@ -275,5 +453,101 @@ function DeliveriesPage() {
         />
       )}
     </div>
+  );
+}
+
+/* Mark an old item as collected, and (when the shop agreed to it) pay the refund at the door. */
+function PickupDialog({ task, onClose, onDone }: { task: PickupTask; onClose: () => void; onDone: () => void }) {
+  const door = task.refund_at_door;
+  const [choice, setChoice] = useState<DoorRefundSource | "later" | null>(null);
+  const [reference, setReference] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (door && !choice) return toast.error("Choose how the refund was handled.");
+    setBusy(true);
+    try {
+      await completePickup({
+        caseId: task.case_id,
+        refundFrom: door && choice && choice !== "later" ? choice : null,
+        reference: choice === "delivery_upi" ? reference : undefined,
+      });
+      toast.success(door && choice && choice !== "later" ? `Collected · ${formatINR(task.amount)} refund recorded` : "Marked as collected");
+      onDone();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const optCls = (on: boolean) =>
+    `w-full rounded-2xl border p-3 text-left transition ${on ? "border-[#d39c54] bg-[#d39c54]/10" : "border-border bg-background hover:border-[#d39c54]/60"}`;
+
+  return (
+    <ModalBackdrop onClose={onClose}>
+      <div className="admin-theme relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl">
+        <h2 className="flex items-center gap-2 font-serif text-2xl font-semibold text-foreground">
+          <PackageCheck className="h-6 w-6 text-[#b9772a]" /> Item collected
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {task.customer_name} · {task.order_number}
+        </p>
+        <ul className="mt-4 space-y-1 rounded-2xl bg-muted/50 p-3 text-sm text-foreground">
+          {task.items.map((i, idx) => (
+            <li key={idx}>
+              <span className="font-semibold">{i.qty}×</span> {i.name}
+              {i.variant ? <span className="text-muted-foreground"> ({i.variant})</span> : null}
+            </li>
+          ))}
+        </ul>
+
+        {door && (
+          <div className="mt-5">
+            <p className="mb-2 text-sm font-semibold text-foreground">Refund {formatINR(task.amount)} to the customer. How did you pay it?</p>
+            <div className="space-y-2">
+              {DOOR_REFUND_OPTIONS.map((o) => (
+                <button key={o.value} type="button" onClick={() => setChoice(o.value)} className={optCls(choice === o.value)}>
+                  <span className="block text-sm font-semibold text-foreground">{o.label}</span>
+                  <span className="block text-xs text-muted-foreground">{o.hint}</span>
+                </button>
+              ))}
+              <button type="button" onClick={() => setChoice("later")} className={optCls(choice === "later")}>
+                <span className="block text-sm font-semibold text-foreground">I did not refund at the door</span>
+                <span className="block text-xs text-muted-foreground">The shop will send the refund online</span>
+              </button>
+            </div>
+            {choice === "delivery_upi" && (
+              <input
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                placeholder="UPI reference (optional)"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className="mt-3 h-11 w-full rounded-xl border border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-[#d39c54] focus:outline-none focus:ring-4 focus:ring-[#d39c54]/20"
+              />
+            )}
+          </div>
+        )}
+
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <button
+            onClick={onClose}
+            disabled={busy}
+            className="h-11 rounded-xl border border-border text-sm font-semibold text-muted-foreground hover:bg-muted disabled:opacity-60"
+          >
+            Go back
+          </button>
+          <button
+            onClick={() => void submit()}
+            disabled={busy}
+            className="flex h-11 items-center justify-center rounded-xl bg-[#282345] text-sm font-semibold text-white hover:bg-[#1c1733] disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm"}
+          </button>
+        </div>
+      </div>
+    </ModalBackdrop>
   );
 }

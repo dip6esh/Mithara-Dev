@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { Order } from "../../lib/types";
+import { fetchRefundsSince } from "../../lib/returns";
 import {
   TrendingUp,
   Download,
@@ -42,6 +43,8 @@ function AdminRevenuePage() {
   const [orders, setOrders] = useState<Order[]>(() => cacheGet<Order[]>("admin:revenue:30d") ?? []);
   const [isLoading, setIsLoading] = useState(() => !hasCache("admin:revenue:30d"));
   const [timeRange, setTimeRange] = useState<"7d" | "30d" | "all">("30d");
+  // Refunds paid (credit notes) come off the sales figures on the day they were paid.
+  const [refunds, setRefunds] = useState<Array<{ total_inr: number; issued_at: string }>>([]);
 
   const fetchRevenueData = async (range: "7d" | "30d" | "all") => {
     // Show this range's last result immediately (if we have one) and refresh it quietly.
@@ -67,8 +70,14 @@ function AdminRevenuePage() {
       const { data, error } = await query;
 
       if (error) throw error;
-      cacheSet(`admin:revenue:${range}`, data || []);
-      setOrders(data || []);
+      // Free replacement orders are not sales: leave them out of every figure.
+      const sales = ((data as Order[]) || []).filter((o) => !o.is_replacement);
+      cacheSet(`admin:revenue:${range}`, sales);
+      setOrders(sales);
+      const refundDays = range === "all" ? null : range === "7d" ? 8 : 31;
+      setRefunds(
+        await fetchRefundsSince(refundDays ? new Date(Date.now() - refundDays * 86_400_000).toISOString() : null),
+      );
     } catch (err: any) {
       console.error(err);
       toast.error("Failed to load revenue metrics");
@@ -95,14 +104,22 @@ function AdminRevenuePage() {
   });
 
   // Calculate totals
-  const totalRevenue = filteredOrders.reduce((sum, o) => sum + (o.total_inr || 0), 0);
+  const inRange = (iso: string) => {
+    if (timeRange === "all") return true;
+    const diffDays = (now.getTime() - new Date(iso).getTime()) / (1000 * 3600 * 24);
+    return diffDays <= (timeRange === "7d" ? 7 : 30);
+  };
+  const grossRevenue = filteredOrders.reduce((sum, o) => sum + (o.total_inr || 0), 0);
+  const refundedTotal = refunds.filter((r) => inRange(r.issued_at)).reduce((sum, r) => sum + r.total_inr, 0);
+  const totalRevenue = grossRevenue - refundedTotal; // sales after refunds
   const totalOrders = filteredOrders.length;
-  const avgOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
+  const avgOrderValue = totalOrders > 0 ? Math.round(grossRevenue / totalOrders) : 0;
 
   // Today's metrics
   const todayStr = new Date().toISOString().split("T")[0];
   const todayOrders = orders.filter((o) => o.created_at.startsWith(todayStr));
-  const todayRevenue = todayOrders.reduce((sum, o) => sum + (o.total_inr || 0), 0);
+  const todayRefunds = refunds.filter((r) => r.issued_at.startsWith(todayStr)).reduce((sum, r) => sum + r.total_inr, 0);
+  const todayRevenue = todayOrders.reduce((sum, o) => sum + (o.total_inr || 0), 0) - todayRefunds;
 
   // Group daily revenue for chart
   const dailyMap = new Map<string, number>();
@@ -112,6 +129,12 @@ function AdminRevenuePage() {
       day: "numeric",
     });
     dailyMap.set(d, (dailyMap.get(d) || 0) + (o.total_inr || 0));
+  });
+
+  // Refunds reduce the day they were paid
+  refunds.filter((r) => inRange(r.issued_at)).forEach((r) => {
+    const d = new Date(r.issued_at).toLocaleDateString("en-IN", { month: "short", day: "numeric" });
+    if (dailyMap.has(d)) dailyMap.set(d, Math.max(0, (dailyMap.get(d) || 0) - r.total_inr));
   });
 
   const chartData = Array.from(dailyMap.entries()).map(([date, sales]) => ({
@@ -262,19 +285,19 @@ function AdminRevenuePage() {
               {formatINR(totalRevenue)}
             </div>
             <p className="mt-1 text-xs text-neutral-500">
-              Across {totalOrders} customer orders
+              Across {totalOrders} customer orders{refundedTotal > 0 ? ` · after ${formatINR(refundedTotal)} refunded` : ""}
             </p>
           </div>
 
           <div className="adm-card overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-900/70 p-5">
             <span className="text-xs uppercase tracking-wider text-neutral-400">
-              Today's Gross Sales
+              Today's Sales
             </span>
             <div className="mt-2 font-serif text-3xl font-bold text-amber-300">
               {formatINR(todayRevenue)}
             </div>
             <p className="mt-1 text-xs text-neutral-500">
-              From {todayOrders.length} orders logged today
+              From {todayOrders.length} orders logged today{todayRefunds > 0 ? ` · after ${formatINR(todayRefunds)} refunded` : ""}
             </p>
           </div>
 

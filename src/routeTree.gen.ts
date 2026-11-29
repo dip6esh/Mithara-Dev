@@ -20,17 +20,19 @@ import { Route as AccountProfileRouteImport } from './routes/account/profile'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminCustomersRouteImport } from './routes/admin/customers'
 import { Route as AdminDashboardRouteImport } from './routes/admin/dashboard'
+import { Route as AdminDeliveriesRouteImport } from './routes/admin/deliveries'
 import { Route as AdminInvoicesRouteImport } from './routes/admin/invoices'
 import { Route as AdminKitchenRouteImport } from './routes/admin/kitchen'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
 import { Route as AdminMenuRouteImport } from './routes/admin/menu'
 import { Route as AdminOrdersRouteImport } from './routes/admin/orders'
+import { Route as AdminReturnsRouteImport } from './routes/admin/returns'
 import { Route as AdminRevenueRouteImport } from './routes/admin/revenue'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminStaffRouteImport } from './routes/admin/staff'
-import { Route as AdminDeliveriesRouteImport } from './routes/admin/deliveries'
-import { Route as InvoiceInvoiceIdRouteImport } from './routes/invoice.$invoiceId'
 import { Route as ApiStaffRouteImport } from './routes/api.staff'
+import { Route as CreditNoteCreditNoteIdRouteImport } from './routes/credit-note.$creditNoteId'
+import { Route as InvoiceInvoiceIdRouteImport } from './routes/invoice.$invoiceId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -87,6 +89,11 @@ const AdminDashboardRoute = AdminDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminDeliveriesRoute = AdminDeliveriesRouteImport.update({
+  id: '/deliveries',
+  path: '/deliveries',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminInvoicesRoute = AdminInvoicesRouteImport.update({
   id: '/invoices',
   path: '/invoices',
@@ -112,6 +119,11 @@ const AdminOrdersRoute = AdminOrdersRouteImport.update({
   path: '/orders',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminReturnsRoute = AdminReturnsRouteImport.update({
+  id: '/returns',
+  path: '/returns',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminRevenueRoute = AdminRevenueRouteImport.update({
   id: '/revenue',
   path: '/revenue',
@@ -127,14 +139,14 @@ const AdminStaffRoute = AdminStaffRouteImport.update({
   path: '/staff',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminDeliveriesRoute = AdminDeliveriesRouteImport.update({
-  id: '/deliveries',
-  path: '/deliveries',
-  getParentRoute: () => AdminRoute,
-} as any)
 const ApiStaffRoute = ApiStaffRouteImport.update({
   id: '/api/staff',
   path: '/api/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreditNoteCreditNoteIdRoute = CreditNoteCreditNoteIdRouteImport.update({
+  id: '/credit-note/$creditNoteId',
+  path: '/credit-note/$creditNoteId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InvoiceInvoiceIdRoute = InvoiceInvoiceIdRouteImport.update({
@@ -154,17 +166,19 @@ export interface FileRoutesByFullPath {
   '/account/profile': typeof AccountProfileRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/deliveries': typeof AdminDeliveriesRoute
   '/admin/invoices': typeof AdminInvoicesRoute
   '/admin/kitchen': typeof AdminKitchenRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/menu': typeof AdminMenuRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/returns': typeof AdminReturnsRoute
   '/admin/revenue': typeof AdminRevenueRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
-  '/admin/deliveries': typeof AdminDeliveriesRoute
-  '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/api/staff': typeof ApiStaffRoute
+  '/credit-note/$creditNoteId': typeof CreditNoteCreditNoteIdRoute
+  '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRoutesByTo {
@@ -177,17 +191,19 @@ export interface FileRoutesByTo {
   '/account/profile': typeof AccountProfileRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/deliveries': typeof AdminDeliveriesRoute
   '/admin/invoices': typeof AdminInvoicesRoute
   '/admin/kitchen': typeof AdminKitchenRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/menu': typeof AdminMenuRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/returns': typeof AdminReturnsRoute
   '/admin/revenue': typeof AdminRevenueRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
-  '/admin/deliveries': typeof AdminDeliveriesRoute
-  '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/api/staff': typeof ApiStaffRoute
+  '/credit-note/$creditNoteId': typeof CreditNoteCreditNoteIdRoute
+  '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/admin': typeof AdminIndexRoute
 }
 export interface FileRoutesById {
@@ -202,17 +218,19 @@ export interface FileRoutesById {
   '/account/profile': typeof AccountProfileRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/deliveries': typeof AdminDeliveriesRoute
   '/admin/invoices': typeof AdminInvoicesRoute
   '/admin/kitchen': typeof AdminKitchenRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/menu': typeof AdminMenuRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/returns': typeof AdminReturnsRoute
   '/admin/revenue': typeof AdminRevenueRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
-  '/admin/deliveries': typeof AdminDeliveriesRoute
-  '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/api/staff': typeof ApiStaffRoute
+  '/credit-note/$creditNoteId': typeof CreditNoteCreditNoteIdRoute
+  '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRouteTypes {
@@ -228,17 +246,19 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/admin/customers'
     | '/admin/dashboard'
+    | '/admin/deliveries'
     | '/admin/invoices'
     | '/admin/kitchen'
     | '/admin/login'
     | '/admin/menu'
     | '/admin/orders'
+    | '/admin/returns'
     | '/admin/revenue'
     | '/admin/settings'
     | '/admin/staff'
-    | '/admin/deliveries'
-    | '/invoice/$invoiceId'
     | '/api/staff'
+    | '/credit-note/$creditNoteId'
+    | '/invoice/$invoiceId'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -251,17 +271,19 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/admin/customers'
     | '/admin/dashboard'
+    | '/admin/deliveries'
     | '/admin/invoices'
     | '/admin/kitchen'
     | '/admin/login'
     | '/admin/menu'
     | '/admin/orders'
+    | '/admin/returns'
     | '/admin/revenue'
     | '/admin/settings'
     | '/admin/staff'
-    | '/admin/deliveries'
-    | '/invoice/$invoiceId'
     | '/api/staff'
+    | '/credit-note/$creditNoteId'
+    | '/invoice/$invoiceId'
     | '/admin'
   id:
     | '__root__'
@@ -275,17 +297,19 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/admin/customers'
     | '/admin/dashboard'
+    | '/admin/deliveries'
     | '/admin/invoices'
     | '/admin/kitchen'
     | '/admin/login'
     | '/admin/menu'
     | '/admin/orders'
+    | '/admin/returns'
     | '/admin/revenue'
     | '/admin/settings'
     | '/admin/staff'
-    | '/admin/deliveries'
-    | '/invoice/$invoiceId'
     | '/api/staff'
+    | '/credit-note/$creditNoteId'
+    | '/invoice/$invoiceId'
     | '/admin/'
   fileRoutesById: FileRoutesById
 }
@@ -298,8 +322,9 @@ export interface RootRouteChildren {
   KunafaRoute: typeof KunafaRoute
   AccountLoginRoute: typeof AccountLoginRoute
   AccountProfileRoute: typeof AccountProfileRoute
-  InvoiceInvoiceIdRoute: typeof InvoiceInvoiceIdRoute
   ApiStaffRoute: typeof ApiStaffRoute
+  CreditNoteCreditNoteIdRoute: typeof CreditNoteCreditNoteIdRoute
+  InvoiceInvoiceIdRoute: typeof InvoiceInvoiceIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -381,6 +406,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDashboardRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/deliveries': {
+      id: '/admin/deliveries'
+      path: '/deliveries'
+      fullPath: '/admin/deliveries'
+      preLoaderRoute: typeof AdminDeliveriesRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/invoices': {
       id: '/admin/invoices'
       path: '/invoices'
@@ -416,6 +448,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminOrdersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/returns': {
+      id: '/admin/returns'
+      path: '/returns'
+      fullPath: '/admin/returns'
+      preLoaderRoute: typeof AdminReturnsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/revenue': {
       id: '/admin/revenue'
       path: '/revenue'
@@ -437,18 +476,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminStaffRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/deliveries': {
-      id: '/admin/deliveries'
-      path: '/deliveries'
-      fullPath: '/admin/deliveries'
-      preLoaderRoute: typeof AdminDeliveriesRouteImport
-      parentRoute: typeof AdminRoute
-    }
     '/api/staff': {
       id: '/api/staff'
       path: '/api/staff'
       fullPath: '/api/staff'
       preLoaderRoute: typeof ApiStaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/credit-note/$creditNoteId': {
+      id: '/credit-note/$creditNoteId'
+      path: '/credit-note/$creditNoteId'
+      fullPath: '/credit-note/$creditNoteId'
+      preLoaderRoute: typeof CreditNoteCreditNoteIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invoice/$invoiceId': {
@@ -464,30 +503,32 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminCustomersRoute: typeof AdminCustomersRoute
   AdminDashboardRoute: typeof AdminDashboardRoute
+  AdminDeliveriesRoute: typeof AdminDeliveriesRoute
   AdminInvoicesRoute: typeof AdminInvoicesRoute
   AdminKitchenRoute: typeof AdminKitchenRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminMenuRoute: typeof AdminMenuRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
+  AdminReturnsRoute: typeof AdminReturnsRoute
   AdminRevenueRoute: typeof AdminRevenueRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStaffRoute: typeof AdminStaffRoute
-  AdminDeliveriesRoute: typeof AdminDeliveriesRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminCustomersRoute: AdminCustomersRoute,
   AdminDashboardRoute: AdminDashboardRoute,
+  AdminDeliveriesRoute: AdminDeliveriesRoute,
   AdminInvoicesRoute: AdminInvoicesRoute,
   AdminKitchenRoute: AdminKitchenRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminMenuRoute: AdminMenuRoute,
   AdminOrdersRoute: AdminOrdersRoute,
+  AdminReturnsRoute: AdminReturnsRoute,
   AdminRevenueRoute: AdminRevenueRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStaffRoute: AdminStaffRoute,
-  AdminDeliveriesRoute: AdminDeliveriesRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 
@@ -502,8 +543,9 @@ const rootRouteChildren: RootRouteChildren = {
   KunafaRoute: KunafaRoute,
   AccountLoginRoute: AccountLoginRoute,
   AccountProfileRoute: AccountProfileRoute,
-  InvoiceInvoiceIdRoute: InvoiceInvoiceIdRoute,
   ApiStaffRoute: ApiStaffRoute,
+  CreditNoteCreditNoteIdRoute: CreditNoteCreditNoteIdRoute,
+  InvoiceInvoiceIdRoute: InvoiceInvoiceIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

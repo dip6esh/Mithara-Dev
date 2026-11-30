@@ -69,7 +69,8 @@ function DeliveriesPage() {
       console.error("Deliveries load error:", error);
       if (!silent) toast.error("Could not load deliveries");
     } else {
-      setOrders(withSortedItems((data as Order[]) ?? []));
+      // Home delivery only: store-pickup orders never belong on this page.
+      setOrders(withSortedItems(((data as Order[]) ?? []).filter((o) => o.delivery_type === "delivery")));
     }
     setLoading(false);
     // Pickup jobs and refund balance (quietly empty if refunds step 2 is not installed yet).
@@ -91,7 +92,7 @@ function DeliveriesPage() {
   const open = useMemo(
     () =>
       orders
-        .filter((o) => o.status === "new")
+        .filter((o) => o.delivery_type === "delivery" && o.status === "new")
         .sort((a, b) => {
           const ar = a.kitchen_status === "ready" ? 0 : 1;
           const br = b.kitchen_status === "ready" ? 0 : 1;
@@ -102,7 +103,7 @@ function DeliveriesPage() {
   const done = useMemo(
     () =>
       orders
-        .filter((o) => o.status === "completed")
+        .filter((o) => o.delivery_type === "delivery" && o.status === "completed")
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         .slice(0, 15),
     [orders],

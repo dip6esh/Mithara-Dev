@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { playReadyOrderSound } from "../../lib/orderSound";
 import { readyLabel } from "../../lib/kitchen";
+import { useAuth } from "../../lib/auth";
 
 type ReadyRow = { id: string; order_number: string; customer_name: string | null; delivery_type: "delivery" | "pickup" };
 
@@ -23,20 +24,27 @@ export function ReadyOrderWatcher() {
   onKitchenRef.current = path.startsWith("/admin/kitchen");
   const routerRef = useRef(router);
   routerRef.current = router;
+  // Delivery-only staff care about home deliveries, never store pickups, and cannot open the Orders page.
+  const { roles } = useAuth();
+  const deliveryOnly =
+    roles.includes("delivery") && !["owner", "manager", "counter"].some((r) => roles.includes(r as (typeof roles)[number]));
+  const deliveryOnlyRef = useRef(deliveryOnly);
+  deliveryOnlyRef.current = deliveryOnly;
 
   useEffect(() => {
     let alive = true;
 
     const check = async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from("orders")
         .select("id, order_number, customer_name, delivery_type")
         .eq("status", "new")
-        .eq("kitchen_status", "ready")
-        .limit(100);
+        .eq("kitchen_status", "ready");
+      if (deliveryOnlyRef.current) q = q.eq("delivery_type", "delivery");
+      const { data, error } = await q.limit(100);
       if (!alive || error || !data) return;
 
-      const rows = data as ReadyRow[];
+      const rows = (data as ReadyRow[]).filter((r) => !deliveryOnlyRef.current || r.delivery_type === "delivery");
       const next = new Set(rows.map((r) => r.id));
       if (seen && !onKitchenRef.current) {
         const fresh = rows.filter((r) => !seen!.has(r.id));
@@ -49,7 +57,10 @@ export function ReadyOrderWatcher() {
       playReadyOrderSound();
       const view = {
         label: "View",
-        onClick: () => routerRef.current.navigate({ to: "/admin/orders", search: { tab: "ready" } as never }),
+        onClick: () =>
+          deliveryOnlyRef.current
+            ? routerRef.current.navigate({ to: "/admin/deliveries" })
+            : routerRef.current.navigate({ to: "/admin/orders", search: { tab: "ready" } as never }),
       };
       if (fresh.length <= 3) {
         fresh.forEach((r) =>

@@ -29,7 +29,7 @@ export async function prefetchForRoles(roles: AppRole[]) {
         .order("created_at", { ascending: true })
         .limit(200)
         .then(({ data, error }) => {
-          if (!error && data) cacheSet(DELIVERIES_CACHE_KEY, withSortedItems(data as Order[]));
+          if (!error && data) cacheSet(DELIVERIES_CACHE_KEY, withSortedItems((data as Order[]).filter((o) => o.delivery_type === "delivery")));
         }),
     );
   }

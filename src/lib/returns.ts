@@ -115,7 +115,7 @@ export type ReturnCase = {
   exchange_reference?: string | null;
   exchange_settled_by_name?: string | null;
   exchange_settled_at?: string | null;
-  exchange?: { order_number: string; status: string } | null;
+  exchange?: { order_number: string; status: string; kitchen_status?: string | null; delivery_type?: string | null } | null;
   order_return_items?: ReturnCaseItem[];
   order_refunds?: OrderRefund[];
   credit_notes?: Array<{ id: string; credit_note_number: string }>;
@@ -125,7 +125,7 @@ const CASE_SELECT_BASE = "*, order_return_items(*), order_refunds(*), credit_not
 // With replacement orders (database update 018). Falls back to the base list if 018 has not been run yet.
 const CASE_SELECT_V2 = `${CASE_SELECT_BASE}, replacement:orders!replacement_order_id(order_number, status)`;
 // With exchanges (database update 019). Falls back step by step if 018 / 019 have not been run yet.
-const CASE_SELECT_V3 = `${CASE_SELECT_V2}, exchange:orders!exchange_order_id(order_number, status)`;
+const CASE_SELECT_V3 = `${CASE_SELECT_V2}, exchange:orders!exchange_order_id(order_number, status, kitchen_status, delivery_type)`;
 
 async function selectCases(build: (select: string) => PromiseLike<{ data: unknown; error: unknown }>): Promise<ReturnCase[]> {
   let res = await build(CASE_SELECT_V3);

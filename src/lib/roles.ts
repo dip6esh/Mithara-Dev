@@ -30,7 +30,7 @@ export const ROLE_INFO: Record<AppRole, { label: string; short: string; descript
     label: "Counter / Biller",
     short: "Billing",
     description:
-      "Creates walk-in orders, takes payment, hands orders over, prints invoices and records refunds. Cannot cancel or undo orders.",
+      "Creates walk-in orders, takes payment, hands over store-pickup orders (home deliveries are handed over by the delivery person), prints invoices and records refunds. Cannot cancel or undo orders.",
   },
   kitchen: {
     label: "Kitchen",
@@ -41,7 +41,7 @@ export const ROLE_INFO: Record<AppRole, { label: string; short: string; descript
     label: "Delivery",
     short: "Deliveries",
     description:
-      "Sees delivery orders with address and phone, marks them handed over (recording cash or UPI collected), collects returned items and can pay a refund at the door.",
+      "Sees home-delivery orders with address and phone, takes a ready order (\"I'll deliver this\"), then marks it handed over at the door (recording cash or UPI collected), collects returned items and can pay a refund at the door.",
   },
 };
 

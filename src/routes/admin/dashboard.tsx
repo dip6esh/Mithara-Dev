@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { CountUp } from "../../components/admin/CountUp";
 import { StatCard } from "../../components/admin/StatCard";
 import { refreshDailyStock } from "../../lib/dailyStock";
-import { kitchenStatusOf } from "../../lib/kitchen";
+import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, kitchenStatusOf } from "../../lib/kitchen";
 import { fetchRefundsSince } from "../../lib/returns";
 import { LowStockPanel, refreshStockAlerts } from "../../components/admin/LowStockAlert";
 
@@ -191,13 +191,13 @@ function AdminDashboardPage() {
 
   /** Hand over from the dashboard. Unpaid orders are opened on the Orders page to record cash/UPI. */
   const handleHandover = async (order: Order) => {
-    // Same safety net as the Orders page: a customer may have paid early, before the kitchen finished.
-    if (
-      order.kitchen_status !== "ready" &&
-      !window.confirm(
-        `The kitchen has not marked ${order.order_number} ready yet. Hand it over anyway?`,
-      )
-    ) {
+    if (isHomeDelivery(order)) {
+      toast.error(DELIVERY_ONLY_MESSAGE);
+      return;
+    }
+    // Never before the kitchen has marked it ready (the database enforces this too).
+    if (!canHandOver(order)) {
+      toast.error(NOT_READY_MESSAGE);
       return;
     }
     try {
@@ -493,7 +493,19 @@ function AdminDashboardPage() {
                         </div>
                         <div className="flex items-center gap-2 max-sm:ml-auto">
                           <WhatsAppButton href={waUrl} label="Message customer on WhatsApp" />
-                          {order.payment_status === "paid" ? (
+                          {isHomeDelivery(order) ? (
+                            <span className="rounded-full bg-sky-500/15 px-3 py-2 text-xs font-semibold whitespace-nowrap text-sky-700">
+                              {order.kitchen_status !== "ready"
+                                ? "Home delivery · kitchen"
+                                : order.out_for_delivery_by
+                                  ? `Out for delivery${order.out_for_delivery_by_name ? ` · ${order.out_for_delivery_by_name}` : ""}`
+                                  : "Waiting for delivery person"}
+                            </span>
+                          ) : !canHandOver(order) ? (
+                            <span className="rounded-full bg-amber-500/15 px-3 py-2 text-xs font-semibold whitespace-nowrap text-amber-700">
+                              {order.kitchen_status === "preparing" ? "Being prepared" : "Waiting for kitchen"}
+                            </span>
+                          ) : order.payment_status === "paid" ? (
                             <button
                               onClick={() => handleHandover(order)}
                               className="rounded-full bg-[#282345] px-4 py-2 text-xs font-semibold whitespace-nowrap text-white transition-all hover:-translate-y-0.5 hover:bg-[#1c1733] hover:shadow-lg hover:shadow-[#282345]/30"

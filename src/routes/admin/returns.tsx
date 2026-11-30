@@ -406,13 +406,24 @@ function ReturnsPage() {
                 {c.status === "cancelled" && <p className="mt-1 text-xs text-muted-foreground">Cancelled {fmtDateTime(c.cancelled_at)}</p>}
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {c.status === "pending_exchange" && (
-                    <button
-                      onClick={() => setFinishing(c)}
-                      className="h-10 rounded-xl bg-[#282345] px-4 text-sm font-semibold text-white transition hover:bg-[#1c1733]"
-                    >
-                      Finish exchange
-                    </button>
+                  {c.status === "pending_exchange" && c.exchange?.delivery_type === "delivery" ? (
+                    <span className="rounded-xl border border-dashed border-border px-4 py-2.5 text-xs text-muted-foreground">
+                      Home delivery: the delivery person finishes this exchange at the customer&apos;s door
+                    </span>
+                  ) : (
+                    c.status === "pending_exchange" &&
+                    (c.exchange?.kitchen_status === "ready" ? (
+                      <button
+                        onClick={() => setFinishing(c)}
+                        className="h-10 rounded-xl bg-[#282345] px-4 text-sm font-semibold text-white transition hover:bg-[#1c1733]"
+                      >
+                        Finish exchange
+                      </button>
+                    ) : (
+                      <span className="rounded-xl border border-dashed border-border px-4 py-2.5 text-xs text-muted-foreground">
+                        Waiting for the kitchen to mark the new order ready
+                      </span>
+                    ))
                   )}
                   {c.status === "pending_refund" && (
                     <button

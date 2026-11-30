@@ -141,6 +141,10 @@ export type Order = {
   kitchen_status_at?: string | null;
   /** Set when anyone on the team acknowledged the new-order pop-up (migration 013). */
   alert_seen_at?: string | null;
+  /** The delivery person who tapped "I'll deliver this" (migration 022). */
+  out_for_delivery_by?: string | null;
+  out_for_delivery_by_name?: string | null;
+  out_for_delivery_at?: string | null;
   delivery_type: DeliveryType;
   address_snapshot: Partial<CustomerAddress> | null;
   notes: string | null;

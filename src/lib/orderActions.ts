@@ -41,9 +41,6 @@ export function describeAction(a: PendingAction, inv: InvoiceSummary | undefined
         effects: [
           "The order moves to “Handed over”.",
           ...(invoiceNo ? [`Invoice ${invoiceNo} stays as it is.`] : []),
-          ...(o.kitchen_status !== "ready"
-            ? ["Heads up: the kitchen has not marked this order ready yet. Check it is finished before handing it over."]
-            : []),
         ],
         confirmLabel: "Yes, handed over",
         cancelLabel: "Not yet",

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, RefreshCw, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import { DELIVERIES_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import { formatINR } from "../../lib/enquiry";
 import { PAID_VIA_LABEL } from "../../lib/orderFlow";
 import { describeAction, type PendingAction } from "../../lib/orderActions";
-import { formatAge, minutesSince } from "../../lib/kitchen";
+import { NOT_READY_MESSAGE, canHandOver, formatAge, minutesSince } from "../../lib/kitchen";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { withSortedItems } from "../../lib/orderItems";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
@@ -109,7 +110,61 @@ function DeliveriesPage() {
     [orders],
   );
 
+  // "I'll deliver this": the delivery person takes a ready order; only then can they hand it over at the door.
+  const { user, roles } = useAuth();
+  const myId = user?.id ?? null;
+  // Only people with the Delivery role can take an order and hand it over; managers and the owner only watch.
+  const isDeliveryPerson = roles.includes("delivery");
+
+  const takeOrder = async (order: Order) => {
+    if (!myId) return;
+    setBusy(true);
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .update({ out_for_delivery_by: myId })
+        .eq("id", order.id)
+        .eq("status", "new")
+        .eq("kitchen_status", "ready")
+        .is("out_for_delivery_by", null)
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) {
+        toast.error("Someone else has already taken this order.");
+      } else {
+        toast.success(`${order.order_number} is yours. Mark it handed over when you reach the door.`);
+      }
+      void load(true);
+    } catch (err: any) {
+      toast.error(err.message || "Could not take this order");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const releaseOrder = async (order: Order) => {
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("orders").update({ out_for_delivery_by: null }).eq("id", order.id).eq("status", "new");
+      if (error) throw error;
+      toast.success(`${order.order_number} is back in the queue`);
+      void load(true);
+    } catch (err: any) {
+      toast.error(err.message || "Could not release this order");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handOver = async (order: Order, via?: PaidVia, collectCaseId?: string) => {
+    if (!canHandOver(order)) {
+      toast.error(NOT_READY_MESSAGE);
+      return;
+    }
+    if (order.out_for_delivery_by !== myId) {
+      toast.error("Tap \"I'll deliver this\" first.");
+      return;
+    }
     setBusy(true);
     try {
       // A replacement that also collects the old item: record the pickup first.
@@ -379,34 +434,78 @@ function DeliveriesPage() {
                   </div>
                 )}
 
-                <div className="mt-4 grid gap-2">
-                  {paid ? (
-                    <button
-                      disabled={busy}
-                      onClick={() => (isEx && exJob ? setExFinish({ order: o, job: exJob }) : isRep ? setRepConfirm(o) : setPending({ kind: "handover_paid", order: o }))}
-                      className="h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
-                    >
-                      {isEx ? "Exchange delivered" : isRep ? "Replacement delivered" : "Mark handed over"}
-                    </button>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        disabled={busy}
-                        onClick={() => setPending({ kind: "collect", order: o, via: "cash" })}
-                        className="h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
-                      >
-                        Cash received
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => setPending({ kind: "collect", order: o, via: "upi" })}
-                        className="h-11 rounded-xl border border-[#282345] text-sm font-semibold text-[#282345] transition hover:bg-[#282345]/5 disabled:opacity-60"
-                      >
-                        UPI received
-                      </button>
+                {(() => {
+                  const takenByMe = !!myId && o.out_for_delivery_by === myId;
+                  const takenByOther = !!o.out_for_delivery_by && !takenByMe;
+                  // Only the delivery person who took this order can hand it over, at the door.
+                  const mayHandOver = ready && takenByMe;
+                  return (
+                    <div className="mt-4 grid gap-2">
+                      {!ready ? (
+                        <p className="rounded-xl border border-dashed border-border px-3.5 py-2.5 text-center text-xs text-muted-foreground">
+                          Waiting for the kitchen. You can take this order once it is marked ready.
+                        </p>
+                      ) : (
+                        <>
+                          {!o.out_for_delivery_by && isDeliveryPerson && (
+                            <button
+                              disabled={busy}
+                              onClick={() => void takeOrder(o)}
+                              className="h-11 rounded-xl bg-emerald-600 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                            >
+                              I&apos;ll deliver this
+                            </button>
+                          )}
+                          {takenByMe && (
+                            <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-700">
+                              <span className="font-semibold">You are delivering this order</span>
+                              <button disabled={busy} onClick={() => void releaseOrder(o)} className="underline underline-offset-2 disabled:opacity-60">
+                                Release
+                              </button>
+                            </div>
+                          )}
+                          {!o.out_for_delivery_by && !isDeliveryPerson && (
+                            <p className="rounded-xl bg-muted/60 px-3.5 py-2 text-center text-xs text-muted-foreground">
+                              Waiting for a delivery person to take this order
+                            </p>
+                          )}
+                          {takenByOther && (
+                            <p className="rounded-xl bg-muted/60 px-3.5 py-2 text-center text-xs text-muted-foreground">
+                              Out for delivery{o.out_for_delivery_by_name ? ` · ${o.out_for_delivery_by_name}` : ""}
+                            </p>
+                          )}
+                        </>
+                      )}
+                      {mayHandOver &&
+                        (paid ? (
+                          <button
+                            disabled={busy}
+                            onClick={() => (isEx && exJob ? setExFinish({ order: o, job: exJob }) : isRep ? setRepConfirm(o) : setPending({ kind: "handover_paid", order: o }))}
+                            className="h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
+                          >
+                            {isEx ? "Exchange delivered" : isRep ? "Replacement delivered" : "Mark handed over"}
+                          </button>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              disabled={busy}
+                              onClick={() => setPending({ kind: "collect", order: o, via: "cash" })}
+                              className="h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
+                            >
+                              Cash received
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() => setPending({ kind: "collect", order: o, via: "upi" })}
+                              className="h-11 rounded-xl border border-[#282345] text-sm font-semibold text-[#282345] transition hover:bg-[#282345]/5 disabled:opacity-60"
+                            >
+                              UPI received
+                            </button>
+                          </div>
+                        ))}
                     </div>
-                  )}
-                </div>
+                  );
+                })()}
               </article>
             );
           })}

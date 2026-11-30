@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { fetchInvoiceMap, invoiceHref, issueMissingInvoices, type InvoiceSummary } from "../../lib/invoice";
 import { Order, OrderStatus, DeliveryType, PaidVia } from "../../lib/types";
-import { isReadyForDispatch, readyLabel } from "../../lib/kitchen";
+import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isReadyForDispatch, readyLabel } from "../../lib/kitchen";
 import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, STATUS_LABEL, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import {
@@ -243,6 +243,14 @@ function AdminOrdersPage() {
 
   /** Hand the order over. If it is not paid yet, `via` records how the money was received. */
   const openExchangeFinish = async (order: Order) => {
+    if (isHomeDelivery(order)) {
+      toast.error(DELIVERY_ONLY_MESSAGE);
+      return;
+    }
+    if (!canHandOver(order)) {
+      toast.error(NOT_READY_MESSAGE);
+      return;
+    }
     const c = await fetchExchangeCaseForOrder(order.id);
     if (!c) {
       toast.error("Could not find the exchange for this order. Open it from Returns instead.");
@@ -252,6 +260,14 @@ function AdminOrdersPage() {
   };
 
   const handleHandover = async (order: Order, via?: PaidVia) => {
+    if (isHomeDelivery(order)) {
+      toast.error(DELIVERY_ONLY_MESSAGE);
+      return;
+    }
+    if (!canHandOver(order)) {
+      toast.error(NOT_READY_MESSAGE);
+      return;
+    }
     setIsUpdatingOrder(true);
     try {
       const update: Record<string, unknown> = {
@@ -832,7 +848,26 @@ function AdminOrdersPage() {
                   <OrderProgress order={selectedOrder} />
 
                   {/* Next step: one clear thing to do */}
-                  {selectedOrder.status === "new" && selectedOrder.payment_status === "paid" && (
+                  {selectedOrder.status === "new" && isHomeDelivery(selectedOrder) && (
+                    <div className="space-y-2 rounded-xl border border-dashed border-neutral-700 px-3.5 py-3">
+                      <p className="text-sm font-medium text-neutral-100">Home delivery</p>
+                      <p className="text-xs text-neutral-400">
+                        {selectedOrder.payment_status === "paid"
+                          ? `${paymentSummary(selectedOrder).label} · nothing to collect.`
+                          : `${formatINR(selectedOrder.total_inr)} to be collected at the door.`}{" "}
+                        {selectedOrder.kitchen_status !== "ready"
+                          ? "Waiting for the kitchen to mark it ready."
+                          : selectedOrder.out_for_delivery_by
+                            ? `Out for delivery${selectedOrder.out_for_delivery_by_name ? ` · ${selectedOrder.out_for_delivery_by_name}` : ""}.`
+                            : "Waiting for a delivery person to take it."}
+                      </p>
+                      <p className="text-xs text-neutral-500">
+                        It is handed over by the delivery person who takes it, at the customer&apos;s door. It cannot be handed over from here.
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedOrder.status === "new" && !isHomeDelivery(selectedOrder) && selectedOrder.payment_status === "paid" && (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-neutral-900/70 px-3.5 py-3">
                         <div className="min-w-0">
@@ -849,20 +884,23 @@ function AdminOrdersPage() {
                           {formatINR(selectedOrder.total_inr)}
                         </span>
                       </div>
-                      {selectedOrder.kitchen_status !== "ready" && (
-                        <p className="text-xs text-neutral-400">The kitchen has not marked this order ready yet.</p>
+                      {canHandOver(selectedOrder) ? (
+                        <button
+                          disabled={isUpdatingOrder}
+                          onClick={() => (selectedOrder.is_exchange ? void openExchangeFinish(selectedOrder) : ask({ kind: "handover_paid", order: selectedOrder }))}
+                          className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-gold-foreground shadow-md shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
+                        >
+                          {selectedOrder.is_exchange ? "Complete exchange" : "Mark handed over"}
+                        </button>
+                      ) : (
+                        <p className="rounded-xl border border-dashed border-neutral-700 px-3.5 py-2.5 text-xs text-neutral-400">
+                          Waiting for the kitchen to mark this order ready. The hand over button appears once it is ready.
+                        </p>
                       )}
-                      <button
-                        disabled={isUpdatingOrder}
-                        onClick={() => (selectedOrder.is_exchange ? void openExchangeFinish(selectedOrder) : ask({ kind: "handover_paid", order: selectedOrder }))}
-                        className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-gold-foreground shadow-md shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
-                      >
-                        {selectedOrder.is_exchange ? "Complete exchange" : "Mark handed over"}
-                      </button>
                     </div>
                   )}
 
-                  {selectedOrder.status === "new" && selectedOrder.payment_status !== "paid" && (() => {
+                  {selectedOrder.status === "new" && !isHomeDelivery(selectedOrder) && selectedOrder.payment_status !== "paid" && (() => {
                     // Kitchen finished: collect and hand over in one go. Not finished yet (e.g. a pick-up
                     // customer arrived early and wants to pay): only record the payment, order stays in the kitchen.
                     const ready = selectedOrder.kitchen_status === "ready";

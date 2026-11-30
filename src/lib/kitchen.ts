@@ -78,6 +78,17 @@ export const isMissingKitchenColumn = (err: unknown) => {
 export const isReadyForDispatch = (o: Pick<Order, "status" | "kitchen_status">) =>
   o.status === "new" && o.kitchen_status === "ready";
 
+/** The only moment an order may be handed over: still open and marked ready by the kitchen. */
+export const canHandOver = (o: Pick<Order, "status" | "kitchen_status">) => isReadyForDispatch(o);
+
+/** Home delivery: only the delivery person who took the order may hand it over (at the door). */
+export const isHomeDelivery = (o: Pick<Order, "delivery_type">) => o.delivery_type === "delivery";
+
+export const DELIVERY_ONLY_MESSAGE =
+  "Home deliveries are handed over by the delivery person who took the order, at the customer's door.";
+
+export const NOT_READY_MESSAGE = "The kitchen has not marked this order ready yet, so it cannot be handed over.";
+
 /** Wording shared by the kitchen board and the Orders list. */
 export const readyLabel = (o: Pick<Order, "delivery_type">) =>
   o.delivery_type === "pickup" ? "Ready for pickup" : "Ready for delivery";

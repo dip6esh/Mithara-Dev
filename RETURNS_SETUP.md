@@ -97,3 +97,57 @@ set up that way). Kitchen: just sees the REPLACEMENT tag.
 - If a replacement order is cancelled, its case is cancelled too.
 - The cleaning script `supabase/reset_orders_fresh_start.sql` clears all of this as well.
 - Tax: free replacements get no invoice. Please confirm that with your accountant.
+
+
+---
+
+# Step 3: exchanges (a different item) and replacement cost tracking
+
+## One-time setup
+Supabase → SQL Editor → run `supabase/migrations/019_exchange_and_replacement_cost.sql` (after 014, 017 and 018).
+Rollback: `supabase/rollbacks/019_rollback_exchange.sql`. Push the code as usual. The desktop app needs no update.
+
+## Same item again vs different item
+- **Same item again** (the old "Replacement"): free, not a sale, no invoice. Its **cost** (the selling price of what was made
+  again) is now recorded and shown on the Revenue page.
+- **Different item** (new "Exchange"): the customer takes another item at its **real price**.
+  - The returned item gets a **credit note**; the new item gets its **own normal order and invoice** (tax worked out like any order).
+  - The **price difference is always settled** when the new item is handed over:
+    new item costs **more** → the customer pays the difference; costs **less** → the shop refunds the difference.
+  - It's recorded: who settled it, how (cash / UPI / card / bank) and the reference.
+
+## How staff use it
+1. Order handed over → **Refund / replace / exchange** → choose the returned item(s) and a reason → **Different item**.
+2. Pick the new item(s) from the menu. The screen shows: *New item(s) ₹B − credit ₹A = customer pays / shop refunds ₹D*.
+   The credit can be changed (e.g. a partial credit).
+3. Optional: **send a pickup** to collect the old item (delivery orders).
+4. An **EXCHANGE** order (violet tag) goes to the kitchen and, for deliveries, to the delivery team.
+5. When handing it over:
+   - **Delivery person**: *Exchange delivered* → shows "Collect ₹D" or "Pay back ₹D", choose how (for a refund: from cash
+     collected / own cash / personal UPI — these feed the settle-up), tick "I collected the old item" → confirm.
+   - **Counter / Manager / Owner**: open the order → **Complete exchange**, or *Returns → Finish exchange*.
+6. Confirming marks the new order handed over, records the money, and **issues the credit note** for the returned item.
+   (Cancel before that and nothing is credited; only a Manager can cancel once it is with the kitchen.)
+
+## What the numbers do
+- **Revenue:** the new item's order counts as a sale; the credit note is subtracted when the exchange is completed. Net effect =
+  the value of what the customer kept.
+- **Item sales / top products:** items taken back (refunds and exchanges) are **subtracted** from item sales; the new item counts.
+  Free same-item replacements do not change item sales (the customer kept the item).
+- **Revenue page → "Returns & complaints":** refunds ₹, free replacements ₹ (at selling price), and the total cost of returns.
+- Exchange orders count as normal orders (they appear in order counts); same-item replacements do not.
+
+## Test it
+1. Hand over a paid order with a ₹300 item. Exchange it for a ₹500 item: screen says "Customer pays ₹200". Complete it as Counter
+   with Cash. Check: credit note ₹300 (open it: it names the new order and invoice), new invoice ₹500, Revenue net ₹500 for this customer.
+2. Exchange a ₹500 item for a ₹300 one: "Shop refunds ₹200". Complete it as a delivery person (paid from own cash): the refund shows in
+   Returns → Delivery settle-up.
+3. Equal-value exchange: no money step.
+4. Check Revenue → item sales: the returned item's units dropped by one, the new item went up.
+5. Do a "Same item again" and check Revenue → Returns & complaints shows its cost.
+6. Cancel an unfinished exchange as a Manager: no credit note appears.
+
+## Good to know
+- If a new item is sold out for today, the exchange is refused with a clear message; raise its stock in Menu Control first.
+- Prices come from the live menu at the time of the exchange.
+- The old invoice is never changed. Please have your accountant confirm the credit-note + new-invoice treatment of exchanges.

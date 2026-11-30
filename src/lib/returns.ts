@@ -36,13 +36,14 @@ export const METHOD_LABEL: Record<RefundMethod, string> = Object.fromEntries(
   REFUND_METHODS.map((m) => [m.value, m.label]),
 ) as Record<RefundMethod, string>;
 
-export type ReturnStatus = "pending_refund" | "pending_replacement" | "completed" | "cancelled";
-export type ReturnResolution = "refund" | "replacement";
+export type ReturnStatus = "pending_refund" | "pending_replacement" | "pending_exchange" | "completed" | "cancelled";
+export type ReturnResolution = "refund" | "replacement" | "exchange";
 export type PickupStatus = "not_needed" | "pending" | "picked_up";
 
 export const STATUS_LABEL: Record<ReturnStatus, string> = {
   pending_refund: "Refund pending",
   pending_replacement: "Replacement pending",
+  pending_exchange: "Exchange pending",
   completed: "Done",
   cancelled: "Cancelled",
 };
@@ -106,6 +107,15 @@ export type ReturnCase = {
   customer_phone?: string | null;
   pickup_address?: string | null;
   replacement?: { order_number: string; status: string } | null;
+  // Exchanges and replacement cost (database update 019)
+  cost_inr?: number;
+  exchange_order_id?: string | null;
+  exchange_difference?: number | null;
+  exchange_method?: RefundMethod | null;
+  exchange_reference?: string | null;
+  exchange_settled_by_name?: string | null;
+  exchange_settled_at?: string | null;
+  exchange?: { order_number: string; status: string } | null;
   order_return_items?: ReturnCaseItem[];
   order_refunds?: OrderRefund[];
   credit_notes?: Array<{ id: string; credit_note_number: string }>;
@@ -113,10 +123,13 @@ export type ReturnCase = {
 
 const CASE_SELECT_BASE = "*, order_return_items(*), order_refunds(*), credit_notes(id, credit_note_number)";
 // With replacement orders (database update 018). Falls back to the base list if 018 has not been run yet.
-const CASE_SELECT = `${CASE_SELECT_BASE}, replacement:orders!replacement_order_id(order_number, status)`;
+const CASE_SELECT_V2 = `${CASE_SELECT_BASE}, replacement:orders!replacement_order_id(order_number, status)`;
+// With exchanges (database update 019). Falls back step by step if 018 / 019 have not been run yet.
+const CASE_SELECT_V3 = `${CASE_SELECT_V2}, exchange:orders!exchange_order_id(order_number, status)`;
 
 async function selectCases(build: (select: string) => PromiseLike<{ data: unknown; error: unknown }>): Promise<ReturnCase[]> {
-  let res = await build(CASE_SELECT);
+  let res = await build(CASE_SELECT_V3);
+  if (res.error) res = await build(CASE_SELECT_V2);
   if (res.error) res = await build(CASE_SELECT_BASE);
   if (res.error) throw res.error;
   return (res.data as ReturnCase[]) ?? [];
@@ -144,6 +157,11 @@ export type ReturnResult = {
   replacement_order_number?: string;
   pickup_required?: boolean;
   refund_at_door?: boolean;
+  // exchange
+  exchange_order_number?: string;
+  credit_amount?: number;
+  new_total?: number;
+  difference?: number;
 };
 
 /** Turns a database error into something a shop worker can act on. */
@@ -168,11 +186,12 @@ export async function createReturnCase(input: {
   /** Give a method to pay the refund straight away; leave empty to pay later. */
   refundMethod?: RefundMethod | null;
   refundReference?: string;
-  /** Step 2: a replacement instead of a refund, collecting the old item, or paying the refund at the door. */
+  /** A replacement (same item, free) or an exchange (different item), collecting the old item, or paying the refund at the door. */
   resolution?: ReturnResolution;
   pickup?: boolean;
   refundAtDoor?: boolean;
-  replacementItems?: Array<{ name: string; variant?: string; qty: number }>;
+  /** Exchange: the new item(s) with their real prices. */
+  exchangeItems?: Array<{ name: string; variant?: string; qty: number; unit_price: number }>;
 }): Promise<ReturnResult> {
   const params: Record<string, unknown> = {
     p_order_id: input.orderId,
@@ -184,10 +203,10 @@ export async function createReturnCase(input: {
     p_refund_reference: input.refundReference ?? null,
   };
   // Only send the step-2 options when they are used, so a refund still works on a database that only has 017.
-  if (input.resolution === "replacement") params.p_resolution = "replacement";
+  if (input.resolution === "replacement" || input.resolution === "exchange") params.p_resolution = input.resolution;
   if (input.pickup) params.p_pickup = true;
   if (input.refundAtDoor) params.p_refund_at_door = true;
-  if (input.replacementItems && input.replacementItems.length > 0) params.p_replacement_items = input.replacementItems;
+  if (input.resolution === "exchange" && input.exchangeItems) params.p_exchange_items = input.exchangeItems;
   const { data, error } = await supabase.rpc("create_return_case", params);
   if (error) throw new Error(friendlyReturnError(error));
   return data as ReturnResult;
@@ -231,14 +250,29 @@ export type PickupTask = {
 
 export type ReplacementPickup = { case_id: string; order_id: string; case_number: string; items: PickupItem[] };
 
-export type PickupData = { tasks: PickupTask[]; replacement_pickups: ReplacementPickup[] };
+/** An exchange on its way: the difference is settled, and the old item collected, when it is handed over. */
+export type ExchangeJob = {
+  case_id: string;
+  order_id: string;
+  case_number: string;
+  difference: number;
+  credit_amount: number;
+  pickup_pending: boolean;
+  items: PickupItem[];
+};
+
+export type PickupData = { tasks: PickupTask[]; replacement_pickups: ReplacementPickup[]; exchanges: ExchangeJob[] };
 
 /** Jobs for the Deliveries page. Empty (not an error) when refunds step 2 is not installed yet. */
 export async function fetchPickupData(): Promise<PickupData> {
   const { data, error } = await supabase.rpc("delivery_pickup_tasks");
-  if (error || !data) return { tasks: [], replacement_pickups: [] };
+  if (error || !data) return { tasks: [], replacement_pickups: [], exchanges: [] };
   const d = data as Partial<PickupData>;
-  return { tasks: d.tasks ?? [], replacement_pickups: d.replacement_pickups ?? [] };
+  return {
+    tasks: d.tasks ?? [],
+    replacement_pickups: d.replacement_pickups ?? [],
+    exchanges: (d.exchanges ?? []).map((x) => ({ ...x, difference: Number(x.difference) || 0, credit_amount: Number(x.credit_amount) || 0 })),
+  };
 }
 
 export type DoorRefundSource = "delivery_cash" | "delivery_pocket" | "delivery_upi";
@@ -257,6 +291,84 @@ export async function completePickup(input: { caseId: string; refundFrom?: DoorR
   });
   if (error) throw new Error(friendlyReturnError(error));
   return data as { case_id: string; picked_up: boolean };
+}
+
+/** Finish an exchange: record how the price difference was settled, hand the new order over, issue the credit note. */
+export async function completeExchange(input: {
+  caseId: string;
+  method?: RefundMethod | null;
+  reference?: string;
+  paidFrom?: "business" | DoorRefundSource;
+}) {
+  const { data, error } = await supabase.rpc("complete_exchange", {
+    p_case_id: input.caseId,
+    p_method: input.method ?? null,
+    p_reference: input.reference?.trim() || null,
+    p_paid_from: input.paidFrom ?? "business",
+  });
+  if (error) throw new Error(friendlyReturnError(error));
+  return data as { case_id: string; status: ReturnStatus; difference: number; credit_note_id: string; credit_note_number: string };
+}
+
+/** The exchange case for a given new order (used from the Orders page). */
+export async function fetchExchangeCaseForOrder(orderId: string): Promise<ReturnCase | null> {
+  const { data, error } = await supabase
+    .from("order_returns")
+    .select(CASE_SELECT_BASE)
+    .eq("exchange_order_id", orderId)
+    .maybeSingle();
+  if (error) return null;
+  return (data as ReturnCase) ?? null;
+}
+
+export type MenuChoice = { key: string; name: string; variant: string | null; price: number; category: string };
+
+/** What can be chosen as the new item in an exchange: the available menu, with real prices. */
+export async function fetchMenuChoices(): Promise<MenuChoice[]> {
+  const { data, error } = await supabase
+    .from("product_variants")
+    .select("id, item_name, label, price_inr, category, is_available, sort_order")
+    .eq("is_available", true)
+    .order("category", { ascending: true })
+    .order("sort_order", { ascending: true });
+  if (error || !data) return [];
+  return (data as Array<{ id: string; item_name: string; label: string | null; price_inr: number; category: string }>).map((v) => ({
+    key: v.id,
+    name: v.item_name,
+    variant: v.label,
+    price: Number(v.price_inr),
+    category: v.category,
+  }));
+}
+
+/* --------------------------- cost / item-sales helpers for Revenue --------------------------- */
+
+/** Free replacements made since a date (what complaints cost, at selling price). Empty if not set up. */
+export async function fetchReplacementCostSince(sinceIso: string | null): Promise<{ count: number; total: number }> {
+  let q = supabase.from("order_returns").select("cost_inr, created_at").eq("resolution", "replacement").neq("status", "cancelled");
+  if (sinceIso) q = q.gte("created_at", sinceIso);
+  const { data, error } = await q.limit(5000);
+  if (error || !data) return { count: 0, total: 0 };
+  const rows = data as Array<{ cost_inr: number | null }>;
+  return { count: rows.length, total: rows.reduce((s, r) => s + Number(r.cost_inr ?? 0), 0) };
+}
+
+export type ReturnedItemRow = { name: string; variant: string | null; qty: number; unit_price: number; completed_at: string };
+
+/** Items taken back and refunded or exchanged (not free replacements) since a date, so item sales can net them out. */
+export async function fetchReturnedItemsSince(sinceIso: string | null): Promise<ReturnedItemRow[]> {
+  let q = supabase
+    .from("order_return_items")
+    .select("name, variant, qty, unit_price, order_returns!inner(status, resolution, completed_at)")
+    .eq("order_returns.status", "completed")
+    .in("order_returns.resolution", ["refund", "exchange"]);
+  if (sinceIso) q = q.gte("order_returns.completed_at", sinceIso);
+  const { data, error } = await q.limit(5000);
+  if (error || !data) return [];
+  return (data as unknown as Array<{ name: string; variant: string | null; qty: number; unit_price: number; order_returns: { completed_at: string } | { completed_at: string }[] }>).map((r) => {
+    const oc = Array.isArray(r.order_returns) ? r.order_returns[0] : r.order_returns;
+    return { name: r.name, variant: r.variant, qty: Number(r.qty), unit_price: Number(r.unit_price), completed_at: oc?.completed_at ?? "" };
+  });
 }
 
 export type RefundBalance = { owed: number; cash_to_deduct: number; count: number };
@@ -348,6 +460,15 @@ export type CreditNoteData = {
     total: number;
   };
   refund: { method: RefundMethod | null; reference: string | null; paid_at: string | null };
+  /** Exchange credit notes: the credit is adjusted against this new order. */
+  exchange?: {
+    new_order_number: string;
+    new_invoice_number: string | null;
+    new_total: number;
+    difference: number | null;
+    method: RefundMethod | null;
+    reference: string | null;
+  } | null;
 };
 
 export type CreditNote = {

@@ -120,6 +120,9 @@ export type Order = {
   /** A free replacement order (database update 018): not a sale, no invoice. */
   is_replacement?: boolean;
   replacement_of_order_id?: string | null;
+  /** The new order of an exchange (database update 019): a normal sale at its real price, settled against a credit note. */
+  is_exchange?: boolean;
+  exchange_of_order_id?: string | null;
   id: string;
   order_number: string;
   customer_id: string | null;

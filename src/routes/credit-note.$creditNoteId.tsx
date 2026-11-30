@@ -240,11 +240,34 @@ function CreditNotePage() {
         </section>
 
         <section className="border-t border-neutral-200 py-4 text-xs text-neutral-700">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Refund details</p>
-          <p className="mt-1">
-            Refunded by <span className="font-semibold">{refund.method ? METHOD_LABEL[refund.method] : "—"}</span>
-            {refund.reference ? ` (ref. ${refund.reference})` : ""} on {fmtDate(refund.paid_at)}.
-          </p>
+          {d.exchange ? (
+            <>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Exchange</p>
+              <p className="mt-1">
+                This credit is adjusted against the new order <span className="font-mono font-semibold">{d.exchange.new_order_number}</span>
+                {d.exchange.new_invoice_number ? (
+                  <>
+                    {" "}
+                    (invoice <span className="font-mono font-semibold">{d.exchange.new_invoice_number}</span>)
+                  </>
+                ) : null}{" "}
+                of {money(d.exchange.new_total)}.
+                {d.exchange.difference
+                  ? d.exchange.difference > 0
+                    ? ` The customer paid the difference of ${money(d.exchange.difference)}${d.exchange.method ? ` by ${METHOD_LABEL[d.exchange.method]}` : ""}.`
+                    : ` The difference of ${money(-d.exchange.difference)} was refunded to the customer${d.exchange.method ? ` by ${METHOD_LABEL[d.exchange.method]}` : ""}.`
+                  : " There was no price difference."}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Refund details</p>
+              <p className="mt-1">
+                Refunded by <span className="font-semibold">{refund.method ? METHOD_LABEL[refund.method] : "—"}</span>
+                {refund.reference ? ` (ref. ${refund.reference})` : ""} on {fmtDate(refund.paid_at)}.
+              </p>
+            </>
+          )}
         </section>
 
         <footer className="border-t border-neutral-200 pt-4 text-[11px] leading-relaxed text-neutral-500">

@@ -12,6 +12,7 @@ import { formatAge, minutesSince } from "../../lib/kitchen";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { withSortedItems } from "../../lib/orderItems";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
+import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
 import {
   DOOR_REFUND_OPTIONS,
   REASON_LABEL,
@@ -20,6 +21,7 @@ import {
   fetchPickupData,
   type DoorRefundSource,
   type PickupData,
+  type ExchangeJob,
   type PickupTask,
   type RefundBalance,
 } from "../../lib/returns";
@@ -47,7 +49,8 @@ function DeliveriesPage() {
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // Return pickups, replacements waiting for their old item, and what refunds this person has paid out of pocket.
-  const [pickups, setPickups] = useState<PickupData>({ tasks: [], replacement_pickups: [] });
+  const [pickups, setPickups] = useState<PickupData>({ tasks: [], replacement_pickups: [], exchanges: [] });
+  const [exFinish, setExFinish] = useState<{ order: Order; job: ExchangeJob } | null>(null);
   const [balance, setBalance] = useState<RefundBalance | null>(null);
   const [pickupDlg, setPickupDlg] = useState<PickupTask | null>(null);
   const [repConfirm, setRepConfirm] = useState<Order | null>(null);
@@ -260,6 +263,8 @@ function DeliveriesPage() {
             const phone = o.address_snapshot?.phone || o.customer_phone;
             const mins = minutesSince(new Date(o.created_at).getTime(), now);
             const isRep = !!o.is_replacement;
+            const exJob = o.is_exchange ? pickups.exchanges.find((x) => x.order_id === o.id) : undefined;
+            const isEx = !!o.is_exchange;
             const repPick = isRep ? pickups.replacement_pickups.find((p) => p.order_id === o.id) : undefined;
             const collect = repPick ? (collectOld[o.id] ?? true) : false;
             return (
@@ -271,6 +276,11 @@ function DeliveriesPage() {
                       {isRep && (
                         <span className="ml-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700">
                           Replacement
+                        </span>
+                      )}
+                      {isEx && (
+                        <span className="ml-2 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700">
+                          Exchange
                         </span>
                       )}
                     </p>
@@ -340,21 +350,42 @@ function DeliveriesPage() {
                   </label>
                 )}
 
-                <div className="mt-4 flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">{isRep ? "Replacement" : paid ? "Paid" : "To collect"}</span>
-                  <span className={`text-lg font-semibold ${isRep || paid ? "text-emerald-600" : "text-amber-700"}`}>
-                    {isRep ? "Free" : formatINR(o.total_inr)}
-                  </span>
-                </div>
+                {isEx && exJob && exJob.pickup_pending && (
+                  <p className="mt-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-foreground">
+                    <b>Also collect the old item:</b> {exJob.items.map((i) => `${i.qty}× ${i.name}${i.variant ? ` (${i.variant})` : ""}`).join(", ")}
+                  </p>
+                )}
+
+                {isEx && exJob ? (
+                  <div
+                    className={`mt-4 rounded-2xl px-4 py-3 ${exJob.difference > 0 ? "bg-amber-500/10" : exJob.difference < 0 ? "bg-emerald-500/10" : "bg-muted/50"}`}
+                  >
+                    <p className="text-xs text-muted-foreground">
+                      {exJob.difference > 0 ? "Collect from the customer" : exJob.difference < 0 ? "Pay back to the customer" : "Exchange: nothing to collect"}
+                    </p>
+                    {exJob.difference !== 0 && (
+                      <p className={`font-serif text-xl font-bold ${exJob.difference > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                        {formatINR(Math.abs(exJob.difference))}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-4 flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">{isRep ? "Replacement" : paid ? "Paid" : "To collect"}</span>
+                    <span className={`text-lg font-semibold ${isRep || paid ? "text-emerald-600" : "text-amber-700"}`}>
+                      {isRep ? "Free" : formatINR(o.total_inr)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="mt-4 grid gap-2">
                   {paid ? (
                     <button
                       disabled={busy}
-                      onClick={() => (isRep ? setRepConfirm(o) : setPending({ kind: "handover_paid", order: o }))}
+                      onClick={() => (isEx && exJob ? setExFinish({ order: o, job: exJob }) : isRep ? setRepConfirm(o) : setPending({ kind: "handover_paid", order: o }))}
                       className="h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
                     >
-                      {isRep ? "Replacement delivered" : "Mark handed over"}
+                      {isEx ? "Exchange delivered" : isRep ? "Replacement delivered" : "Mark handed over"}
                     </button>
                   ) : (
                     <div className="grid grid-cols-2 gap-2">
@@ -425,6 +456,22 @@ function DeliveriesPage() {
             />
           );
         })()}
+
+      {exFinish && (
+        <ExchangeFinishDialog
+          caseId={exFinish.job.case_id}
+          caseNumber={exFinish.job.case_number}
+          orderNumber={exFinish.order.order_number}
+          difference={exFinish.job.difference}
+          mode="delivery"
+          pickupPending={exFinish.job.pickup_pending}
+          onClose={() => setExFinish(null)}
+          onDone={() => {
+            setExFinish(null);
+            void load(true);
+          }}
+        />
+      )}
 
       {pickupDlg && (
         <PickupDialog

@@ -317,6 +317,10 @@ function Ticket({
     <span className="inline-flex items-center rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase">
       Replacement
     </span>
+  ) : order.is_exchange ? (
+    <span className="inline-flex items-center rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase">
+      Exchange
+    </span>
   ) : null;
 
   const ageChip = (

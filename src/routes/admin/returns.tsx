@@ -22,6 +22,7 @@ import {
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { PayRefundDialog } from "../../components/admin/ReturnCaseDialog";
+import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
 
 export const Route = createFileRoute("/admin/returns")({
   head: () => ({ meta: [{ title: "Returns — Mithara Admin" }] }),
@@ -36,11 +37,12 @@ const fmtDateTime = (iso: string | null | undefined) =>
 const STATUS_STYLE: Record<ReturnStatus, string> = {
   pending_refund: "bg-amber-500/15 text-amber-700",
   pending_replacement: "bg-sky-500/15 text-sky-700",
+  pending_exchange: "bg-violet-500/15 text-violet-700",
   completed: "bg-emerald-500/15 text-emerald-700",
   cancelled: "bg-neutral-500/15 text-neutral-600",
 };
 
-const needsAction = (c: ReturnCase) => c.status === "pending_refund" || c.status === "pending_replacement";
+const needsAction = (c: ReturnCase) => c.status === "pending_refund" || c.status === "pending_replacement" || c.status === "pending_exchange";
 
 type SettleRow = { id: string; delivery_name: string | null; owed_to_delivery: number; cash_to_deduct: number; refunds_count: number; note: string | null; settled_by_name: string | null; settled_at: string };
 
@@ -50,6 +52,7 @@ function ReturnsPage() {
   const [notSetUp, setNotSetUp] = useState(false);
   const [tab, setTab] = useState<Tab>("action");
   const [paying, setPaying] = useState<ReturnCase | null>(null);
+  const [finishing, setFinishing] = useState<ReturnCase | null>(null);
   const [cancelling, setCancelling] = useState<ReturnCase | null>(null);
   const [busy, setBusy] = useState(false);
   const [balances, setBalances] = useState<DeliveryBalance[]>([]);
@@ -178,7 +181,7 @@ function ReturnsPage() {
         <div>
           <h1 className="font-serif text-3xl font-semibold text-foreground">Returns, refunds &amp; replacements</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Start one from an order that has been handed over: open it in <b>Orders</b> and tap <b>Refund / replace</b>.
+            Start one from an order that has been handed over: open it in <b>Orders</b> and tap <b>Refund / replace / exchange</b>.
           </p>
         </div>
         <button
@@ -309,6 +312,8 @@ function ReturnsPage() {
             const refund = c.order_refunds?.[0];
             const note = c.credit_notes?.[0];
             const isReplacement = c.resolution === "replacement";
+            const isExchange = c.resolution === "exchange";
+            const diff = Number(c.exchange_difference ?? 0);
             return (
               <article key={c.id} className="flex flex-col rounded-3xl border border-border bg-card p-5 shadow-sm">
                 <header className="flex items-start justify-between gap-3">
@@ -319,7 +324,7 @@ function ReturnsPage() {
                     <h2 className="mt-0.5 text-lg font-semibold text-foreground">{c.customer_name}</h2>
                   </div>
                   <div className="text-right">
-                    <p className="font-serif text-xl font-bold text-foreground">{isReplacement ? "Replacement" : formatINR(c.amount_inr)}</p>
+                    <p className="font-serif text-xl font-bold text-foreground">{isReplacement ? "Replacement" : isExchange ? "Exchange" : formatINR(c.amount_inr)}</p>
                     <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[c.status]}`}>
                       {STATUS_LABEL[c.status]}
                     </span>
@@ -343,6 +348,34 @@ function ReturnsPage() {
                     New order <span className="font-mono font-semibold">{c.replacement?.order_number ?? "—"}</span>
                     {c.status === "pending_replacement" ? " · with the kitchen / waiting to be handed over" : ""}
                   </p>
+                )}
+                {isReplacement && Number(c.cost_inr ?? 0) > 0 && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Cost of this free replacement (at selling price): <span className="font-semibold text-foreground">{formatINR(Number(c.cost_inr))}</span>
+                  </p>
+                )}
+                {isExchange && (
+                  <div className="mt-3 space-y-1 text-xs text-foreground">
+                    <p className="flex items-center gap-1.5">
+                      <PackageCheck className="h-3.5 w-3.5 text-violet-600" />
+                      New order <span className="font-mono font-semibold">{c.exchange?.order_number ?? "—"}</span>
+                      {c.status === "pending_exchange" ? " · with the kitchen / waiting to be handed over" : ""}
+                    </p>
+                    <p className="text-muted-foreground">
+                      Credit for the returned item: <span className="font-semibold text-foreground">{formatINR(c.amount_inr)}</span> · New item:{" "}
+                      <span className="font-semibold text-foreground">{formatINR(Number(c.amount_inr) + diff)}</span>
+                    </p>
+                    <p className={diff > 0 ? "font-semibold text-amber-700" : diff < 0 ? "font-semibold text-emerald-700" : "text-muted-foreground"}>
+                      {diff > 0
+                        ? `Customer pays ${formatINR(diff)} more`
+                        : diff < 0
+                          ? `Shop refunds ${formatINR(-diff)}`
+                          : "Same value: nothing to settle"}
+                      {c.status === "completed" && diff !== 0 && c.exchange_method
+                        ? ` · ${METHOD_LABEL[c.exchange_method]}${c.exchange_reference ? ` (${c.exchange_reference})` : ""} · ${c.exchange_settled_by_name ?? "—"}`
+                        : ""}
+                    </p>
+                  </div>
                 )}
                 {c.pickup_required && c.status !== "cancelled" && (
                   <p className="mt-1.5 flex items-center gap-1.5 text-xs text-foreground">
@@ -373,6 +406,14 @@ function ReturnsPage() {
                 {c.status === "cancelled" && <p className="mt-1 text-xs text-muted-foreground">Cancelled {fmtDateTime(c.cancelled_at)}</p>}
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {c.status === "pending_exchange" && (
+                    <button
+                      onClick={() => setFinishing(c)}
+                      className="h-10 rounded-xl bg-[#282345] px-4 text-sm font-semibold text-white transition hover:bg-[#1c1733]"
+                    >
+                      Finish exchange
+                    </button>
+                  )}
                   {c.status === "pending_refund" && (
                     <button
                       onClick={() => setPaying(c)}
@@ -406,6 +447,21 @@ function ReturnsPage() {
         </div>
       )}
 
+      {finishing && (
+        <ExchangeFinishDialog
+          caseId={finishing.id}
+          caseNumber={finishing.case_number}
+          orderNumber={finishing.exchange?.order_number ?? finishing.order_number}
+          difference={Number(finishing.exchange_difference ?? 0)}
+          mode="staff"
+          onClose={() => setFinishing(null)}
+          onDone={() => {
+            setFinishing(null);
+            void load(true);
+          }}
+        />
+      )}
+
       {paying && (
         <PayRefundDialog
           caseRow={paying}
@@ -421,13 +477,13 @@ function ReturnsPage() {
         <ConfirmDialog
           title={`Cancel ${cancelling.case_number}?`}
           intro={
-            cancelling.resolution === "replacement"
-              ? `The replacement order for ${cancelling.customer_name} will be cancelled.`
+            cancelling.resolution === "replacement" || cancelling.resolution === "exchange"
+              ? `The ${cancelling.resolution === "exchange" ? "exchange" : "replacement"} order for ${cancelling.customer_name} will be cancelled.`
               : `The ${formatINR(cancelling.amount_inr)} refund for ${cancelling.customer_name} will not be paid.`
           }
           effects={
-            cancelling.resolution === "replacement"
-              ? ["The replacement order is cancelled (only a manager can do this once it is with the kitchen).", "You can record a new refund or replacement on the order if needed."]
+            cancelling.resolution === "replacement" || cancelling.resolution === "exchange"
+              ? ["The new order is cancelled (only a manager can do this once it is with the kitchen).", "No credit note is issued. You can record a new refund, replacement or exchange on the order if needed."]
               : ["No money is recorded as paid and no credit note is issued.", "You can record a new refund on the order if needed."]
           }
           confirmLabel="Cancel this"

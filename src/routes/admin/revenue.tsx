@@ -3,7 +3,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { Order } from "../../lib/types";
-import { fetchRefundsSince } from "../../lib/returns";
+import {
+  fetchRefundsSince,
+  fetchReplacementCostSince,
+  fetchReturnedItemsSince,
+  type ReturnedItemRow,
+} from "../../lib/returns";
 import {
   TrendingUp,
   Download,
@@ -45,6 +50,9 @@ function AdminRevenuePage() {
   const [timeRange, setTimeRange] = useState<"7d" | "30d" | "all">("30d");
   // Refunds paid (credit notes) come off the sales figures on the day they were paid.
   const [refunds, setRefunds] = useState<Array<{ total_inr: number; issued_at: string }>>([]);
+  // Items taken back (refunded / exchanged) come off the item sales; free replacements are shown as a cost.
+  const [returnedItems, setReturnedItems] = useState<ReturnedItemRow[]>([]);
+  const [replCost, setReplCost] = useState<{ count: number; total: number }>({ count: 0, total: 0 });
 
   const fetchRevenueData = async (range: "7d" | "30d" | "all") => {
     // Show this range's last result immediately (if we have one) and refresh it quietly.
@@ -75,9 +83,15 @@ function AdminRevenuePage() {
       cacheSet(`admin:revenue:${range}`, sales);
       setOrders(sales);
       const refundDays = range === "all" ? null : range === "7d" ? 8 : 31;
-      setRefunds(
-        await fetchRefundsSince(refundDays ? new Date(Date.now() - refundDays * 86_400_000).toISOString() : null),
-      );
+      const sinceIso = refundDays ? new Date(Date.now() - refundDays * 86_400_000).toISOString() : null;
+      const [refundRows, returnedRows, replacements] = await Promise.all([
+        fetchRefundsSince(sinceIso),
+        fetchReturnedItemsSince(sinceIso),
+        fetchReplacementCostSince(sinceIso),
+      ]);
+      setRefunds(refundRows);
+      setReturnedItems(returnedRows);
+      setReplCost(replacements);
     } catch (err: any) {
       console.error(err);
       toast.error("Failed to load revenue metrics");
@@ -155,6 +169,17 @@ function AdminRevenuePage() {
       p.revenue += item.unit_price * item.qty;
     });
   });
+
+  // Items taken back and refunded / exchanged no longer count as sold.
+  returnedItems
+    .filter((r) => r.completed_at && inRange(r.completed_at))
+    .forEach((r) => {
+      const p = productSalesMap.get(r.name);
+      if (!p) return;
+      p.qty -= r.qty;
+      p.revenue -= r.unit_price * r.qty;
+    });
+  for (const [k, p] of productSalesMap) if (p.qty <= 0) productSalesMap.delete(k);
 
   const topProducts = Array.from(productSalesMap.values()).sort(
     (a, b) => b.revenue - a.revenue
@@ -321,6 +346,28 @@ function AdminRevenuePage() {
             <p className="mt-1 text-xs text-neutral-500">
               {paymentBreakdown.upi} of {totalOrders} orders completed via UPI
             </p>
+          </div>
+        </div>
+
+        {/* What returns and complaints cost in this period */}
+        <div className="adm-panel rounded-2xl border border-neutral-800/80 bg-neutral-900/60 p-5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">Returns &amp; complaints in this period</h3>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-neutral-800 bg-neutral-900/70 px-4 py-3">
+              <p className="text-xs text-neutral-400">Refunded to customers</p>
+              <p className="mt-1 font-serif text-2xl font-bold text-rose-300">{formatINR(refundedTotal)}</p>
+              <p className="text-[11px] text-neutral-500">{refunds.filter((r) => inRange(r.issued_at)).length} credit note(s)</p>
+            </div>
+            <div className="rounded-xl border border-neutral-800 bg-neutral-900/70 px-4 py-3">
+              <p className="text-xs text-neutral-400">Free replacements (cost at selling price)</p>
+              <p className="mt-1 font-serif text-2xl font-bold text-sky-300">{formatINR(replCost.total)}</p>
+              <p className="text-[11px] text-neutral-500">{replCost.count} replacement(s)</p>
+            </div>
+            <div className="rounded-xl border border-neutral-800 bg-neutral-900/70 px-4 py-3">
+              <p className="text-xs text-neutral-400">Total cost of returns</p>
+              <p className="mt-1 font-serif text-2xl font-bold text-neutral-100">{formatINR(refundedTotal + replCost.total)}</p>
+              <p className="text-[11px] text-neutral-500">refunds + free replacements</p>
+            </div>
           </div>
         </div>
 

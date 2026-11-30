@@ -37,6 +37,8 @@ import { useAuth } from "../../lib/auth";
 import { canAccess, canReverseOrders } from "../../lib/roles";
 import { withSortedItems } from "../../lib/orderItems";
 import { OrderReturnsPanel } from "../../components/admin/OrderReturnsPanel";
+import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
+import { fetchExchangeCaseForOrder, type ReturnCase } from "../../lib/returns";
 
 /** The note a customer typed at checkout. Manual orders keep their item text in `notes`, so ignore a note that just repeats an item. */
 function customerNote(o: Order): string | null {
@@ -106,6 +108,8 @@ function AdminOrdersPage() {
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [deliveryFilter, setDeliveryFilter] = useState("all");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  // An exchange order is finished with its own dialog (settle the price difference, then hand over).
+  const [exchangeCase, setExchangeCase] = useState<ReturnCase | null>(null);
   const [adminNoteInput, setAdminNoteInput] = useState("");
   const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
   /** The action waiting for the admin's "yes" in the confirmation box. */
@@ -238,6 +242,15 @@ function AdminOrdersPage() {
   };
 
   /** Hand the order over. If it is not paid yet, `via` records how the money was received. */
+  const openExchangeFinish = async (order: Order) => {
+    const c = await fetchExchangeCaseForOrder(order.id);
+    if (!c) {
+      toast.error("Could not find the exchange for this order. Open it from Returns instead.");
+      return;
+    }
+    setExchangeCase(c);
+  };
+
   const handleHandover = async (order: Order, via?: PaidVia) => {
     setIsUpdatingOrder(true);
     try {
@@ -823,10 +836,13 @@ function AdminOrdersPage() {
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-neutral-900/70 px-3.5 py-3">
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-neutral-100">Payment received</p>
+                          <p className="text-sm font-medium text-neutral-100">
+                            {selectedOrder.is_exchange ? "Exchange order" : "Payment received"}
+                          </p>
                           <p className="text-xs text-neutral-400">
-                            {selectedOrder.paid_via ? PAID_VIA_LABEL[selectedOrder.paid_via] : paymentSummary(selectedOrder).detail}
-                            {" · "}nothing to collect
+                            {selectedOrder.is_exchange
+                              ? "Settle the price difference, then hand over"
+                              : `${selectedOrder.paid_via ? PAID_VIA_LABEL[selectedOrder.paid_via] : paymentSummary(selectedOrder).detail} · nothing to collect`}
                           </p>
                         </div>
                         <span className="shrink-0 font-serif text-lg font-bold tabular-nums text-neutral-100">
@@ -838,10 +854,10 @@ function AdminOrdersPage() {
                       )}
                       <button
                         disabled={isUpdatingOrder}
-                        onClick={() => ask({ kind: "handover_paid", order: selectedOrder })}
+                        onClick={() => (selectedOrder.is_exchange ? void openExchangeFinish(selectedOrder) : ask({ kind: "handover_paid", order: selectedOrder }))}
                         className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-gold-foreground shadow-md shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
                       >
-                        Mark handed over
+                        {selectedOrder.is_exchange ? "Complete exchange" : "Mark handed over"}
                       </button>
                     </div>
                   )}
@@ -903,7 +919,7 @@ function AdminOrdersPage() {
                           : ""}
                       </p>
                       {/* Owner, Manager and Counter can record a return / refund once the order is paid and handed over. */}
-                      {selectedOrder.payment_status === "paid" && canRefund && (
+                      {selectedOrder.payment_status === "paid" && canRefund && !selectedOrder.is_replacement && !selectedOrder.is_exchange && (
                         <OrderReturnsPanel key={selectedOrder.id} order={selectedOrder} />
                       )}
                     </>
@@ -1268,6 +1284,22 @@ function AdminOrdersPage() {
       </div>
 
       {/* Confirmation box: says what will happen before any order/payment/invoice change */}
+      {exchangeCase && (
+        <ExchangeFinishDialog
+          caseId={exchangeCase.id}
+          caseNumber={exchangeCase.case_number}
+          orderNumber={exchangeCase.order_number}
+          difference={Number(exchangeCase.exchange_difference ?? 0)}
+          mode="staff"
+          onClose={() => setExchangeCase(null)}
+          onDone={() => {
+            setExchangeCase(null);
+            setSelectedOrder(null);
+            fetchOrders(true);
+          }}
+        />
+      )}
+
       {pendingAction && (() => {
         const copy = describeAction(pendingAction, invoiceMap[pendingAction.order.id]);
         return (

@@ -17,10 +17,14 @@ import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialo
 import {
   DOOR_REFUND_OPTIONS,
   REASON_LABEL,
+  REFUND_TONE_CLASS,
   completePickup,
+  fetchMyPickupHistory,
   fetchMyRefundBalance,
   fetchPickupData,
+  refundStatusOf,
   type DoorRefundSource,
+  type PickupHistoryRow,
   type PickupData,
   type ExchangeJob,
   type PickupTask,
@@ -725,10 +729,18 @@ function MyDeliveries({ myId, refreshKey, now }: { myId: string | null; refreshK
   const [range, setRange] = useState<RangeKey>("today");
   const [rows, setRows] = useState<Order[]>([]);
   const [failed, setFailed] = useState(false);
+  const [myPickups, setMyPickups] = useState<PickupHistoryRow[]>([]);
 
   useEffect(() => {
     if (!myId) return;
     let alive = true;
+    fetchMyPickupHistory(rangeStart(range))
+      .then((r) => {
+        if (alive) setMyPickups(r);
+      })
+      .catch(() => {
+        if (alive) setMyPickups([]);
+      });
     fetchDeliveryRecords(rangeStart(range), myId)
       .then((r) => {
         if (!alive) return;
@@ -804,6 +816,41 @@ function MyDeliveries({ myId, refreshKey, now }: { myId: string | null; refreshK
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {myPickups.length > 0 && (
+        <div className="space-y-2 pt-2">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">My return pickups</h3>
+          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+            {myPickups.map((p) => {
+              const rs = refundStatusOf({
+                resolution: p.resolution,
+                status: p.status,
+                refund_at_door: p.refund_at_door,
+                method: p.refund_method,
+                paid_from: p.refund_paid_from,
+              });
+              return (
+                <div key={p.case_id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">
+                      {p.case_number} · {p.customer_name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Collected {fmtTime(p.pickup_at)}
+                      {range !== "today" && p.pickup_at
+                        ? ` · ${new Date(p.pickup_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+                        : ""}
+                      {" · "}
+                      {p.received_at_store_at ? `At store${p.brought_back_by_name ? ` (brought by ${p.brought_back_by_name})` : ""}` : "Not yet at store"}
+                    </p>
+                  </div>
+                  <span className={`shrink-0 text-right text-xs font-semibold ${REFUND_TONE_CLASS[rs.tone]}`}>{rs.label}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </section>

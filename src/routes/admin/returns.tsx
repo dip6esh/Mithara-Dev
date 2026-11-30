@@ -9,11 +9,14 @@ import {
   METHOD_LABEL,
   PAID_FROM_LABEL,
   REASON_LABEL,
+  REFUND_TONE_CLASS,
   STATUS_LABEL,
   cancelReturnCase,
   fetchDeliveryBalances,
   fetchReturnCases,
   friendlyReturnError,
+  refundFactsOf,
+  refundStatusOf,
   settleDeliveryRefunds,
   type DeliveryBalance,
   type ReturnCase,
@@ -23,6 +26,7 @@ import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { PayRefundDialog } from "../../components/admin/ReturnCaseDialog";
 import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
+import { ReceiveAtStoreDialog } from "../../components/admin/ReceiveAtStoreDialog";
 
 export const Route = createFileRoute("/admin/returns")({
   head: () => ({ meta: [{ title: "Returns — Mithara Admin" }] }),
@@ -53,6 +57,7 @@ function ReturnsPage() {
   const [tab, setTab] = useState<Tab>("action");
   const [paying, setPaying] = useState<ReturnCase | null>(null);
   const [finishing, setFinishing] = useState<ReturnCase | null>(null);
+  const [receiving, setReceiving] = useState<ReturnCase | null>(null);
   const [cancelling, setCancelling] = useState<ReturnCase | null>(null);
   const [busy, setBusy] = useState(false);
   const [balances, setBalances] = useState<DeliveryBalance[]>([]);
@@ -378,13 +383,30 @@ function ReturnsPage() {
                   </div>
                 )}
                 {c.pickup_required && c.status !== "cancelled" && (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-xs text-foreground">
-                    <Truck className="h-3.5 w-3.5 text-[#b9772a]" />
-                    Old item pickup:{" "}
-                    {c.pickup_status === "picked_up"
-                      ? `collected by ${c.pickup_by_name ?? "delivery"} · ${fmtDateTime(c.pickup_at)}`
-                      : "waiting for the delivery team"}
-                  </p>
+                  <div className="mt-1.5 space-y-0.5 text-xs text-foreground">
+                    <p className="flex items-center gap-1.5">
+                      <Truck className="h-3.5 w-3.5 text-[#b9772a]" />
+                      Old item pickup:{" "}
+                      {c.pickup_status === "picked_up"
+                        ? `collected by ${c.pickup_by_name ?? "delivery"} · ${fmtDateTime(c.pickup_at)}`
+                        : "waiting for the delivery team"}
+                    </p>
+                    {c.pickup_status === "picked_up" && (
+                      <p className="pl-5 text-muted-foreground">
+                        {c.received_at_store_at
+                          ? `At the store · brought back by ${c.brought_back_by_name ?? c.pickup_by_name ?? "—"} · received by ${c.received_by_name ?? "—"} · ${fmtDateTime(c.received_at_store_at)}`
+                          : "Not yet received at the store"}
+                      </p>
+                    )}
+                    {(() => {
+                      const rs = refundStatusOf(refundFactsOf(c));
+                      return (
+                        <p className="pl-5">
+                          Refund: <span className={`font-semibold ${REFUND_TONE_CLASS[rs.tone]}`}>{rs.label}</span>
+                        </p>
+                      );
+                    })()}
+                  </div>
                 )}
                 {c.refund_at_door && c.status === "pending_refund" && (
                   <p className="mt-1.5 text-xs text-amber-700">Refund to be paid at the door by the delivery person. You can still pay it yourself below.</p>
@@ -406,6 +428,14 @@ function ReturnsPage() {
                 {c.status === "cancelled" && <p className="mt-1 text-xs text-muted-foreground">Cancelled {fmtDateTime(c.cancelled_at)}</p>}
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {c.pickup_required && c.status !== "cancelled" && c.pickup_status === "picked_up" && !c.received_at_store_at && (
+                    <button
+                      onClick={() => setReceiving(c)}
+                      className="h-10 rounded-xl border border-[#282345] px-4 text-sm font-semibold text-[#282345] transition hover:bg-[#282345]/5"
+                    >
+                      Item received at store
+                    </button>
+                  )}
                   {c.status === "pending_exchange" && c.exchange?.delivery_type === "delivery" ? (
                     <span className="rounded-xl border border-dashed border-border px-4 py-2.5 text-xs text-muted-foreground">
                       Home delivery: the delivery person finishes this exchange at the customer&apos;s door
@@ -456,6 +486,21 @@ function ReturnsPage() {
             );
           })}
         </div>
+      )}
+
+      {receiving && (
+        <ReceiveAtStoreDialog
+          caseId={receiving.id}
+          caseNumber={receiving.case_number}
+          orderNumber={receiving.order_number}
+          customerName={receiving.customer_name}
+          collectedBy={receiving.pickup_by_name ?? null}
+          onClose={() => setReceiving(null)}
+          onDone={() => {
+            setReceiving(null);
+            void load(true);
+          }}
+        />
       )}
 
       {finishing && (

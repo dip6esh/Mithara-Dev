@@ -100,7 +100,12 @@ export type ReturnCase = {
   resolution?: ReturnResolution;
   pickup_required?: boolean;
   pickup_status?: PickupStatus;
+  pickup_by?: string | null;
   pickup_by_name?: string | null;
+  /** Database update 025: the store confirms the item arrived, and who brought it back. */
+  received_at_store_at?: string | null;
+  received_by_name?: string | null;
+  brought_back_by_name?: string | null;
   pickup_at?: string | null;
   refund_at_door?: boolean;
   replacement_order_id?: string | null;
@@ -503,3 +508,74 @@ export async function fetchRefundsSince(sinceIso: string | null): Promise<Array<
     issued_at: r.issued_at,
   }));
 }
+
+/* ---------------------- return pickups: back at the store, refund status (database update 025) ---------------------- */
+
+/** The store confirms an old item arrived back, and records who brought it. */
+export async function receiveReturnAtStore(input: { caseId: string; broughtBy?: string }) {
+  const { data, error } = await supabase.rpc("receive_return_at_store", {
+    p_case_id: input.caseId,
+    p_brought_by: input.broughtBy?.trim() || null,
+  });
+  if (error) throw new Error(friendlyReturnError(error));
+  return data as { case_id: string; received: boolean; brought_back_by: string };
+}
+
+/** A delivery person's own collected pickups. */
+export type PickupHistoryRow = {
+  case_id: string;
+  case_number: string;
+  order_number: string;
+  customer_name: string;
+  resolution: ReturnResolution;
+  status: ReturnStatus;
+  refund_at_door: boolean;
+  pickup_at: string | null;
+  received_at_store_at: string | null;
+  brought_back_by_name: string | null;
+  refund_method: RefundMethod | null;
+  refund_paid_from: string | null;
+};
+
+export async function fetchMyPickupHistory(since: Date): Promise<PickupHistoryRow[]> {
+  const { data, error } = await supabase.rpc("my_pickup_history", { p_since: since.toISOString() });
+  if (error) throw error;
+  return (data as PickupHistoryRow[]) ?? [];
+}
+
+export type RefundFacts = {
+  resolution?: ReturnResolution;
+  status: ReturnStatus;
+  refund_at_door?: boolean;
+  method?: RefundMethod | null;
+  paid_from?: string | null;
+};
+
+/** One plain label for where a return's money stands. */
+export function refundStatusOf(f: RefundFacts): { label: string; tone: "good" | "warn" | "neutral" } {
+  if (f.status === "cancelled") return { label: "Cancelled", tone: "neutral" };
+  if (f.resolution === "replacement") return { label: "No refund (replacement)", tone: "neutral" };
+  if (f.resolution === "exchange") {
+    return f.status === "completed" ? { label: "Exchange settled", tone: "good" } : { label: "Exchange pending", tone: "warn" };
+  }
+  if (f.status === "pending_refund") {
+    return f.refund_at_door
+      ? { label: "Refund to be paid at the door", tone: "warn" }
+      : { label: "Refund pending at the store", tone: "warn" };
+  }
+  const how = f.method ? ` · ${METHOD_LABEL[f.method]}` : "";
+  return f.paid_from && f.paid_from !== "business"
+    ? { label: `Refunded at the door${how}`, tone: "good" }
+    : { label: `Refunded by the store${how}`, tone: "good" };
+}
+
+export function refundFactsOf(c: ReturnCase): RefundFacts {
+  const r = c.order_refunds?.[0];
+  return { resolution: c.resolution, status: c.status, refund_at_door: c.refund_at_door, method: r?.method ?? null, paid_from: r?.paid_from ?? null };
+}
+
+export const REFUND_TONE_CLASS: Record<"good" | "warn" | "neutral", string> = {
+  good: "text-emerald-700",
+  warn: "text-amber-700",
+  neutral: "text-muted-foreground",
+};

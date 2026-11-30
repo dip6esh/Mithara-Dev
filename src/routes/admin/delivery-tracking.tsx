@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Clock, Loader2, RefreshCw, Timer, Truck } from "lucide-react";
+import { Clock, Loader2, PackageCheck, RefreshCw, Timer, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import { formatINR } from "../../lib/enquiry";
@@ -19,6 +19,8 @@ import {
   waitBeforeLeavingMs,
   type RangeKey,
 } from "../../lib/deliveryStats";
+import { REFUND_TONE_CLASS, fetchReturnCases, refundFactsOf, refundStatusOf, type ReturnCase } from "../../lib/returns";
+import { ReceiveAtStoreDialog } from "../../components/admin/ReceiveAtStoreDialog";
 import type { Order } from "../../lib/types";
 
 export const Route = createFileRoute("/admin/delivery-tracking")({
@@ -46,6 +48,8 @@ function DeliveryTrackingPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [cases, setCases] = useState<ReturnCase[]>([]);
+  const [receiving, setReceiving] = useState<ReturnCase | null>(null);
 
   const load = useCallback(
     async (silent = true) => {
@@ -55,6 +59,10 @@ function DeliveryTrackingPage() {
         setRecords(rec);
         setWaiting(wait);
         setFailed(false);
+        // Return pickups: loaded on their own so a problem here never hides the deliveries above.
+        fetchReturnCases(300)
+          .then((c) => setCases(c))
+          .catch(() => setCases([]));
       } catch (err) {
         console.error("Delivery tracking load error:", err);
         setFailed(true);
@@ -75,7 +83,25 @@ function DeliveryTrackingPage() {
     return () => window.clearInterval(t);
   }, []);
 
-  const people = useMemo(() => statsByPerson(records), [records]);
+  const people = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of statsByPerson(records)) m.set(p.id, p.name);
+    for (const c of cases) if (c.pickup_by && !m.has(c.pickup_by)) m.set(c.pickup_by, c.pickup_by_name ?? "Delivery person");
+    return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [records, cases]);
+  const pickups = useMemo(() => cases.filter((c) => c.pickup_required && c.status !== "cancelled"), [cases]);
+  const pickupsWaiting = useMemo(() => pickups.filter((c) => c.pickup_status === "pending"), [pickups]);
+  const notAtStore = useMemo(
+    () => pickups.filter((c) => c.pickup_status === "picked_up" && !c.received_at_store_at && (person === "all" || c.pickup_by === person)),
+    [pickups, person],
+  );
+  const pickupHistory = useMemo(() => {
+    const since = rangeStart(range).getTime();
+    return pickups
+      .filter((c) => c.pickup_status === "picked_up" && c.pickup_at && new Date(c.pickup_at).getTime() >= since)
+      .filter((c) => person === "all" || c.pickup_by === person)
+      .sort((a, b) => (b.pickup_at ?? "").localeCompare(a.pickup_at ?? ""));
+  }, [pickups, range, person]);
   const shown = useMemo(
     () => records.filter((o) => o.status !== "cancelled" && (person === "all" || o.out_for_delivery_by === person)),
     [records, person],
@@ -167,6 +193,51 @@ function DeliveryTrackingPage() {
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* Return pickups: waiting for someone to collect, and collected but not yet back at the store */}
+      {(pickupsWaiting.length > 0 || notAtStore.length > 0) && (
+        <section className="space-y-4">
+          <h2 className={sectionTitle}>Return pickups needing attention</h2>
+          {pickupsWaiting.length > 0 && (
+            <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+              <p className="px-4 py-2 text-xs font-semibold text-muted-foreground">Waiting for a delivery person ({pickupsWaiting.length})</p>
+              {pickupsWaiting.map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <span className="font-medium text-foreground">
+                    {c.case_number} · {c.customer_name} · {c.order_number}
+                  </span>
+                  <span className="text-xs text-amber-700">
+                    Return recorded {fmtDayTime(c.created_at)} · {formatDuration(now - new Date(c.created_at).getTime())} ago
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          {notAtStore.length > 0 && (
+            <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+              <p className="px-4 py-2 text-xs font-semibold text-muted-foreground">Collected, not yet received at the store ({notAtStore.length})</p>
+              {notAtStore.map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <span>
+                    <span className="font-medium text-foreground">
+                      {c.case_number} · {c.customer_name} · {c.order_number}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      Collected by {c.pickup_by_name ?? "—"} · {fmtDayTime(c.pickup_at)}
+                    </span>
+                  </span>
+                  <button
+                    onClick={() => setReceiving(c)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#282345] px-3.5 py-1.5 text-xs font-semibold text-[#282345] hover:bg-[#282345]/5"
+                  >
+                    <PackageCheck className="h-3.5 w-3.5" /> Item received at store
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -297,7 +368,75 @@ function DeliveryTrackingPage() {
             )}
           </>
         )}
+
+        <div className="space-y-3 pt-2">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Return pickups collected</h3>
+          {pickupHistory.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
+              No return pickups collected in this period.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+              <table className="w-full min-w-[820px] text-left text-sm">
+                <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2.5 font-semibold">Return</th>
+                    <th className="px-4 py-2.5 font-semibold">Collected by</th>
+                    <th className="px-4 py-2.5 font-semibold">Collected</th>
+                    <th className="px-4 py-2.5 font-semibold">Brought back by</th>
+                    <th className="px-4 py-2.5 font-semibold">Received at store</th>
+                    <th className="px-4 py-2.5 font-semibold">Refund</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {pickupHistory.map((c) => {
+                    const rs = refundStatusOf(refundFactsOf(c));
+                    return (
+                      <tr key={c.id}>
+                        <td className="px-4 py-2.5">
+                          <span className="font-medium text-foreground">{c.case_number}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {c.customer_name} · {c.order_number}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5">{c.pickup_by_name ?? "—"}</td>
+                        <td className="px-4 py-2.5">{fmtDayTime(c.pickup_at)}</td>
+                        <td className="px-4 py-2.5">{c.received_at_store_at ? (c.brought_back_by_name ?? c.pickup_by_name ?? "—") : "—"}</td>
+                        <td className="px-4 py-2.5">
+                          {c.received_at_store_at ? (
+                            <>
+                              {fmtDayTime(c.received_at_store_at)}
+                              <span className="block text-xs text-muted-foreground">by {c.received_by_name ?? "—"}</span>
+                            </>
+                          ) : (
+                            <span className="text-amber-700">Not yet at store</span>
+                          )}
+                        </td>
+                        <td className={`px-4 py-2.5 font-medium ${REFUND_TONE_CLASS[rs.tone]}`}>{rs.label}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </section>
+
+      {receiving && (
+        <ReceiveAtStoreDialog
+          caseId={receiving.id}
+          caseNumber={receiving.case_number}
+          orderNumber={receiving.order_number}
+          customerName={receiving.customer_name}
+          collectedBy={receiving.pickup_by_name ?? null}
+          onClose={() => setReceiving(null)}
+          onDone={() => {
+            setReceiving(null);
+            void load(true);
+          }}
+        />
+      )}
     </div>
   );
 }

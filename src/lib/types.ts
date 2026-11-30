@@ -145,6 +145,9 @@ export type Order = {
   out_for_delivery_by?: string | null;
   out_for_delivery_by_name?: string | null;
   out_for_delivery_at?: string | null;
+  /** When the kitchen marked the order ready / when it was handed over (migration 024). */
+  ready_at?: string | null;
+  delivered_at?: string | null;
   delivery_type: DeliveryType;
   address_snapshot: Partial<CustomerAddress> | null;
   notes: string | null;

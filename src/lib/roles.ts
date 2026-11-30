@@ -49,6 +49,7 @@ export type AdminSection =
   | "dashboard"
   | "orders"
   | "deliveries"
+  | "delivery-tracking"
   | "kitchen"
   | "customers"
   | "invoices"
@@ -62,6 +63,7 @@ const SECTION_ACCESS: Record<AdminSection, AppRole[]> = {
   dashboard: ["owner", "manager"],
   orders: ["owner", "manager", "counter"],
   deliveries: ["owner", "manager", "delivery"],
+  "delivery-tracking": ["owner", "manager", "counter"],
   kitchen: ["owner", "manager", "kitchen"],
   customers: ["owner", "manager"],
   invoices: ["owner", "manager", "counter"],

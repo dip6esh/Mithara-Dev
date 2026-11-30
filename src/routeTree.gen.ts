@@ -30,6 +30,7 @@ import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminStaffRouteImport } from './routes/admin/staff'
 import { Route as AdminReturnsRouteImport } from './routes/admin/returns'
 import { Route as AdminDeliveriesRouteImport } from './routes/admin/deliveries'
+import { Route as AdminDeliveryTrackingRouteImport } from './routes/admin/delivery-tracking'
 import { Route as InvoiceInvoiceIdRouteImport } from './routes/invoice.$invoiceId'
 import { Route as ApiStaffRouteImport } from './routes/api.staff'
 import { Route as CreditNoteCreditNoteIdRouteImport } from './routes/credit-note.$creditNoteId'
@@ -144,6 +145,11 @@ const AdminDeliveriesRoute = AdminDeliveriesRouteImport.update({
   path: '/deliveries',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminDeliveryTrackingRoute = AdminDeliveryTrackingRouteImport.update({
+  id: '/delivery-tracking',
+  path: '/delivery-tracking',
+  getParentRoute: () => AdminRoute,
+} as any)
 const ApiStaffRoute = ApiStaffRouteImport.update({
   id: '/api/staff',
   path: '/api/staff',
@@ -175,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/deliveries': typeof AdminDeliveriesRoute
+  '/admin/delivery-tracking': typeof AdminDeliveryTrackingRoute
   '/admin/returns': typeof AdminReturnsRoute
   '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/api/staff': typeof ApiStaffRoute
@@ -200,6 +207,7 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/deliveries': typeof AdminDeliveriesRoute
+  '/admin/delivery-tracking': typeof AdminDeliveryTrackingRoute
   '/admin/returns': typeof AdminReturnsRoute
   '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/api/staff': typeof ApiStaffRoute
@@ -227,6 +235,7 @@ export interface FileRoutesById {
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/deliveries': typeof AdminDeliveriesRoute
+  '/admin/delivery-tracking': typeof AdminDeliveryTrackingRoute
   '/admin/returns': typeof AdminReturnsRoute
   '/invoice/$invoiceId': typeof InvoiceInvoiceIdRoute
   '/api/staff': typeof ApiStaffRoute
@@ -255,6 +264,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/staff'
     | '/admin/deliveries'
+    | '/admin/delivery-tracking'
     | '/admin/returns'
     | '/invoice/$invoiceId'
     | '/api/staff'
@@ -280,6 +290,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/staff'
     | '/admin/deliveries'
+    | '/admin/delivery-tracking'
     | '/admin/returns'
     | '/invoice/$invoiceId'
     | '/api/staff'
@@ -306,6 +317,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/staff'
     | '/admin/deliveries'
+    | '/admin/delivery-tracking'
     | '/admin/returns'
     | '/invoice/$invoiceId'
     | '/api/staff'
@@ -469,6 +481,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDeliveriesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/delivery-tracking': {
+      id: '/admin/delivery-tracking'
+      path: '/delivery-tracking'
+      fullPath: '/admin/delivery-tracking'
+      preLoaderRoute: typeof AdminDeliveryTrackingRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/returns': {
       id: '/admin/returns'
       path: '/returns'
@@ -512,6 +531,7 @@ interface AdminRouteChildren {
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AdminDeliveriesRoute: typeof AdminDeliveriesRoute
+  AdminDeliveryTrackingRoute: typeof AdminDeliveryTrackingRoute
   AdminReturnsRoute: typeof AdminReturnsRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -528,6 +548,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStaffRoute: AdminStaffRoute,
   AdminDeliveriesRoute: AdminDeliveriesRoute,
+  AdminDeliveryTrackingRoute: AdminDeliveryTrackingRoute,
   AdminReturnsRoute: AdminReturnsRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

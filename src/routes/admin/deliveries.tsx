@@ -26,6 +26,17 @@ import {
   type PickupTask,
   type RefundBalance,
 } from "../../lib/returns";
+import {
+  RANGE_LABEL,
+  deliveredAtOf,
+  fetchDeliveryRecords,
+  fmtTime,
+  formatDuration,
+  rangeStart,
+  statsFor,
+  tripMs,
+  type RangeKey,
+} from "../../lib/deliveryStats";
 import type { Order, PaidVia } from "../../lib/types";
 
 export const Route = createFileRoute("/admin/deliveries")({
@@ -458,7 +469,12 @@ function DeliveriesPage() {
                           )}
                           {takenByMe && (
                             <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-700">
-                              <span className="font-semibold">You are delivering this order</span>
+                              <span>
+                                <span className="font-semibold">You are delivering this order</span>
+                                <span className="block text-[11px] opacity-80">
+                                  Left {fmtTime(o.out_for_delivery_at)} · {formatDuration(tripMs(o, now))} so far
+                                </span>
+                              </span>
                               <button disabled={busy} onClick={() => void releaseOrder(o)} className="underline underline-offset-2 disabled:opacity-60">
                                 Release
                               </button>
@@ -472,6 +488,7 @@ function DeliveriesPage() {
                           {takenByOther && (
                             <p className="rounded-xl bg-muted/60 px-3.5 py-2 text-center text-xs text-muted-foreground">
                               Out for delivery{o.out_for_delivery_by_name ? ` · ${o.out_for_delivery_by_name}` : ""}
+                              {o.out_for_delivery_at ? ` · left ${fmtTime(o.out_for_delivery_at)}` : ""}
                             </p>
                           )}
                         </>
@@ -512,7 +529,10 @@ function DeliveriesPage() {
         </div>
       )}
 
-      {done.length > 0 && (
+      {isDeliveryPerson ? (
+        <MyDeliveries myId={myId} refreshKey={orders} now={now} />
+      ) : (
+      done.length > 0 && (
         <section>
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             Handed over in the last 24 hours
@@ -528,6 +548,7 @@ function DeliveriesPage() {
             ))}
           </div>
         </section>
+      )
       )}
 
       {repConfirm &&
@@ -696,5 +717,95 @@ function PickupDialog({ task, onClose, onDone }: { task: PickupTask; onClose: ()
         </div>
       </div>
     </ModalBackdrop>
+  );
+}
+
+/** The delivery person's own record: what they took, when they picked it up, and how long each delivery took. */
+function MyDeliveries({ myId, refreshKey, now }: { myId: string | null; refreshKey: unknown; now: number }) {
+  const [range, setRange] = useState<RangeKey>("today");
+  const [rows, setRows] = useState<Order[]>([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!myId) return;
+    let alive = true;
+    fetchDeliveryRecords(rangeStart(range), myId)
+      .then((r) => {
+        if (!alive) return;
+        setRows(r);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [myId, range, refreshKey]);
+
+  const mine = rows.filter((o) => o.status !== "cancelled");
+  const st = statsFor(mine);
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">My deliveries</h2>
+        <div className="inline-flex overflow-hidden rounded-full border border-border bg-card text-xs font-medium">
+          {(Object.keys(RANGE_LABEL) as RangeKey[]).map((r) => (
+            <button
+              key={r}
+              onClick={() => setRange(r)}
+              className={`px-3.5 py-1.5 transition ${range === r ? "bg-[#282345] text-white" : "text-foreground hover:bg-muted"}`}
+            >
+              {RANGE_LABEL[r]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {failed && <p className="text-xs text-muted-foreground">Your delivery record could not load right now.</p>}
+
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: "Delivered", value: String(st.delivered) },
+          { label: "Average time", value: formatDuration(st.avgMs) },
+          { label: "Fastest", value: formatDuration(st.fastestMs) },
+        ].map((x) => (
+          <div key={x.label} className="rounded-2xl border border-border bg-card p-3 shadow-sm">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{x.label}</p>
+            <p className="mt-1 font-serif text-lg font-semibold text-foreground">{x.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {mine.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
+          No deliveries yet in this period.
+        </p>
+      ) : (
+        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+          {mine.map((o) => (
+            <div key={o.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+              <div className="min-w-0">
+                <p className="font-medium text-foreground">
+                  {o.order_number} · {o.customer_name}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Picked up {fmtTime(o.out_for_delivery_at)}
+                  {o.status === "completed" ? ` · Delivered ${fmtTime(deliveredAtOf(o))}` : " · On the road"}
+                  {range !== "today" && o.out_for_delivery_at
+                    ? ` · ${new Date(o.out_for_delivery_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+                    : ""}
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-semibold text-foreground">{formatDuration(tripMs(o, now))}</p>
+                <p className="text-xs text-muted-foreground">{formatINR(o.total_inr)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

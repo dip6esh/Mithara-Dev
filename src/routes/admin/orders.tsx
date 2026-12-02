@@ -95,7 +95,7 @@ function DemoBadge() {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Orders table cells (Fulfilment, Prep time, Items, Payment mode, kitchen progress).
+ * Orders table cells (Fulfilment, Prep time, Items, Kitchen notes, Payment mode, Items prepared).
  * Everything here is read from fields already on the order, so it needs no extra queries.
  * ---------------------------------------------------------------------------------------------- */
 
@@ -221,7 +221,17 @@ function paymentModeOf(o: Order): { label: string; detail: string } {
   return { label: "Online", detail: via ?? METHOD_LABEL[o.payment_method] ?? "" };
 }
 
-/** First two items, "+N more", total quantity, and the notes the kitchen must not miss, right in the row. */
+/** Notes the kitchen must not miss: per-item notes and the customer's own note. */
+function orderNotesOf(order: Order): string[] {
+  const items = order.order_items ?? [];
+  const cn = customerNote(order);
+  return [
+    ...items.filter((i) => i.note?.trim()).map((i) => `${i.name}: ${i.note!.trim()}`),
+    ...(cn ? [cn] : []),
+  ];
+}
+
+/** "Items" column: first two items, "+N more" and the total quantity. */
 function ItemsCell({ order }: { order: Order }) {
   const items = order.order_items ?? [];
   const shown = items
@@ -231,15 +241,10 @@ function ItemsCell({ order }: { order: Order }) {
   const more = items.length - 2;
   const totalQty = items.reduce((n, i) => n + i.qty, 0);
 
-  const notes = [
-    ...items.filter((i) => i.note?.trim()).map((i) => `${i.name}: ${i.note!.trim()}`),
-    ...(customerNote(order) ? [customerNote(order) as string] : []),
-  ];
-
   return (
     <>
       <div className="truncate" title={items.map((i) => `${i.name} × ${i.qty}`).join(", ")}>
-        {shown || order.notes || "—"}
+        {shown || "—"}
       </div>
       {items.length > 1 && (
         <div className="text-[10px] text-neutral-500">
@@ -247,30 +252,41 @@ function ItemsCell({ order }: { order: Order }) {
           {totalQty} in total
         </div>
       )}
-      {notes.length > 0 && (
-        <div className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-300" title={notes.join("\n")}>
-          <MessageSquare className="h-3 w-3 shrink-0 text-amber-500" aria-hidden="true" />
-          <span className="truncate">{notes[0]}</span>
-          {notes.length > 1 && <span className="shrink-0 text-neutral-400">+{notes.length - 1}</span>}
-        </div>
-      )}
     </>
   );
 }
 
-/** Kitchen progress under the status badge: "Not accepted yet", or "3/5 items prepared" with a thin bar. */
+/** "Kitchen notes" column: the notes the kitchen must not miss, or a dash when there are none. */
+function NotesCell({ order }: { order: Order }) {
+  const notes = orderNotesOf(order);
+  if (notes.length === 0) return <span className="text-neutral-600">—</span>;
+  return (
+    <div className="space-y-0.5" title={notes.join("\n")}>
+      {notes.slice(0, 2).map((n) => (
+        <div key={n} className="flex items-start gap-1 text-[11px] font-medium text-amber-300">
+          <MessageSquare className="mt-0.5 h-3 w-3 shrink-0 text-amber-500" aria-hidden="true" />
+          <span className="line-clamp-2">{n}</span>
+        </div>
+      ))}
+      {notes.length > 2 && <div className="text-[10px] text-neutral-400">+{notes.length - 2} more</div>}
+    </div>
+  );
+}
+
+/** "Items prepared" column: "Not accepted yet", or "3/5 items prepared" with a thin bar. */
 function KitchenProgressCell({ order }: { order: Order }) {
-  if (order.status !== "new" || isReadyForDispatch(order)) return null;
+  const dash = <span className="text-neutral-600">—</span>;
+  if (order.status !== "new" || isReadyForDispatch(order)) return dash;
 
   if ("accepted_at" in order && !order.accepted_at) {
-    return <div className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">Not accepted yet</div>;
+    return <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Not accepted yet</div>;
   }
 
   const p = itemProgress(order);
   if (p.tracked) {
     const pct = Math.round((p.done / p.total) * 100);
     return (
-      <div className="mt-1.5 w-32">
+      <div className="w-32">
         <div className="text-[10px] font-semibold text-[#a99ce0]">
           {p.done}/{p.total} items prepared
         </div>
@@ -281,9 +297,9 @@ function KitchenProgressCell({ order }: { order: Order }) {
     );
   }
   if (order.kitchen_status === "preparing") {
-    return <div className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6d5fb3]">In the kitchen</div>;
+    return <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6d5fb3]">In the kitchen</div>;
   }
-  return null;
+  return dash;
 }
 
 function AdminOrdersPage() {
@@ -781,28 +797,32 @@ function AdminOrdersPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] uppercase tracking-wider text-neutral-400">
                 <tr>
-                  <th className="py-2.5 px-3 font-semibold">Order</th>
-                  <th className="py-2.5 px-3 font-semibold">Customer</th>
-                  <th className="py-2.5 px-3 font-semibold">Items</th>
-                  <th className="py-2.5 px-3 font-semibold">Fulfilment</th>
-                  <th className="py-2.5 px-3 font-semibold">Prep time</th>
-                  <th className="py-2.5 px-3 font-semibold">Total</th>
-                  <th className="py-2.5 px-3 font-semibold">Payment status</th>
-                  <th className="py-2.5 px-3 font-semibold">Payment mode</th>
-                  <th className="py-2.5 px-3 font-semibold">Food status</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Order</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Customer</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Contact</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Items</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Kitchen notes</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Fulfilment</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Prep time</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Total</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Payment status</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Payment mode</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Food status</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Items prepared</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold text-center">WhatsApp</th>
+                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold text-center">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={10} className="py-12 text-center text-neutral-500">
+                    <td colSpan={14} className="py-12 text-center text-neutral-500">
                       Loading orders...
                     </td>
                   </tr>
                 ) : filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-12 text-center text-neutral-500">
+                    <td colSpan={14} className="py-12 text-center text-neutral-500">
                       No matching orders found.
                     </td>
                   </tr>
@@ -842,13 +862,18 @@ function AdminOrdersPage() {
                           <div className="font-medium text-neutral-200">
                             {order.customer_name}
                           </div>
-                          <div className="text-[11px] text-neutral-400">
-                            {order.customer_phone}
-                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap py-3 px-3 text-neutral-300">
+                          {order.customer_phone || <span className="text-neutral-600">—</span>}
                         </td>
 
                         <td className="py-3 px-3 max-w-xs text-neutral-300">
                           <ItemsCell order={order} />
+                        </td>
+
+                        <td className="py-3 px-3 max-w-[14rem]">
+                          <NotesCell order={order} />
                         </td>
 
                         <td className="py-3 px-3 min-w-[9rem]">
@@ -928,7 +953,6 @@ function AdminOrdersPage() {
                               </span>
                             </div>
                           )}
-                          <KitchenProgressCell order={order} />
                           {returnBadgesOf(returnMap[order.id]).length > 0 && (
                             <div className="mt-1.5 flex flex-wrap gap-1">
                               {returnBadgesOf(returnMap[order.id]).map((b) => (
@@ -943,20 +967,25 @@ function AdminOrdersPage() {
                           )}
                         </td>
 
-                        <td
-                          className="py-3 px-3 text-right"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="flex items-center justify-end gap-1.5">
+                        <td className="py-3 px-3">
+                          <KitchenProgressCell order={order} />
+                        </td>
+
+                        <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-center">
                             <WhatsAppButton href={waUrl} size="sm" />
-                            <button
-                              onClick={() => setSelectedOrder(order)}
-                              title="View Order Details"
-                              className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-amber-300"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </button>
                           </div>
+                        </td>
+
+                        <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            onClick={() => setSelectedOrder(order)}
+                            title="View complete order details"
+                            aria-label="View complete order details"
+                            className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-amber-300"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
                         </td>
                       </tr>
                     );

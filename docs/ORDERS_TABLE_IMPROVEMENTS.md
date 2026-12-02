@@ -136,3 +136,11 @@ Undo: copy `src/routes/admin/orders.tsx.before-no-group-header-upgrade` over `or
 ## Round 7: column divider lines removed
 The thin vertical lines separating the column sections in the Orders table (header and body rows) are removed. Columns now sit side by side with no partitions.
 Undo: copy `src/routes/admin/orders.tsx.before-no-dividers-upgrade` over `orders.tsx`. Only that file changed.
+
+## Round 8: more columns
+The Orders table now has 14 columns instead of 10: Order, Customer, Contact, Items, Kitchen notes, Fulfilment, Prep time, Total, Payment status, Payment mode, Food status, Items prepared, WhatsApp, Details.
+- Customer name and phone number are now separate columns (Customer, Contact).
+- Kitchen notes (item notes and the customer's checkout note) moved out of the Items cell into their own column.
+- The "x/y items prepared" progress bar moved out of the Food status cell into its own column.
+- The WhatsApp button and the eye button (complete order details) each have their own column.
+Undo: copy `src/routes/admin/orders.tsx.before-more-columns-upgrade` over `orders.tsx`. Only that file changed.

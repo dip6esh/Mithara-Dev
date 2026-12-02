@@ -7,6 +7,7 @@ import { Order, OrderStatus, DeliveryType, PaidVia } from "../../lib/types";
 import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isReadyForDispatch, itemProgress, readyLabel } from "../../lib/kitchen";
 import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, STATUS_LABEL, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
+import { useNow } from "../../hooks/useNow";
 import {
   Search,
   Filter,
@@ -131,9 +132,8 @@ function timingOf(o: Order, now: number): { text: string; tone: TimingTone } | n
   }
   if (o.ready_by) {
     const left = (new Date(o.ready_by).getTime() - now) / 60000;
-    if (left >= 0) return { text: `Ready by ${fmtClock(o.ready_by)} · ${fmtMins(left)} left`, tone: "warn" };
-    if (left > -1) return { text: "Due now", tone: "warn" };
-    return { text: `Delayed by ${fmtMins(-left)}`, tone: "late" };
+    if (left > 0) return { text: `Ready by ${fmtClock(o.ready_by)} · ${fmtMins(Math.max(1, Math.ceil(left)))} left`, tone: "warn" };
+    return { text: `Delayed by ${fmtMins(Math.max(1, Math.ceil(-left)))}`, tone: "late" };
   }
   return null;
 }
@@ -264,12 +264,9 @@ function AdminOrdersPage() {
   useEffect(() => {
     if (tabFromLink) setActiveTab(tabFromLink);
   }, [tabFromLink]);
-  // Re-evaluated every 30 s so "ready in 12 min", "overdue" and "waiting" stay current without a refresh.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
+  // Re-evaluated every 30 s, and at the exact moment an order's ready time passes, so "ready in 12 min",
+  // "Delayed by" and "waiting" stay current without a refresh.
+  const now = useNow(orders.map((o) => (o.status === "new" ? o.ready_by : null)));
   const [searchQuery, setSearchQuery] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [deliveryFilter, setDeliveryFilter] = useState("all");

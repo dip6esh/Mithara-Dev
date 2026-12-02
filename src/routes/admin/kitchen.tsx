@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useNow } from "../../hooks/useNow";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -119,12 +120,8 @@ function KitchenPage() {
   const { orders, counts, loading, busyId, setStatus, acceptOrder, changePrepTime, toggleItem, markAllItems, refresh } =
     useKitchenOrders();
   const [tab, setTab] = useState<KitchenStatus>("new");
-  // Re-draw the timers every 30 s (no data is fetched for this).
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
+  // Re-draw the timers every 30 s and at the exact moment an order's ready time passes (no data is fetched for this).
+  const now = useNow(orders.map((o) => o.ready_by));
 
   const columns = useMemo(() => {
     const by: Record<KitchenStatus, Order[]> = { new: [], preparing: [], ready: [] };

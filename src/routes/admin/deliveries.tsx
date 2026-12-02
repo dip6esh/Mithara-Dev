@@ -1,3 +1,4 @@
+import { useNow } from "../../hooks/useNow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, RefreshCw, Truck, Undo2 } from "lucide-react";
@@ -73,7 +74,8 @@ function DeliveriesPage() {
   const [loading, setLoading] = useState(() => !hasCache(DELIVERIES_CACHE_KEY));
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  // Ticks every 30 s and at the exact moment an order's ready time passes ("Delayed by" appears on time).
+  const now = useNow(orders.map((o) => o.ready_by));
   // Return pickups, replacements waiting for their old item, and what refunds this person has paid out of pocket.
   const [pickups, setPickups] = useCachedState<PickupData>(DELIVERY_PICKUPS_CACHE_KEY, { tasks: [], replacement_pickups: [], exchanges: [] });
   const [exFinish, setExFinish] = useState<{ order: Order; job: ExchangeJob } | null>(null);
@@ -182,11 +184,6 @@ function DeliveriesPage() {
   // Returns, refunds and credit notes live in their own tables: refresh when one changes. This also refreshes
   // the page when the tab comes back into view, and every 45 s as a fallback if live updates ever drop.
   useTablesRealtime(() => void load(true), ["order_returns", "order_refunds", "credit_notes"], 45_000);
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(t);
-  }, []);
-
   // Only orders the kitchen has ACCEPTED are shown here (Preparing or Ready). A new order nobody has accepted yet
   // stays off this list, so delivery staff are never told it is "being prepared" before the kitchen has said so.
   // Ready orders first (they can go out now), then the oldest waiting.

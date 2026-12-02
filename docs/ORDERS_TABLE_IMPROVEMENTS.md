@@ -47,20 +47,31 @@ Shows the first two items and "+N more", plus total quantity. The first item not
 | D2 | One-tap +5 / +10 / +15 min on a delayed order (Kitchen board) | Done |
 | D3 | One soft sound plus a non-blocking toast when an order goes late, with the same +5 / +10 / +15 buttons | Done |
 
-**D1.** Once the promised time passes, the label counts up in red: "Delayed by 8 min" (Kitchen board, Deliveries and the Orders table). Within a minute of the time it says "Due now". Changed in `etaLabel` in `src/lib/kitchen.ts`, so Kitchen and Deliveries match.
+**D1.** Once the promised time passes, the label counts up in red: "Delayed by 8 min" (Kitchen board, Deliveries and the Orders table). There is no "Due now" step and no grace period: the card flips to red "Delayed by 1 min" the moment the time ends. Changed in `etaLabel` in `src/lib/kitchen.ts`, so Kitchen and Deliveries match.
 
 **D2.** On the Kitchen board, a delayed order's time strip turns red and shows "Needs longer?" with **+5 min, +10 min, +15 min** and "Other…" (opens the usual time box). Each tap sets a new ready time counting from now. It can be used again if the order runs late again.
 
 **Bug avoided.** The database only recalculates `ready_by` when the minutes differ from before, so "+10" on an order that already had 10 min would have done nothing. `changePrepTime` in `src/hooks/useKitchenOrders.ts` now also sends `ready_by` explicitly. This also fixes "Change time" when the same minutes are picked again.
 
-**D3.** A watcher (`src/components/admin/LateOrderAlert.tsx`, mounted in `AdminLayout.tsx`) checks for accepted orders that are a minute past their ready time and not marked ready. It plays **one** soft, low "bom-bom" sound (`playLateOrderSound`, a fourth sound distinct from the new-order bell, stock pluck and ready ping, and it follows the same mute switch) and shows a toast that does not block the screen: "#1042 is running late · was due 4:30 PM · Needs longer? +5 +10 +15 min".
+**D3.** A watcher (`src/components/admin/LateOrderAlert.tsx`, mounted in `AdminLayout.tsx`) checks for accepted orders that are past their ready time and not marked ready, with no grace period. It plays **one** soft, low "bom-bom" sound (`playLateOrderSound`, a fourth sound distinct from the new-order bell, stock pluck and ready ping, and it follows the same mute switch) and shows a toast that does not block the screen: "#1042 is running late · was due 4:30 PM · Needs longer? +5 +10 +15 min".
 - The toast stays until someone taps a button or the X. It disappears by itself if the order becomes ready, is handed over, or gets more time on another device.
 - It alerts again only if the new time also passes. The red "Delayed by" badge stays on the cards either way.
 - If more than 3 orders go late at once, one summary toast appears instead ("4 orders are running late").
 - The sound is in **Settings → Alert sound** as a fourth test button, "Order running late", and it follows that card's mute switch and volume slider.
 - Opening the app never plays a sound for orders that were already late; they just show the red badge.
 - Shown to Owner, Manager, Counter and Kitchen (same people as the new-order alert). Not shown to delivery-only staff, who cannot change the time. Change `wantsLateOrderAlert` in `src/lib/roles.ts` to alter this.
-- Checks on every order change, when the tab becomes visible, and every 30 s (time passing is not a database change), so the alert can come up to about 30 s after the one-minute grace.
+- It wakes up at the exact moment the next promised time passes (a timer), so the toast and sound arrive together with the red "Delayed by" label. It also checks on every order change, when the tab becomes visible, and every 30 s as a fallback.
+
+## Round 4: No grace period, exact timing (version 44)
+
+The first version waited a minute after the ready time (showing "Due now") and the toast could arrive up to 30 s after that, so the card could look idle for up to a minute and a half. Now:
+- "Due now" is gone. The moment the time ends the card shows red "Delayed by 1 min" and counts up (Kitchen board, Deliveries, Orders table).
+- The toast and sound fire at that same moment.
+- New shared clock `src/hooks/useNow.ts`: ticks every 30 s and also updates at the exact moment the next ready time passes. Used by the Kitchen board, Deliveries and the Orders table.
+- `etaLabel` / `isDelayed` in `src/lib/kitchen.ts` use a new `minutesLate` (first minute reads "1 min").
+- `LateOrderAlert.tsx` sets a timer for the next promised time.
+
+Undo round 4: delete `src/hooks/useNow.ts`, then copy each `*.before-no-grace-upgrade` file back: `src/lib/kitchen.ts`, `src/routes/admin/kitchen.tsx`, `src/routes/admin/orders.tsx`, `src/routes/admin/deliveries.tsx`, `src/components/admin/LateOrderAlert.tsx`.
 
 ## Planned for later
 

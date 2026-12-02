@@ -7,9 +7,6 @@ import { EXTEND_PRESETS, formatPrepTime } from "../../lib/kitchen";
 
 type LateRow = { id: string; order_number: string; customer_name: string | null; ready_by: string; kitchen_status: string | null };
 
-/** An order counts as late once its promised time has passed by a minute: the same moment the cards say "Delayed by". */
-const GRACE_MS = 60_000;
-
 /** ready_by already announced for each order. A new time (after +5 / +10 / +15) is a new promise, so it can alert again. */
 const announced = new Map<string, string>();
 /** Orders that already have a toast on screen, so it can be removed once the order is ready or its time was extended. */
@@ -91,25 +88,37 @@ function LateToast({ row, tid }: { row: LateRow; tid: string }) {
  * (and the kitchen has not marked it ready), it plays ONE soft sound and shows a toast that does not block the
  * screen, with +5 / +10 / +15 min buttons. It alerts again only if the new time also passes. The red
  * "Delayed by" badge stays on the cards whether or not anyone reacts to the toast.
- * Checks on every order change (Supabase Realtime), when the tab comes back into view, and every 30 s,
- * because time passing is not a database change. Before migration 027 the query errors and there are no alerts.
+ * There is no grace period: it is late the moment the ready time passes. It wakes up at that exact moment (a timer
+ * set for the next promised time), and also checks on every order change (Supabase Realtime), when the tab comes
+ * back into view, and every 30 s as a fallback. Before migration 027 the query errors and there are no alerts.
  */
 export function LateOrderWatcher() {
   useEffect(() => {
     let alive = true;
 
+    let exact: ReturnType<typeof setTimeout> | undefined;
+
     const check = async () => {
-      const cutoff = new Date(Date.now() - GRACE_MS).toISOString();
+      // Every open order that has a promised time. Late = the time has passed: the same moment the cards say "Delayed by".
       const { data, error } = await supabase
         .from("orders")
         .select("id, order_number, customer_name, ready_by, kitchen_status")
         .eq("status", "new")
         .not("ready_by", "is", null)
-        .lt("ready_by", cutoff)
-        .limit(100);
+        .limit(300);
       if (!alive || error || !data) return;
 
-      const late = (data as LateRow[]).filter((r) => r.kitchen_status !== "ready");
+      const nowMs = Date.now();
+      const open = (data as LateRow[]).filter((r) => r.kitchen_status !== "ready");
+      const late = open.filter((r) => new Date(r.ready_by).getTime() < nowMs);
+
+      // Wake up at the exact moment the next promised time passes, so the toast arrives on time (not up to 30 s later).
+      if (exact) clearTimeout(exact);
+      const upcoming = open.map((r) => new Date(r.ready_by).getTime()).filter((t) => t >= nowMs);
+      if (upcoming.length > 0) {
+        const wait = Math.min(Math.min(...upcoming) - nowMs + 300, 2_000_000_000);
+        exact = setTimeout(() => void check(), wait);
+      }
       const lateIds = new Set(late.map((r) => r.id));
 
       // Ready, handed over, or given more time (possibly on another device): take its toast away.
@@ -165,6 +174,7 @@ export function LateOrderWatcher() {
     return () => {
       alive = false;
       if (timer) clearTimeout(timer);
+      if (exact) clearTimeout(exact);
       clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
       if (channel) supabase.removeChannel(channel);

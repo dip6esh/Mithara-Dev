@@ -150,19 +150,26 @@ export function minutesToReady(o: Pick<Order, "ready_by">, now: number): number 
   return Math.ceil((new Date(o.ready_by).getTime() - now) / 60_000);
 }
 
-/** Short text for the estimate, or null when the kitchen did not set one: "Ready in ~12 min" / "Due now" / "Delayed by 8 min". */
+/** Short text for the estimate, or null when the kitchen did not set one: "Ready in ~12 min" / "Delayed by 8 min". */
 export function etaLabel(o: Pick<Order, "ready_by">, now: number): string | null {
-  const left = minutesToReady(o, now);
-  if (left === null) return null;
-  if (left > 0) return `Ready in ~${formatPrepTime(left)}`;
-  return left === 0 ? "Due now" : `Delayed by ${formatPrepTime(-left)}`;
+  const late = minutesLate(o, now);
+  if (late === null) return null;
+  if (late > 0) return `Delayed by ${formatPrepTime(late)}`;
+  return `Ready in ~${formatPrepTime(Math.max(1, minutesToReady(o, now) ?? 1))}`;
 }
 
-/** The promised ready time has passed by at least a minute (and a time was set). */
-export const isDelayed = (o: Pick<Order, "ready_by">, now: number): boolean => {
-  const left = minutesToReady(o, now);
-  return left !== null && left < 0;
-};
+/**
+ * How late the order is, in whole minutes, counting up from the very moment the promised time passes
+ * (the first minute reads "1 min"). 0 = not late yet; null = no time was set.
+ */
+export function minutesLate(o: Pick<Order, "ready_by">, now: number): number | null {
+  if (!o.ready_by) return null;
+  const over = now - new Date(o.ready_by).getTime();
+  return over > 0 ? Math.max(1, Math.ceil(over / 60_000)) : 0;
+}
+
+/** The promised ready time has passed (and a time was set). No grace period: it is late the moment the time ends. */
+export const isDelayed = (o: Pick<Order, "ready_by">, now: number): boolean => (minutesLate(o, now) ?? 0) > 0;
 
 /** One-tap "needs this much longer" buttons shown on a delayed order. Each counts from now. */
 export const EXTEND_PRESETS = [5, 10, 15] as const;

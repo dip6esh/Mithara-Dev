@@ -340,6 +340,8 @@ function DeliveriesPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {open.map((o) => {
             const ready = o.kitchen_status === "ready";
+            // The kitchen accepted the order (and gave a time) but may not have started yet: say exactly that, no more.
+            const started = o.kitchen_status === "preparing";
             const eta = ready ? null : etaLabel(o, now); // e.g. "Ready in ~15 min", set by the kitchen when it accepted
             const paid = o.payment_status === "paid";
             const lines = addressLines(o);
@@ -372,11 +374,23 @@ function DeliveriesPage() {
                   </div>
                   <span
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                      ready ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-700"
+                      ready
+                        ? "bg-emerald-500/15 text-emerald-600"
+                        : started
+                          ? "bg-amber-500/15 text-amber-700"
+                          : "bg-sky-500/15 text-sky-700"
                     }`}
                   >
-                    {ready ? <CheckCircle2 className="h-3.5 w-3.5" /> : <ChefHat className="h-3.5 w-3.5" />}
-                    {ready ? "Ready to go" : eta ? `Being prepared · ${eta}` : "Being prepared"}
+                    {ready ? <CheckCircle2 className="h-3.5 w-3.5" /> : started ? <ChefHat className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+                    {ready
+                      ? "Ready to go"
+                      : started
+                        ? eta
+                          ? `Being prepared · ${eta}`
+                          : "Being prepared"
+                        : eta
+                          ? `Accepted · ${eta}`
+                          : "Accepted by kitchen"}
                   </span>
                 </header>
 

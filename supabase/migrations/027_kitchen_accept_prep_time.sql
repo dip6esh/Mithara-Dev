@@ -1,6 +1,7 @@
 -- Mithara — 027: Kitchen accepts an order and sets the preparation time
 -- Flow:  order received (kitchen has NOT accepted it)  ->  kitchen taps "Accept order" and enters a time
---        (minutes or hours)  ->  Preparing  ->  Ready.
+--        (minutes or hours); the order stays in New  ->  kitchen taps "Start preparing" when they really begin
+--        ->  Preparing  ->  Ready.  (028 holds the same trigger rule; running both is harmless.)
 -- Until an order is accepted, delivery staff do not see it at all (the app hides it; see deliveries.tsx).
 --   accepted_at   when the kitchen accepted the order (set automatically)
 --   prep_minutes  the time the kitchen entered, in minutes (1 to 1440)
@@ -103,18 +104,16 @@ begin
     return new; -- handed over / cancelled / awaiting payment: nothing to do
   end if;
 
-  if new.kitchen_status = 'preparing' and old.kitchen_status is distinct from 'preparing'
-     and old.kitchen_status is distinct from 'ready' then
-    -- Just accepted by the kitchen.
+  if new.prep_minutes is not null and old.accepted_at is null then
+    -- Just accepted: a time was entered on an order that was not accepted yet.
     new.accepted_at := now();
-    new.ready_by := case when new.prep_minutes is null then null else now() + make_interval(mins => new.prep_minutes) end;
-  elsif new.kitchen_status = 'preparing' and new.prep_minutes is distinct from old.prep_minutes then
-    -- The kitchen changed the time while preparing: counts from now.
-    new.ready_by := case when new.prep_minutes is null then null else now() + make_interval(mins => new.prep_minutes) end;
-  elsif new.kitchen_status is null or new.kitchen_status = 'new' then
-    -- Back to New: not accepted any more, so the time goes too.
+    new.ready_by := now() + make_interval(mins => new.prep_minutes);
+  elsif new.prep_minutes is not null and new.prep_minutes is distinct from old.prep_minutes then
+    -- The kitchen changed the time: it counts from now.
+    new.ready_by := now() + make_interval(mins => new.prep_minutes);
+  elsif new.prep_minutes is null and old.prep_minutes is not null then
+    -- Time removed: the order is not accepted any more.
     new.accepted_at := null;
-    new.prep_minutes := null;
     new.ready_by := null;
   end if;
   return new;

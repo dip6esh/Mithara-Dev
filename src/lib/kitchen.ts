@@ -114,13 +114,14 @@ export const isMissingItemColumn = (err: unknown) => {
 };
 
 /**
- * Accepting an order (migration 027).
- * A new order is NOT accepted until the kitchen taps "Accept order" and enters a preparation time. Accepting moves it
- * to Preparing, so "accepted" is simply "Preparing or Ready". Anything that tells delivery staff about preparation
- * must check this first.
+ * Accepting an order (migrations 027 + 028).
+ * A new order is NOT accepted until the kitchen taps "Accept order" and enters a preparation time. Accepting does
+ * NOT start preparing: the order stays in the kitchen's New column (accepted) until the kitchen really starts, and
+ * only then moves to Preparing. Orders already Preparing / Ready count as accepted too (they were handled before
+ * this step existed). Anything that tells delivery staff about an order must check this first.
  */
-export const isAccepted = (o: Pick<Order, "kitchen_status">) =>
-  o.kitchen_status === "preparing" || o.kitchen_status === "ready";
+export const isAccepted = (o: Pick<Order, "kitchen_status" | "accepted_at">) =>
+  !!o.accepted_at || o.kitchen_status === "preparing" || o.kitchen_status === "ready";
 
 /** Quick choices in the accept box, in minutes. */
 export const PREP_PRESETS = [10, 15, 20, 30, 45, 60, 90, 120];

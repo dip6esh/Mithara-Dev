@@ -181,41 +181,19 @@ export function useKitchenOrders() {
     };
   }, [load, loadOne, setOrders, stabilize]);
 
-  /**
-   * Move a ticket to a new kitchen step. Instant on screen; rolls back if it could not be saved.
-   * Accepting a new order is moving it to "preparing" WITH a preparation time (prepMinutes); the database stamps
-   * accepted_at and ready_by. Moving back to "new" un-accepts it, which hides it from delivery staff again.
-   */
+  /** Move a ticket to a new kitchen step (e.g. "Start preparing" once the kitchen really begins). Instant on screen; rolls back if it could not be saved. */
   const setStatus = useCallback(
-    async (order: Order, next: KitchenStatus, prepMinutes?: number) => {
+    async (order: Order, next: KitchenStatus) => {
       markOrdersSeenForTeam([order.id]); // the kitchen has clearly seen it: no new-order pop-up for anyone
       const before = ordersRef.current;
-      const nowMs = Date.now();
-      const nowIso = new Date(nowMs).toISOString();
-      const withEta = prepMinutes != null;
+      const nowIso = new Date().toISOString();
       setBusyId(order.id);
       setOrders((prev) =>
-        prev.map((o) =>
-          o.id === order.id
-            ? {
-                ...o,
-                kitchen_status: next,
-                kitchen_status_at: nowIso,
-                ...(withEta
-                  ? {
-                      prep_minutes: prepMinutes,
-                      ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString(),
-                      accepted_at: o.accepted_at ?? nowIso,
-                    }
-                  : {}),
-                ...(next === "new" ? { prep_minutes: null, ready_by: null, accepted_at: null } : {}),
-              }
-            : o,
-        ),
+        prev.map((o) => (o.id === order.id ? { ...o, kitchen_status: next, kitchen_status_at: nowIso } : o)),
       );
       const { data, error } = await supabase
         .from("orders")
-        .update({ kitchen_status: next, updated_at: nowIso, ...(withEta ? { prep_minutes: prepMinutes } : {}) })
+        .update({ kitchen_status: next, updated_at: nowIso })
         .eq("id", order.id)
         .eq("status", "new") // never touch an order that was handed over or cancelled meanwhile
         .select("id");
@@ -224,11 +202,9 @@ export function useKitchenOrders() {
       if (error) {
         setOrders(before);
         toast.error(
-          isMissingPrepColumn(error)
-            ? "Preparation time is not set up yet. Run migration 027_kitchen_accept_prep_time.sql in Supabase."
-            : isMissingKitchenColumn(error)
-              ? "Kitchen status is not set up yet. Run migration 012_kitchen_status.sql in Supabase."
-              : error.message || "Could not update the order",
+          isMissingKitchenColumn(error)
+            ? "Kitchen status is not set up yet. Run migration 012_kitchen_status.sql in Supabase."
+            : error.message || "Could not update the order",
         );
         return;
       }
@@ -241,7 +217,51 @@ export function useKitchenOrders() {
     [setOrders],
   );
 
-  /** Change the preparation time of an order that is already being prepared (counts from now). */
+  /**
+   * Accept a new order with a preparation time. This only confirms the order: it stays in the New column (accepted)
+   * and the kitchen taps "Start preparing" later, when they really begin. The database stamps accepted_at / ready_by.
+   */
+  const acceptOrder = useCallback(
+    async (order: Order, prepMinutes: number) => {
+      markOrdersSeenForTeam([order.id]);
+      const before = ordersRef.current;
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      setBusyId(order.id);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? { ...o, prep_minutes: prepMinutes, accepted_at: nowIso, ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString() }
+            : o,
+        ),
+      );
+      const { data, error } = await supabase
+        .from("orders")
+        .update({ prep_minutes: prepMinutes, updated_at: nowIso })
+        .eq("id", order.id)
+        .eq("status", "new")
+        .is("accepted_at", null) // never overwrite an order someone else already accepted
+        .select("id");
+      setBusyId(null);
+      if (error) {
+        setOrders(before);
+        toast.error(
+          isMissingPrepColumn(error)
+            ? "Preparation time is not set up yet. Run migration 027_kitchen_accept_prep_time.sql and 028_accept_is_not_preparing.sql in Supabase."
+            : error.message || "Could not accept the order",
+        );
+        return;
+      }
+      if (!data || data.length === 0) {
+        setOrders(before);
+        toast.info(`Order ${order.order_number} was already accepted or is no longer open.`);
+        void load(true);
+      }
+    },
+    [setOrders, load],
+  );
+
+  /** Change the preparation time of an accepted order (counts from now). */
   const changePrepTime = useCallback(
     async (order: Order, prepMinutes: number) => {
       const before = ordersRef.current;
@@ -267,7 +287,7 @@ export function useKitchenOrders() {
         toast.error(
           error
             ? isMissingPrepColumn(error)
-              ? "Preparation time is not set up yet. Run migration 027_kitchen_accept_prep_time.sql in Supabase."
+              ? "Preparation time is not set up yet. Run migration 027_kitchen_accept_prep_time.sql and 028_accept_is_not_preparing.sql in Supabase."
               : error.message || "Could not change the time"
             : "Could not change the time. The order may have just been handed over.",
         );
@@ -392,5 +412,5 @@ export function useKitchenOrders() {
     ready: orders.filter((o) => kitchenStatusOf(o) === "ready").length,
   };
 
-  return { orders, counts, loading, busyId, setStatus, changePrepTime, toggleItem, markAllItems, refresh: () => load(false) };
+  return { orders, counts, loading, busyId, setStatus, acceptOrder, changePrepTime, toggleItem, markAllItems, refresh: () => load(false) };
 }

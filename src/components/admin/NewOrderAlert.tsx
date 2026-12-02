@@ -1,7 +1,7 @@
 import { withSortedItems } from "../../lib/orderItems";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { Bell, BellOff, BellRing, Phone, MapPin, ShoppingBag, Volume2, X } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Bell, BellOff, BellRing, Phone, MapPin, Volume2, X } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { formatINR } from "../../lib/enquiry";
 import { PAYMENT_TONE_CLASS, paymentSummary } from "../../lib/orderFlow";
@@ -16,7 +16,8 @@ import {
 } from "../../lib/orderSound";
 import { hasSeenOrder, markOrdersSeenForTeam } from "../../lib/seenOrders";
 import { cacheSet } from "../../lib/adminCache";
-import { KITCHEN_CACHE_KEY } from "../../lib/kitchen";
+import { KITCHEN_CACHE_KEY, formatPrepTime, isMissingPrepColumn } from "../../lib/kitchen";
+import { PrepTimePicker } from "./PrepTimePicker";
 import type { Order } from "../../lib/types";
 
 /* ------------------------------------------------------------------ */
@@ -65,6 +66,7 @@ function dismissOne(id: string) {
  */
 const alreadyHandled = (o: Order) =>
   !!o.alert_seen_at ||
+  !!o.accepted_at ||
   hasSeenOrder(o.id) ||
   o.kitchen_status === "preparing" ||
   o.kitchen_status === "ready";
@@ -160,11 +162,62 @@ export function OrderSoundToggle({ tone = "light" }: { tone?: "light" | "dark" }
 }
 
 /**
+ * Accept one order right inside the pop-up: choose how long it will take, then accept.
+ * Accepting only confirms the order and sets the time (the same as on the Kitchen board): it waits in the kitchen's
+ * New tab until they really start preparing. Only after accepting does delivery staff see it. Until then the order
+ * stays here and the bell keeps reminding.
+ */
+function AcceptBox({ order }: { order: Order }) {
+  const [minutes, setMinutes] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const accept = async () => {
+    if (minutes === null || busy) return;
+    setBusy(true);
+    const { data, error } = await supabase
+      .from("orders")
+      .update({ prep_minutes: minutes, updated_at: new Date().toISOString() })
+      .eq("id", order.id)
+      .eq("status", "new")
+      .is("accepted_at", null) // never overwrite an order someone else already accepted
+      .select("id");
+    setBusy(false);
+    if (error) {
+      toast.error(
+        isMissingPrepColumn(error)
+          ? "Preparation time is not set up yet. Run migrations 027 and 028 (accept with preparation time) in Supabase."
+          : error.message || "Could not accept the order",
+      );
+      return;
+    }
+    if (!data || data.length === 0) {
+      toast.info(`Order ${order.order_number} was already accepted or is no longer open.`);
+    }
+    dismissOne(order.id); // accepted: off the pop-up (and the bell stops once none are left)
+    void checkForNewOrders();
+  };
+
+  return (
+    <div className="mt-3 border-t border-dashed border-neutral-800 pt-3">
+      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-500">How long will it take?</p>
+      <PrepTimePicker value={minutes} onChange={setMinutes} compact />
+      <button
+        type="button"
+        onClick={() => void accept()}
+        disabled={minutes === null || busy}
+        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-gold-foreground shadow-lg shadow-amber-500/20 transition-colors hover:bg-amber-400 disabled:opacity-50"
+      >
+        {busy ? "Accepting…" : minutes === null ? "Pick a time to accept" : `Accept order · ready in ~${formatPrepTime(minutes)}`}
+      </button>
+    </div>
+  );
+}
+
+/**
  * Pop-up + repeating sound whenever a new order arrives, on every admin page.
  * Detects orders through Supabase Realtime, with a 15 s poll as a fallback.
  */
 export function NewOrderAlert() {
-  const navigate = useNavigate();
   const orders = useSyncExternalStore(
     subscribe,
     () => queue,
@@ -267,11 +320,6 @@ export function NewOrderAlert() {
     };
   }, [count]);
 
-  const viewOrders = useCallback(() => {
-    dismissAll();
-    navigate({ to: "/admin/orders" });
-  }, [navigate]);
-
   if (count === 0) return null;
 
   return (
@@ -294,17 +342,17 @@ export function NewOrderAlert() {
             </h2>
             <p className="text-xs text-neutral-400">
               {count > 1
-                ? "Tap Got it on each order once you’ve seen it. The bell keeps reminding until you do."
-                : "Open the order, confirm it and start baking."}
+                ? "Choose a preparation time and accept each order. The bell keeps reminding until you do."
+                : "Choose how long it will take, then accept the order."}
             </p>
           </div>
           <button
             type="button"
             onClick={requestDismissAll}
-            aria-label="Dismiss all"
+            aria-label={count > 1 ? "Close all" : "Close"}
             className="ml-auto shrink-0 self-start rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
           >
-            <X className="h-5 w-5" />
+            {confirmAll ? <span className="px-1 text-xs font-semibold">Tap again to close all {count}</span> : <X className="h-5 w-5" />}
           </button>
         </div>
 
@@ -393,37 +441,11 @@ export function NewOrderAlert() {
                   </p>
                 )}
 
-                <div className="mt-3 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => dismissOne(o.id)}
-                    className="rounded-lg border border-neutral-700 px-3.5 py-1.5 text-xs font-semibold text-neutral-200 hover:border-amber-500/50 hover:text-neutral-100"
-                  >
-                    Got it
-                  </button>
-                </div>
+                <AcceptBox order={o} />
               </li>
             );
           })}
         </ul>
-
-        <div className="flex flex-col-reverse gap-2 border-t border-neutral-800 p-5 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={requestDismissAll}
-            className="rounded-xl border border-neutral-800 px-5 py-2.5 text-sm font-medium text-neutral-300 hover:border-amber-500/40 hover:text-neutral-100"
-          >
-            {confirmAll ? `Tap again to dismiss all ${count}` : count > 1 ? `Dismiss all (${count})` : "Dismiss"}
-          </button>
-          <button
-            type="button"
-            onClick={viewOrders}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-gold-foreground shadow-lg shadow-amber-500/20 hover:bg-amber-400"
-          >
-            <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            View orders
-          </button>
-        </div>
       </div>
     </div>
   );

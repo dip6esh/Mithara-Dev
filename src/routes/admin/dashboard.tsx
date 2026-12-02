@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { CountUp } from "../../components/admin/CountUp";
 import { StatCard } from "../../components/admin/StatCard";
 import { refreshDailyStock } from "../../lib/dailyStock";
-import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, kitchenStatusOf } from "../../lib/kitchen";
+import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isAccepted, isHomeDelivery, kitchenStatusOf } from "../../lib/kitchen";
 import { fetchRefundsSince } from "../../lib/returns";
 import { LowStockPanel, refreshStockAlerts } from "../../components/admin/LowStockAlert";
 
@@ -503,7 +503,7 @@ function AdminDashboardPage() {
                             </span>
                           ) : !canHandOver(order) ? (
                             <span className="rounded-full bg-amber-500/15 px-3 py-2 text-xs font-semibold whitespace-nowrap text-amber-700">
-                              {order.kitchen_status === "preparing" ? "Being prepared" : "Waiting for kitchen"}
+                              {order.kitchen_status === "preparing" ? "Being prepared" : isAccepted(order) ? "Accepted · not started" : "Waiting for kitchen"}
                             </span>
                           ) : order.payment_status === "paid" ? (
                             <button

@@ -1,6 +1,26 @@
 import { createRouter, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 
+/**
+ * After a new deployment, a page that was already open (or a saved copy of the site) may ask for page files that
+ * no longer exist. Instead of the error screen, reload once to pick up the new version. The 30-second guard stops
+ * a reload loop if something else is wrong.
+ */
+if (typeof window !== "undefined") {
+  window.addEventListener("vite:preloadError", (event) => {
+    event.preventDefault();
+    try {
+      const KEY = "mithara:chunk-reload-at";
+      const last = Number(window.sessionStorage.getItem(KEY) || 0);
+      if (Date.now() - last < 30_000) return;
+      window.sessionStorage.setItem(KEY, String(Date.now()));
+    } catch {
+      return;
+    }
+    window.location.reload();
+  });
+}
+
 function DefaultErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const message = error instanceof Error ? error.message : String(error ?? "");

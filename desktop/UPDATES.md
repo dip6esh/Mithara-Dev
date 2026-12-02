@@ -10,6 +10,12 @@ by itself. Staff can also check by hand: use **Help → Check for updates…** i
   site, so every PC already has them the moment Vercel finishes deploying.
 - Changes to the desktop shell itself (`desktop/` folder: splash, menus, window behaviour): do the steps below.
 
+## Stale site files (fixed in 1.1.4)
+Before 1.1.4 the app could keep an old saved copy of the website's files after a Vercel deployment and show
+"We couldn't open the console". From 1.1.4 it clears them on every start and on Reload (sign-in is kept).
+If a PC with an older version shows that message, delete the `Cache`, `Code Cache` and `GPUCache` folders in
+`%APPDATA%\Mithara Admin`, then install 1.1.4.
+
 ## Releasing a new desktop version
 1. In `desktop/package.json` raise `"version"` (for example `1.1.0` → `1.1.1`). It must be higher than
    what is installed, and each version can be released only once.

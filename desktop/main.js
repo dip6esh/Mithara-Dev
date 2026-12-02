@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, Menu, shell, dialog } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, shell, dialog, session } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -235,6 +235,15 @@ function createWindow() {
   });
 }
 
+// The app shows the live website, so its saved copy of the site's files must never be older than the website.
+// After a new deployment the old file names no longer exist on the server; an old saved copy then fails with
+// "We couldn't open the console". Clearing these is safe: sign-in and settings (local storage) are kept.
+const clearSavedSiteFiles = () =>
+  Promise.all([
+    session.defaultSession.clearCache(),
+    session.defaultSession.clearStorageData({ storages: ["cachestorage", "serviceworkers"] }),
+  ]).catch(() => {});
+
 const go = (url) => page().loadURL(url);
 const zoom = (delta) => page().setZoomLevel(delta === 0 ? 0 : page().getZoomLevel() + delta);
 
@@ -248,7 +257,7 @@ function buildMenu() {
           { label: "Orders", click: () => go(ORIGIN + "/admin/orders") },
           { label: "Kitchen", click: () => go(ORIGIN + "/admin/kitchen") },
           { type: "separator" },
-          { label: "Reload", accelerator: "CmdOrCtrl+R", click: () => go(START) },
+          { label: "Reload", accelerator: "CmdOrCtrl+R", click: () => void clearSavedSiteFiles().then(() => go(START)) },
           { label: "Print…", accelerator: "CmdOrCtrl+P", click: () => page().print() },
           { type: "separator" },
           { role: "quit" },
@@ -286,7 +295,9 @@ if (!app.requestSingleInstanceLock()) {
       win.focus();
     }
   });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    // Start from fresh site files every time. The splash is shown while the page loads, so this costs nothing visible.
+    await clearSavedSiteFiles();
     createWindow();
     buildMenu();
   });

@@ -50,6 +50,11 @@ function useLiveRefetch(refetch: () => void, tables: readonly string[], pollMs: 
   }, []);
 }
 
+/** Same refetch plumbing for a screen that applies order changes itself and only needs these other tables watched. */
+export function useTablesRealtime(refetch: () => void, tables: readonly string[], pollMs = 45_000) {
+  useLiveRefetch(refetch, tables, pollMs);
+}
+
 /**
  * Keeps an admin screen fresh: refetches when an order changes OR when a return, refund or credit note
  * changes (Supabase Realtime), when the tab comes back into view, and every 45 s as a fallback.

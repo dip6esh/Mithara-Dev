@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, RefreshCw, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
@@ -15,7 +15,7 @@ import {
   myPickupsKey,
   useCachedState,
 } from "../../lib/adminCache";
-import { useOrdersRealtime } from "../../hooks/useAdminOrders";
+import { useTablesRealtime } from "../../hooks/useAdminOrders";
 import { formatINR } from "../../lib/enquiry";
 import { PAID_VIA_LABEL } from "../../lib/orderFlow";
 import { describeAction, type PendingAction } from "../../lib/orderActions";
@@ -82,33 +82,106 @@ function DeliveriesPage() {
   const [repConfirm, setRepConfirm] = useState<Order | null>(null);
   const [collectOld, setCollectOld] = useState<Record<string, boolean>>({});
 
-  const load = useCallback(async (silent = true) => {
-    if (!silent) setLoading(true);
-    const { data, error } = await supabase
-      .from("orders")
-      .select("*, order_items(*)")
-      .eq("delivery_type", "delivery")
-      .in("status", ["new", "completed"])
-      .order("created_at", { ascending: true })
-      .limit(200);
-    if (error) {
-      console.error("Deliveries load error:", error);
-      if (!silent) toast.error("Could not load deliveries");
-    } else {
-      // Home delivery only: store-pickup orders never belong on this page.
-      setOrders(withSortedItems(((data as Order[]) ?? []).filter((o) => o.delivery_type === "delivery")));
-    }
-    setLoading(false);
-    // Pickup jobs and refund balance (quietly empty if refunds step 2 is not installed yet).
+  // Orders: two small queries run at the same time (every open home delivery, and only the few most recently
+  // handed over), instead of one big query for everything.
+  const loadOrders = useCallback(
+    async (silent = true) => {
+      if (!silent) setLoading(true);
+      const base = () => supabase.from("orders").select("*, order_items(*)").eq("delivery_type", "delivery");
+      const [openRes, doneRes] = await Promise.all([
+        base().eq("status", "new").order("created_at", { ascending: true }).limit(100),
+        base().eq("status", "completed").order("updated_at", { ascending: false }).limit(15),
+      ]);
+      const error = openRes.error ?? doneRes.error;
+      if (error) {
+        console.error("Deliveries load error:", error);
+        if (!silent) toast.error("Could not load deliveries");
+      } else {
+        // Home delivery only: store-pickup orders never belong on this page.
+        const rows = [...((openRes.data as Order[]) ?? []), ...((doneRes.data as Order[]) ?? [])];
+        setOrders(withSortedItems(rows.filter((o) => o.delivery_type === "delivery")));
+      }
+      setLoading(false);
+    },
+    [setOrders],
+  );
+
+  // Pickup jobs and refund balance (quietly empty if refunds step 2 is not installed yet).
+  const loadPickups = useCallback(async () => {
     const [pk, bal] = await Promise.all([fetchPickupData(), fetchMyRefundBalance()]);
     setPickups(pk);
     setBalance(bal);
-  }, [setOrders, setPickups, setBalance]);
+  }, [setPickups, setBalance]);
+
+  // Both run at once, so the orders never wait for the pickup / refund lookups.
+  const load = useCallback(
+    async (silent = true) => {
+      await Promise.all([loadOrders(silent), loadPickups()]);
+    },
+    [loadOrders, loadPickups],
+  );
 
   useEffect(() => {
     void load(hasCache(DELIVERIES_CACHE_KEY));
   }, [load]);
-  useOrdersRealtime(() => void load(true));
+
+  // Live order changes are applied straight to the list (the same way the Kitchen board works), so an accept,
+  // a start or a ready from the kitchen shows up at once. No refetch, no waiting.
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+  const loadOne = useCallback(
+    async (id: string, retry = true) => {
+      const { data } = await supabase
+        .from("orders")
+        .select("*, order_items(*)")
+        .eq("id", id)
+        .eq("delivery_type", "delivery")
+        .in("status", ["new", "completed"])
+        .maybeSingle();
+      if (!data) return;
+      const row = withSortedItems([data as Order])[0];
+      setOrders((prev) => (prev.some((o) => o.id === row.id) ? prev.map((o) => (o.id === row.id ? row : o)) : [...prev, row]));
+      // Orders typed in by hand are saved first and their items a moment later: look once more.
+      if (retry && !(row.order_items && row.order_items.length)) setTimeout(() => void loadOne(id, false), 2000);
+    },
+    [setOrders],
+  );
+  useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    try {
+      channel = supabase
+        .channel(`admin-deliveries-${Math.random().toString(36).slice(2)}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, (payload) => {
+          if (payload.eventType === "DELETE") {
+            const id = (payload.old as { id?: string })?.id;
+            if (id) setOrders((prev) => prev.filter((o) => o.id !== id));
+            return;
+          }
+          const row = payload.new as Order;
+          const relevant = row.delivery_type === "delivery" && (row.status === "new" || row.status === "completed");
+          if (!relevant) {
+            setOrders((prev) => (prev.some((o) => o.id === row.id) ? prev.filter((o) => o.id !== row.id) : prev));
+            return;
+          }
+          if (ordersRef.current.some((o) => o.id === row.id)) {
+            // Known order: patch its fields, keep the items we already loaded.
+            setOrders((prev) => prev.map((o) => (o.id === row.id ? { ...o, ...row, order_items: o.order_items } : o)));
+          } else {
+            void loadOne(row.id);
+          }
+        })
+        .subscribe();
+    } catch {
+      /* the refresh below still keeps the page up to date */
+    }
+    return () => {
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [setOrders, loadOne]);
+
+  // Returns, refunds and credit notes live in their own tables: refresh when one changes. This also refreshes
+  // the page when the tab comes back into view, and every 45 s as a fallback if live updates ever drop.
+  useTablesRealtime(() => void load(true), ["order_returns", "order_refunds", "credit_notes"], 45_000);
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(t);

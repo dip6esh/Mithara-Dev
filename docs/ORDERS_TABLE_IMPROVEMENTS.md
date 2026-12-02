@@ -73,6 +73,30 @@ The first version waited a minute after the ready time (showing "Due now") and t
 
 Undo round 4: delete `src/hooks/useNow.ts`, then copy each `*.before-no-grace-upgrade` file back: `src/lib/kitchen.ts`, `src/routes/admin/kitchen.tsx`, `src/routes/admin/orders.tsx`, `src/routes/admin/deliveries.tsx`, `src/components/admin/LateOrderAlert.tsx`.
 
+## Round 5: Clearer columns (version 45)
+
+The table now reads in sections, with a thin group label row above the headers and a divider between groups:
+
+| Group | Column | What it shows |
+|---|---|---|
+| Order | Order | Order number and date/time placed |
+| Order | Customer | Name and phone |
+| Order | Items | First two items, +N more, notes |
+| Fulfilment & kitchen | **Fulfilment** | Delivery or Pickup, area, who is delivering, "Handed over 4:42 PM" |
+| Fulfilment & kitchen | **Prep time** | The kitchen's timing only: "Waiting for kitchen · 6 min since ordered", "Ready by 4:30 PM · 12 min left", "Was due 4:30 PM · Delayed by 8 min", "Ready since 4:20 PM", "Ready at 4:20 PM" (after handover) |
+| Payment | Total | Amount (and Net after a return) |
+| Payment | **Payment status** | Whether it is paid: Paid, Collect ₹X, Awaiting payment, or the refund outcome |
+| Payment | **Payment mode** | How: Online (UPI / Card), In person (Cash / UPI / Card), At handover (Cash or UPI), plus the Demo badge |
+| Status | **Food status** | The old "Status": order stage, Ready badge, kitchen progress, return badges |
+| Status | Actions | WhatsApp, view |
+
+Notes:
+- "Handed over" time moved from the timing column to Fulfilment, since it is about the handover, not preparation. Prep time is only about the kitchen.
+- The table has 10 columns, so on small screens it scrolls sideways. Cell padding was tightened to keep it compact.
+- Only `src/routes/admin/orders.tsx` changed.
+
+Undo round 5: copy `src/routes/admin/orders.tsx.before-column-split-upgrade` back over `orders.tsx`.
+
 ## Planned for later
 
 ### 5. Customer context

@@ -95,7 +95,7 @@ function DemoBadge() {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Orders table cells (Fulfilment & timing, Items, kitchen progress).
+ * Orders table cells (Fulfilment, Prep time, Items, Payment mode, kitchen progress).
  * Everything here is read from fields already on the order, so it needs no extra queries.
  * ---------------------------------------------------------------------------------------------- */
 
@@ -115,35 +115,62 @@ const TIMING_CLASS: Record<TimingTone, string> = {
   muted: "text-neutral-400",
 };
 
-/** One line saying where the order is on the clock: waiting, ready-by / overdue, ready, or handed over. */
-function timingOf(o: Order, now: number): { text: string; tone: TimingTone } | null {
+type TimingLine = { text: string; tone: TimingTone };
+
+/** The kitchen's preparation timing as one or two short lines (empty when nothing applies). */
+function prepTimingOf(o: Order, now: number): TimingLine[] {
   if (o.status === "completed") {
-    return o.delivered_at ? { text: `Handed over ${fmtClock(o.delivered_at)}`, tone: "muted" } : null;
+    return o.ready_at ? [{ text: `Ready at ${fmtClock(o.ready_at)}`, tone: "muted" }] : [];
   }
-  if (o.status !== "new") return null;
+  if (o.status !== "new") return [];
 
   if (isReadyForDispatch(o)) {
-    return { text: o.ready_at ? `Ready since ${fmtClock(o.ready_at)}` : "Ready", tone: "ok" };
+    return [{ text: o.ready_at ? `Ready since ${fmtClock(o.ready_at)}` : "Ready", tone: "ok" }];
   }
   // Older databases (before migration 027) have no accepted_at column at all: say nothing rather than guess.
   if ("accepted_at" in o && !o.accepted_at) {
     const waited = (now - new Date(o.created_at).getTime()) / 60000;
-    return { text: `Waiting ${fmtMins(waited)}`, tone: waited >= 15 ? "late" : "warn" };
+    return [
+      { text: "Waiting for kitchen", tone: waited >= 15 ? "late" : "warn" },
+      { text: `${fmtMins(Math.max(1, Math.ceil(waited)))} since ordered`, tone: "muted" },
+    ];
   }
   if (o.ready_by) {
     const left = (new Date(o.ready_by).getTime() - now) / 60000;
-    if (left > 0) return { text: `Ready by ${fmtClock(o.ready_by)} · ${fmtMins(Math.max(1, Math.ceil(left)))} left`, tone: "warn" };
-    return { text: `Delayed by ${fmtMins(Math.max(1, Math.ceil(-left)))}`, tone: "late" };
+    if (left > 0) {
+      return [
+        { text: `Ready by ${fmtClock(o.ready_by)}`, tone: "warn" },
+        { text: `${fmtMins(Math.max(1, Math.ceil(left)))} left`, tone: "muted" },
+      ];
+    }
+    return [
+      { text: `Was due ${fmtClock(o.ready_by)}`, tone: "muted" },
+      { text: `Delayed by ${fmtMins(Math.max(1, Math.ceil(-left)))}`, tone: "late" },
+    ];
   }
-  return null;
+  return [];
 }
 
-/** Delivery or pickup, where it is going, the timing line and (for deliveries) who has it. */
-function FulfilmentCell({ order, now }: { order: Order; now: number }) {
+/** "Prep time" column: when the food will be (or was) ready, and how late it is. */
+function PrepTimeCell({ order, now }: { order: Order; now: number }) {
+  const lines = prepTimingOf(order, now);
+  if (lines.length === 0) return <span className="text-neutral-600">—</span>;
+  return (
+    <div className="space-y-0.5">
+      {lines.map((l) => (
+        <div key={l.text} className={`text-[11px] ${TIMING_CLASS[l.tone]}`}>
+          {l.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** "Fulfilment" column: delivery or pickup, where it goes, who has it, and when it was handed over. */
+function FulfilmentCell({ order }: { order: Order }) {
   const isDelivery = order.delivery_type === "delivery";
   const a = order.address_snapshot;
   const place = isDelivery ? [a?.area || a?.city, a?.pincode].filter(Boolean).join(" · ") : "";
-  const timing = timingOf(order, now);
   const rider = order.out_for_delivery_by_name;
   const live = order.status === "new";
 
@@ -163,10 +190,14 @@ function FulfilmentCell({ order, now }: { order: Order; now: number }) {
           <span className="truncate">{place}</span>
         </div>
       )}
-      {timing && <div className={`text-[11px] ${TIMING_CLASS[timing.tone]}`}>{timing.text}</div>}
+      {order.status === "completed" && order.delivered_at && (
+        <div className="text-[11px] text-neutral-400">Handed over {fmtClock(order.delivered_at)}</div>
+      )}
       {isDelivery && rider && order.status !== "cancelled" && (
         <div className="text-[11px] text-neutral-300">
-          {order.status === "completed" ? `Delivered by ${rider}` : `${rider}${order.out_for_delivery_at ? ` · out since ${fmtClock(order.out_for_delivery_at)}` : " · out for delivery"}`}
+          {order.status === "completed"
+            ? `Delivered by ${rider}`
+            : `${rider}${order.out_for_delivery_at ? ` · out since ${fmtClock(order.out_for_delivery_at)}` : " · out for delivery"}`}
         </div>
       )}
       {isDelivery && !rider && live && isReadyForDispatch(order) && (
@@ -174,6 +205,20 @@ function FulfilmentCell({ order, now }: { order: Order; now: number }) {
       )}
     </div>
   );
+}
+
+const METHOD_LABEL: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", other: "Other" };
+
+/** "Payment mode" column: HOW it is (or will be) paid, kept apart from WHETHER it is paid. */
+function paymentModeOf(o: Order): { label: string; detail: string } {
+  const via = o.paid_via ? PAID_VIA_LABEL[o.paid_via] : null;
+  if (o.status === "pending_payment") return { label: "Online", detail: "Customer is paying" };
+  if (o.payment_method === "cash") {
+    return o.payment_status === "paid"
+      ? { label: "In person", detail: via ?? "At handover" }
+      : { label: "At handover", detail: "Cash or UPI" };
+  }
+  return { label: "Online", detail: via ?? METHOD_LABEL[o.payment_method] ?? "" };
 }
 
 /** First two items, "+N more", total quantity, and the notes the kitchen must not miss, right in the row. */
@@ -733,29 +778,38 @@ function AdminOrdersPage() {
         {/* Orders Table */}
         <div className="adm-panel overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-900/50 backdrop-blur">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs [&_td:nth-child(4)]:border-l [&_td:nth-child(6)]:border-l [&_td:nth-child(9)]:border-l [&_td:nth-child(4)]:border-neutral-800/70 [&_td:nth-child(6)]:border-neutral-800/70 [&_td:nth-child(9)]:border-neutral-800/70">
               <thead className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] uppercase tracking-wider text-neutral-400">
+                {/* Group labels, so the columns read in sections: who/what, where/when, money, progress. */}
+                <tr className="text-[10px] tracking-[0.18em] text-neutral-500">
+                  <th colSpan={3} className="px-3 pb-0.5 pt-2.5 font-semibold">Order</th>
+                  <th colSpan={2} className="border-l border-neutral-800 px-3 pb-0.5 pt-2.5 font-semibold">Fulfilment &amp; kitchen</th>
+                  <th colSpan={3} className="border-l border-neutral-800 px-3 pb-0.5 pt-2.5 font-semibold">Payment</th>
+                  <th colSpan={2} className="border-l border-neutral-800 px-3 pb-0.5 pt-2.5 font-semibold">Status</th>
+                </tr>
                 <tr>
-                  <th className="py-3.5 px-4 font-semibold">Order</th>
-                  <th className="py-3.5 px-4 font-semibold">Customer</th>
-                  <th className="py-3.5 px-4 font-semibold">Items</th>
-                  <th className="py-3.5 px-4 font-semibold">Fulfilment &amp; timing</th>
-                  <th className="py-3.5 px-4 font-semibold">Total</th>
-                  <th className="py-3.5 px-4 font-semibold">Payment</th>
-                  <th className="py-3.5 px-4 font-semibold">Status</th>
-                  <th className="py-3.5 px-4 font-semibold text-right">Actions</th>
+                  <th className="py-2.5 px-3 font-semibold">Order</th>
+                  <th className="py-2.5 px-3 font-semibold">Customer</th>
+                  <th className="py-2.5 px-3 font-semibold">Items</th>
+                  <th className="border-l border-neutral-800 py-2.5 px-3 font-semibold">Fulfilment</th>
+                  <th className="py-2.5 px-3 font-semibold">Prep time</th>
+                  <th className="border-l border-neutral-800 py-2.5 px-3 font-semibold">Total</th>
+                  <th className="py-2.5 px-3 font-semibold">Payment status</th>
+                  <th className="py-2.5 px-3 font-semibold">Payment mode</th>
+                  <th className="border-l border-neutral-800 py-2.5 px-3 font-semibold">Food status</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-neutral-500">
+                    <td colSpan={10} className="py-12 text-center text-neutral-500">
                       Loading orders...
                     </td>
                   </tr>
                 ) : filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-neutral-500">
+                    <td colSpan={10} className="py-12 text-center text-neutral-500">
                       No matching orders found.
                     </td>
                   </tr>
@@ -776,7 +830,7 @@ function AdminOrdersPage() {
                         }`}
                         onClick={() => setSelectedOrder(order)}
                       >
-                        <td className="relative py-3.5 px-4">
+                        <td className="relative py-3 px-3">
                           {ready && <span className="absolute inset-y-0 left-0 w-1 bg-[#10b981]" aria-hidden="true" />}
                           <div className="font-mono font-bold text-amber-300">
                             {order.order_number}
@@ -791,7 +845,7 @@ function AdminOrdersPage() {
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-3">
                           <div className="font-medium text-neutral-200">
                             {order.customer_name}
                           </div>
@@ -800,15 +854,19 @@ function AdminOrdersPage() {
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-4 max-w-xs text-neutral-300">
+                        <td className="py-3 px-3 max-w-xs text-neutral-300">
                           <ItemsCell order={order} />
                         </td>
 
-                        <td className="py-3.5 px-4 min-w-[11rem]">
-                          <FulfilmentCell order={order} now={now} />
+                        <td className="py-3 px-3 min-w-[9rem]">
+                          <FulfilmentCell order={order} />
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-3 min-w-[9rem]">
+                          <PrepTimeCell order={order} now={now} />
+                        </td>
+
+                        <td className="py-3 px-3">
                           {(() => {
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
                             return (
@@ -824,19 +882,33 @@ function AdminOrdersPage() {
                           })()}
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-3">
                           {(() => {
                             const pay = paymentSummary(order);
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
+                            // Status only: paid or not. HOW it is paid is in the next column.
+                            const label = outcome ? outcome.paymentLabel : pay.tone === "paid" ? "Paid" : pay.label;
                             return (
                               <>
                                 <span
                                   className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]}`}
                                 >
-                                  {outcome ? outcome.paymentLabel : pay.label}
+                                  {label}
                                 </span>
-                                <div className="mt-1 flex items-center gap-1.5 text-[10px] text-neutral-500">
-                                  <span className="uppercase tracking-wider">{outcome ? outcome.paymentDetail : pay.detail}</span>
+                                {outcome && <div className="mt-1 text-[10px] text-neutral-500">{outcome.paymentDetail}</div>}
+                              </>
+                            );
+                          })()}
+                        </td>
+
+                        <td className="py-3 px-3">
+                          {(() => {
+                            const mode = paymentModeOf(order);
+                            return (
+                              <>
+                                <div className="font-medium text-neutral-200">{mode.label}</div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-neutral-500">
+                                  <span>{mode.detail}</span>
                                   {order.payment_mode === "demo" && order.payment_method !== "cash" && <DemoBadge />}
                                 </div>
                               </>
@@ -844,7 +916,7 @@ function AdminOrdersPage() {
                           })()}
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-3">
                           {(() => {
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
                             return (
@@ -879,7 +951,7 @@ function AdminOrdersPage() {
                         </td>
 
                         <td
-                          className="py-3.5 px-4 text-right"
+                          className="py-3 px-3 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex items-center justify-end gap-1.5">

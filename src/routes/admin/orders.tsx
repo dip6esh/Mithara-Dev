@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { fetchInvoiceMap, invoiceHref, issueMissingInvoices, type InvoiceSummary } from "../../lib/invoice";
 import { Order, OrderStatus, DeliveryType, PaidVia } from "../../lib/types";
-import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isReadyForDispatch, readyLabel } from "../../lib/kitchen";
+import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isReadyForDispatch, itemProgress, readyLabel } from "../../lib/kitchen";
 import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, STATUS_LABEL, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import {
@@ -93,6 +93,154 @@ function DemoBadge() {
   );
 }
 
+/* ------------------------------------------------------------------------------------------------
+ * Orders table cells (Fulfilment & timing, Items, kitchen progress).
+ * Everything here is read from fields already on the order, so it needs no extra queries.
+ * ---------------------------------------------------------------------------------------------- */
+
+const fmtClock = (iso: string) =>
+  new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+
+const fmtMins = (m: number) => {
+  const x = Math.max(0, Math.round(m));
+  return x < 60 ? `${x} min` : `${Math.floor(x / 60)}h ${x % 60}m`;
+};
+
+type TimingTone = "ok" | "warn" | "late" | "muted";
+const TIMING_CLASS: Record<TimingTone, string> = {
+  ok: "text-emerald-300",
+  warn: "text-amber-300",
+  late: "font-semibold text-rose-300",
+  muted: "text-neutral-400",
+};
+
+/** One line saying where the order is on the clock: waiting, ready-by / overdue, ready, or handed over. */
+function timingOf(o: Order, now: number): { text: string; tone: TimingTone } | null {
+  if (o.status === "completed") {
+    return o.delivered_at ? { text: `Handed over ${fmtClock(o.delivered_at)}`, tone: "muted" } : null;
+  }
+  if (o.status !== "new") return null;
+
+  if (isReadyForDispatch(o)) {
+    return { text: o.ready_at ? `Ready since ${fmtClock(o.ready_at)}` : "Ready", tone: "ok" };
+  }
+  // Older databases (before migration 027) have no accepted_at column at all: say nothing rather than guess.
+  if ("accepted_at" in o && !o.accepted_at) {
+    const waited = (now - new Date(o.created_at).getTime()) / 60000;
+    return { text: `Waiting ${fmtMins(waited)}`, tone: waited >= 15 ? "late" : "warn" };
+  }
+  if (o.ready_by) {
+    const left = (new Date(o.ready_by).getTime() - now) / 60000;
+    return left >= 0
+      ? { text: `Ready by ${fmtClock(o.ready_by)} · ${fmtMins(left)} left`, tone: "warn" }
+      : { text: `Overdue ${fmtMins(-left)}`, tone: "late" };
+  }
+  return null;
+}
+
+/** Delivery or pickup, where it is going, the timing line and (for deliveries) who has it. */
+function FulfilmentCell({ order, now }: { order: Order; now: number }) {
+  const isDelivery = order.delivery_type === "delivery";
+  const a = order.address_snapshot;
+  const place = isDelivery ? [a?.area || a?.city, a?.pincode].filter(Boolean).join(" · ") : "";
+  const timing = timingOf(order, now);
+  const rider = order.out_for_delivery_by_name;
+  const live = order.status === "new";
+
+  return (
+    <div className="space-y-0.5">
+      <div className="flex items-center gap-1.5 text-neutral-200">
+        {isDelivery ? (
+          <Truck className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
+        ) : (
+          <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
+        )}
+        <span className="font-medium capitalize">{order.delivery_type}</span>
+      </div>
+      {place && (
+        <div className="flex items-center gap-1 text-[11px] text-neutral-400" title={place}>
+          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{place}</span>
+        </div>
+      )}
+      {timing && <div className={`text-[11px] ${TIMING_CLASS[timing.tone]}`}>{timing.text}</div>}
+      {isDelivery && rider && order.status !== "cancelled" && (
+        <div className="text-[11px] text-neutral-300">
+          {order.status === "completed" ? `Delivered by ${rider}` : `${rider}${order.out_for_delivery_at ? ` · out since ${fmtClock(order.out_for_delivery_at)}` : " · out for delivery"}`}
+        </div>
+      )}
+      {isDelivery && !rider && live && isReadyForDispatch(order) && (
+        <div className="text-[11px] font-semibold text-amber-300">No rider yet</div>
+      )}
+    </div>
+  );
+}
+
+/** First two items, "+N more", total quantity, and the notes the kitchen must not miss, right in the row. */
+function ItemsCell({ order }: { order: Order }) {
+  const items = order.order_items ?? [];
+  const shown = items
+    .slice(0, 2)
+    .map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ""} × ${i.qty}`)
+    .join(", ");
+  const more = items.length - 2;
+  const totalQty = items.reduce((n, i) => n + i.qty, 0);
+
+  const notes = [
+    ...items.filter((i) => i.note?.trim()).map((i) => `${i.name}: ${i.note!.trim()}`),
+    ...(customerNote(order) ? [customerNote(order) as string] : []),
+  ];
+
+  return (
+    <>
+      <div className="truncate" title={items.map((i) => `${i.name} × ${i.qty}`).join(", ")}>
+        {shown || order.notes || "—"}
+      </div>
+      {items.length > 1 && (
+        <div className="text-[10px] text-neutral-500">
+          {more > 0 ? `+${more} more · ` : ""}
+          {totalQty} in total
+        </div>
+      )}
+      {notes.length > 0 && (
+        <div className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-300" title={notes.join("\n")}>
+          <MessageSquare className="h-3 w-3 shrink-0 text-amber-500" aria-hidden="true" />
+          <span className="truncate">{notes[0]}</span>
+          {notes.length > 1 && <span className="shrink-0 text-neutral-400">+{notes.length - 1}</span>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Kitchen progress under the status badge: "Not accepted yet", or "3/5 items prepared" with a thin bar. */
+function KitchenProgressCell({ order }: { order: Order }) {
+  if (order.status !== "new" || isReadyForDispatch(order)) return null;
+
+  if ("accepted_at" in order && !order.accepted_at) {
+    return <div className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">Not accepted yet</div>;
+  }
+
+  const p = itemProgress(order);
+  if (p.tracked) {
+    const pct = Math.round((p.done / p.total) * 100);
+    return (
+      <div className="mt-1.5 w-32">
+        <div className="text-[10px] font-semibold text-[#a99ce0]">
+          {p.done}/{p.total} items prepared
+        </div>
+        <div className="mt-1 h-1 overflow-hidden rounded-full bg-neutral-800">
+          <div className="h-full rounded-full bg-[#6d5fb3]" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    );
+  }
+  if (order.kitchen_status === "preparing") {
+    return <div className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6d5fb3]">In the kitchen</div>;
+  }
+  return null;
+}
+
 function AdminOrdersPage() {
   const [orders, setOrders] = useCachedState<Order[]>("admin:orders:list", []);
   /** Current invoice per order id (issued automatically when payment is received). */
@@ -116,6 +264,12 @@ function AdminOrdersPage() {
   useEffect(() => {
     if (tabFromLink) setActiveTab(tabFromLink);
   }, [tabFromLink]);
+  // Re-evaluated every 30 s so "ready in 12 min", "overdue" and "waiting" stay current without a refresh.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [deliveryFilter, setDeliveryFilter] = useState("all");
@@ -588,6 +742,7 @@ function AdminOrdersPage() {
                   <th className="py-3.5 px-4 font-semibold">Order</th>
                   <th className="py-3.5 px-4 font-semibold">Customer</th>
                   <th className="py-3.5 px-4 font-semibold">Items</th>
+                  <th className="py-3.5 px-4 font-semibold">Fulfilment &amp; timing</th>
                   <th className="py-3.5 px-4 font-semibold">Total</th>
                   <th className="py-3.5 px-4 font-semibold">Payment</th>
                   <th className="py-3.5 px-4 font-semibold">Status</th>
@@ -597,13 +752,13 @@ function AdminOrdersPage() {
               <tbody className="divide-y divide-neutral-800/60">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-neutral-500">
+                    <td colSpan={8} className="py-12 text-center text-neutral-500">
                       Loading orders...
                     </td>
                   </tr>
                 ) : filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-neutral-500">
+                    <td colSpan={8} className="py-12 text-center text-neutral-500">
                       No matching orders found.
                     </td>
                   </tr>
@@ -649,17 +804,11 @@ function AdminOrdersPage() {
                         </td>
 
                         <td className="py-3.5 px-4 max-w-xs text-neutral-300">
-                          <div className="truncate">
-                            {order.order_items?.map((i) => `${i.name} × ${i.qty}`).join(", ") ||
-                              order.notes ||
-                              "—"}
-                          </div>
-                          {(customerNote(order) || order.order_items?.some((i) => i.note)) && (
-                            <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-neutral-800 bg-neutral-950 px-2 py-0.5 text-[10px] font-semibold text-neutral-200">
-                              <MessageSquare className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                              Customer note
-                            </span>
-                          )}
+                          <ItemsCell order={order} />
+                        </td>
+
+                        <td className="py-3.5 px-4 min-w-[11rem]">
+                          <FulfilmentCell order={order} now={now} />
                         </td>
 
                         <td className="py-3.5 px-4">
@@ -676,9 +825,6 @@ function AdminOrdersPage() {
                               </>
                             );
                           })()}
-                          <div className="text-[10px] text-neutral-500 capitalize">
-                            {order.delivery_type}
-                          </div>
                         </td>
 
                         <td className="py-3.5 px-4">
@@ -720,11 +866,7 @@ function AdminOrdersPage() {
                               </span>
                             </div>
                           )}
-                          {order.status === "new" && order.kitchen_status === "preparing" && (
-                            <div className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6d5fb3]">
-                              In the kitchen
-                            </div>
-                          )}
+                          <KitchenProgressCell order={order} />
                           {returnBadgesOf(returnMap[order.id]).length > 0 && (
                             <div className="mt-1.5 flex flex-wrap gap-1">
                               {returnBadgesOf(returnMap[order.id]).map((b) => (

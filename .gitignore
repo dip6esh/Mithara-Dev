@@ -41,4 +41,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-*.before-*

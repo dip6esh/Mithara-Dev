@@ -114,6 +114,9 @@ export const canReverseOrders = (roles: AppRole[]) => roles.includes("owner") ||
 /** Which live alerts a person's screen should run. Each reads data only those roles may see. */
 export const wantsNewOrderAlert = (roles: AppRole[]) =>
   ["owner", "manager", "counter", "kitchen"].some((r) => roles.includes(r as AppRole));
+/** "Order is running late" reminder: the people who run orders and the kitchen. Delivery-only staff cannot change the time. */
+export const wantsLateOrderAlert = (roles: AppRole[]) =>
+  ["owner", "manager", "counter", "kitchen"].some((r) => roles.includes(r as AppRole));
 export const wantsReadyOrderAlert = (roles: AppRole[]) =>
   ["owner", "manager", "counter", "delivery"].some((r) => roles.includes(r as AppRole));
 export const wantsAdminNotifications = (roles: AppRole[]) =>

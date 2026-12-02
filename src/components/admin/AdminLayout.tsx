@@ -27,6 +27,7 @@ import {
   roleSummary,
   wantsAdminNotifications,
   wantsNewOrderAlert,
+  wantsLateOrderAlert,
   wantsReadyOrderAlert,
   type AdminSection,
 } from "../../lib/roles";
@@ -38,6 +39,7 @@ import { ChangePasswordGate } from "./ChangePasswordGate";
 import { NewOrderAlert, OrderSoundToggle } from "./NewOrderAlert";
 import { LowStockWatcher } from "./LowStockAlert";
 import { ReadyOrderWatcher } from "./ReadyOrderAlert";
+import { LateOrderWatcher } from "./LateOrderAlert";
 import { NotificationBell, NotificationsWatcher } from "./NotificationCenter";
 import { toast } from "sonner";
 import logoText from "../../assets/mithara-logo.png";
@@ -484,6 +486,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         {wantsNewOrderAlert(roles) && <NewOrderAlert />}
         {wantsAdminNotifications(roles) && <LowStockWatcher />}
         {wantsReadyOrderAlert(roles) && <ReadyOrderWatcher />}
+        {wantsLateOrderAlert(roles) && <LateOrderWatcher />}
         {wantsAdminNotifications(roles) && <NotificationsWatcher />}
         <ChangePasswordGate />
       </div>

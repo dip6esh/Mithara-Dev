@@ -194,6 +194,7 @@ function volumeMultiplier(): number {
 const LEVEL_ORDER_BELL = 0.85;
 const LEVEL_READY_DING = 1.2;
 const LEVEL_STOCK_PLUCK = 1.8;
+const LEVEL_LATE_KNOCK = 1.6;
 
 /** Output nodes of sounds that may still be audible (each sound lasts under ~4 s). */
 const playing = new Set<GainNode>();
@@ -387,6 +388,50 @@ export function playStockAlertSound(): boolean {
   };
   run(0);
   run(1.4);
+  return true;
+}
+
+/**
+ * "Order running late" sound: a gentle reminder, deliberately the quietest and lowest of the four. Two soft,
+ * warm, LOW notes of the same pitch ("bom-bom", like a polite knock), played once. The order bell is a bright
+ * rising chime, the stock warning a falling pluck, the ready bell a high double ping; this one is low and
+ * rounded so it nudges without alarming. Follows the same mute switch.
+ */
+export function playLateOrderSound(): boolean {
+  if (typeof window === "undefined" || !readEnabled()) return false;
+  const c = getCtx();
+  if (!c) return false;
+  if (c.state !== "running") void c.resume().catch(() => {});
+
+  const master = c.createGain();
+  master.gain.value = 0.7;
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -20;
+  comp.knee.value = 10;
+  comp.ratio.value = 5;
+  master.connect(comp);
+  comp.connect(outputNode(c, LEVEL_LATE_KNOCK));
+
+  const base = c.currentTime + 0.03;
+  const knock = (at: number) => {
+    // a sine for the round body plus a quiet triangle an octave up for a little wood
+    ([[330, "sine", 1], [660, "triangle", 0.25]] as const).forEach(([f, type, amp]) => {
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.value = f;
+      const t = base + at;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.6 * amp), t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      osc.connect(gain);
+      gain.connect(master);
+      osc.start(t);
+      osc.stop(t + 0.75);
+    });
+  };
+  knock(0);
+  knock(0.35);
   return true;
 }
 

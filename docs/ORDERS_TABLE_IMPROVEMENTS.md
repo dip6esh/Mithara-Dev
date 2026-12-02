@@ -45,7 +45,7 @@ Shows the first two items and "+N more", plus total quantity. The first item not
 |---|---|---|
 | D1 | "Delayed by X min" wording instead of "Should be ready now" | Done |
 | D2 | One-tap +5 / +10 / +15 min on a delayed order (Kitchen board) | Done |
-| D3 | One soft sound plus a non-blocking toast when an order goes late, with the same +5 / +10 / +15 buttons | Planned |
+| D3 | One soft sound plus a non-blocking toast when an order goes late, with the same +5 / +10 / +15 buttons | Done |
 
 **D1.** Once the promised time passes, the label counts up in red: "Delayed by 8 min" (Kitchen board, Deliveries and the Orders table). Within a minute of the time it says "Due now". Changed in `etaLabel` in `src/lib/kitchen.ts`, so Kitchen and Deliveries match.
 
@@ -53,7 +53,13 @@ Shows the first two items and "+N more", plus total quantity. The first item not
 
 **Bug avoided.** The database only recalculates `ready_by` when the minutes differ from before, so "+10" on an order that already had 10 min would have done nothing. `changePrepTime` in `src/hooks/useKitchenOrders.ts` now also sends `ready_by` explicitly. This also fixes "Change time" when the same minutes are picked again.
 
-**D3 (later).** One soft sound (not the new-order ring) and a toast like "#1042 is running late · +5 · +10 · +15" that does not block the screen, modelled on the ready-order watcher. Repeats only if the new time also passes. Open question: should it go to everyone on the admin side, or only Kitchen and Owner (delivery-only staff excluded)?
+**D3.** A watcher (`src/components/admin/LateOrderAlert.tsx`, mounted in `AdminLayout.tsx`) checks for accepted orders that are a minute past their ready time and not marked ready. It plays **one** soft, low "bom-bom" sound (`playLateOrderSound`, a fourth sound distinct from the new-order bell, stock pluck and ready ping, and it follows the same mute switch) and shows a toast that does not block the screen: "#1042 is running late · was due 4:30 PM · Needs longer? +5 +10 +15 min".
+- The toast stays until someone taps a button or the X. It disappears by itself if the order becomes ready, is handed over, or gets more time on another device.
+- It alerts again only if the new time also passes. The red "Delayed by" badge stays on the cards either way.
+- If more than 3 orders go late at once, one summary toast appears instead ("4 orders are running late").
+- Opening the app never plays a sound for orders that were already late; they just show the red badge.
+- Shown to Owner, Manager, Counter and Kitchen (same people as the new-order alert). Not shown to delivery-only staff, who cannot change the time. Change `wantsLateOrderAlert` in `src/lib/roles.ts` to alter this.
+- Checks on every order change, when the tab becomes visible, and every 30 s (time passing is not a database change), so the alert can come up to about 30 s after the one-minute grace.
 
 ## Planned for later
 
@@ -76,6 +82,8 @@ A Call button, and a quick "Mark handed over" that shows "Collect ₹X" when pay
 A chevron that expands the row to show full items, the address and a mini timeline (received, accepted, ready, handed over) inline. The modal would then be only for editing and refunds.
 
 ## How to undo
+Round 3 (late-order reminder): delete `src/components/admin/LateOrderAlert.tsx`, then copy each `*.before-late-alert-upgrade` file back over its original: `src/lib/roles.ts`, `src/components/admin/AdminLayout.tsx`, `src/lib/orderSound.ts`. This returns to the state after round 2.
+
 Round 2 (delayed orders): copy each `*.before-delay-upgrade` file back over its original: `src/lib/kitchen.ts`, `src/hooks/useKitchenOrders.ts`, `src/routes/admin/kitchen.tsx`, `src/routes/admin/orders.tsx`. This returns to the state after round 1.
 
 Round 1 (table improvements): copy `src/routes/admin/orders.tsx.before-table-upgrade` over `orders.tsx`. To undo both rounds, do round 1 only (it holds the original `orders.tsx`) and restore the other three files from `*.before-delay-upgrade`.

@@ -39,6 +39,22 @@ In the Status cell, "In the kitchen" is replaced by "3/5 items prepared" with a 
 ### 4. Items cell
 Shows the first two items and "+N more", plus total quantity. The first item note (or the customer's checkout note) is shown inline, truncated, with "+N" if there are more, instead of the generic "Customer note" chip. Hover shows all notes.
 
+## Round 2: Delayed orders
+
+| # | Improvement | Status |
+|---|---|---|
+| D1 | "Delayed by X min" wording instead of "Should be ready now" | Done |
+| D2 | One-tap +5 / +10 / +15 min on a delayed order (Kitchen board) | Done |
+| D3 | One soft sound plus a non-blocking toast when an order goes late, with the same +5 / +10 / +15 buttons | Planned |
+
+**D1.** Once the promised time passes, the label counts up in red: "Delayed by 8 min" (Kitchen board, Deliveries and the Orders table). Within a minute of the time it says "Due now". Changed in `etaLabel` in `src/lib/kitchen.ts`, so Kitchen and Deliveries match.
+
+**D2.** On the Kitchen board, a delayed order's time strip turns red and shows "Needs longer?" with **+5 min, +10 min, +15 min** and "Other…" (opens the usual time box). Each tap sets a new ready time counting from now. It can be used again if the order runs late again.
+
+**Bug avoided.** The database only recalculates `ready_by` when the minutes differ from before, so "+10" on an order that already had 10 min would have done nothing. `changePrepTime` in `src/hooks/useKitchenOrders.ts` now also sends `ready_by` explicitly. This also fixes "Change time" when the same minutes are picked again.
+
+**D3 (later).** One soft sound (not the new-order ring) and a toast like "#1042 is running late · +5 · +10 · +15" that does not block the screen, modelled on the ready-order watcher. Repeats only if the new time also passes. Open question: should it go to everyone on the admin side, or only Kitchen and Owner (delivery-only staff excluded)?
+
 ## Planned for later
 
 ### 5. Customer context
@@ -60,7 +76,11 @@ A Call button, and a quick "Mark handed over" that shows "Collect ₹X" when pay
 A chevron that expands the row to show full items, the address and a mini timeline (received, accepted, ready, handed over) inline. The modal would then be only for editing and refunds.
 
 ## How to undo
-All round-one changes are confined to `src/routes/admin/orders.tsx`. The original file is kept next to it as `src/routes/admin/orders.tsx.before-table-upgrade`. To undo, copy that file back over `orders.tsx` (or use git to revert the file). Once you are happy with the new version, delete the backup file.
+Round 2 (delayed orders): copy each `*.before-delay-upgrade` file back over its original: `src/lib/kitchen.ts`, `src/hooks/useKitchenOrders.ts`, `src/routes/admin/kitchen.tsx`, `src/routes/admin/orders.tsx`. This returns to the state after round 1.
+
+Round 1 (table improvements): copy `src/routes/admin/orders.tsx.before-table-upgrade` over `orders.tsx`. To undo both rounds, do round 1 only (it holds the original `orders.tsx`) and restore the other three files from `*.before-delay-upgrade`.
+
+Round 1 changes are confined to `src/routes/admin/orders.tsx` (backup: `orders.tsx.before-table-upgrade`). Or use git to revert files. Once you are happy, delete the backup files.
 
 ## Design note
 The table already had 7 columns, so improvements merge into existing cells where possible rather than adding columns. Only one new column (Fulfilment & timing) is added.

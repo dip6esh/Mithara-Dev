@@ -277,7 +277,9 @@ export function useKitchenOrders() {
       );
       const { data, error } = await supabase
         .from("orders")
-        .update({ prep_minutes: prepMinutes, updated_at: nowIso })
+        // ready_by is sent explicitly: the database only recalculates it when the minutes differ from before,
+        // so "+10 min" on an order that already had 10 min would otherwise change nothing.
+        .update({ prep_minutes: prepMinutes, ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString(), updated_at: nowIso })
         .eq("id", order.id)
         .eq("status", "new")
         .select("id");

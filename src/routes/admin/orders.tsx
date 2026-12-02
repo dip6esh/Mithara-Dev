@@ -131,9 +131,9 @@ function timingOf(o: Order, now: number): { text: string; tone: TimingTone } | n
   }
   if (o.ready_by) {
     const left = (new Date(o.ready_by).getTime() - now) / 60000;
-    return left >= 0
-      ? { text: `Ready by ${fmtClock(o.ready_by)} · ${fmtMins(left)} left`, tone: "warn" }
-      : { text: `Overdue ${fmtMins(-left)}`, tone: "late" };
+    if (left >= 0) return { text: `Ready by ${fmtClock(o.ready_by)} · ${fmtMins(left)} left`, tone: "warn" };
+    if (left > -1) return { text: "Due now", tone: "warn" };
+    return { text: `Delayed by ${fmtMins(-left)}`, tone: "late" };
   }
   return null;
 }

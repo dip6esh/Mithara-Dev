@@ -19,9 +19,11 @@ import {
   KITCHEN_LABEL,
   KITCHEN_STEPS,
   ageTone,
+  EXTEND_PRESETS,
   etaLabel,
   formatAge,
   isAccepted,
+  isDelayed,
   itemProgress,
   kitchenStatusOf,
   minutesSince,
@@ -544,20 +546,57 @@ function Ticket({
         )}
 
         {status !== "ready" && accepted && (
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#6d5fb3]/30 bg-[#6d5fb3]/10 px-3 py-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#4a3f8f]">
-              <Timer className="h-3.5 w-3.5" aria-hidden="true" />
-              {status === "new" ? "Accepted · " : ""}
-              {etaLabel(order, now) ?? "No time set"}
-            </span>
-            <button
-              type="button"
-              onClick={() => setTimeBox("change")}
-              disabled={busy}
-              className="adm-no-lift font-semibold text-[#4a3f8f] underline underline-offset-2 hover:text-foreground disabled:opacity-60"
-            >
-              {order.ready_by ? "Change time" : "Set time"}
-            </button>
+          <div
+            className={`mt-3 rounded-xl border px-3 py-2 text-xs ${
+              isDelayed(order, now) ? "border-rose-500/40 bg-rose-500/10" : "border-[#6d5fb3]/30 bg-[#6d5fb3]/10"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 font-semibold ${
+                  isDelayed(order, now) ? "text-rose-700" : "text-[#4a3f8f]"
+                }`}
+              >
+                <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+                {status === "new" ? "Accepted · " : ""}
+                {etaLabel(order, now) ?? "No time set"}
+              </span>
+              {!isDelayed(order, now) && (
+                <button
+                  type="button"
+                  onClick={() => setTimeBox("change")}
+                  disabled={busy}
+                  className="adm-no-lift font-semibold text-[#4a3f8f] underline underline-offset-2 hover:text-foreground disabled:opacity-60"
+                >
+                  {order.ready_by ? "Change time" : "Set time"}
+                </button>
+              )}
+            </div>
+            {/* Running late: one tap says "needs this much longer, from now". Other... opens the usual box. */}
+            {isDelayed(order, now) && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 font-semibold text-rose-700">Needs longer?</span>
+                {EXTEND_PRESETS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => onChangeTime(m)}
+                    disabled={busy}
+                    className="adm-no-lift rounded-lg border border-rose-500/40 bg-background px-2.5 py-1 font-bold text-rose-700 transition-colors hover:bg-rose-500/10 disabled:opacity-60"
+                  >
+                    +{m} min
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setTimeBox("change")}
+                  disabled={busy}
+                  className="adm-no-lift px-1.5 py-1 font-semibold text-rose-700 underline underline-offset-2 disabled:opacity-60"
+                >
+                  Other…
+                </button>
+              </div>
+            )}
           </div>
         )}
 

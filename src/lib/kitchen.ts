@@ -150,12 +150,22 @@ export function minutesToReady(o: Pick<Order, "ready_by">, now: number): number 
   return Math.ceil((new Date(o.ready_by).getTime() - now) / 60_000);
 }
 
-/** Short text for the estimate, or null when the kitchen did not set one: "Ready in ~12 min" / "Should be ready now". */
+/** Short text for the estimate, or null when the kitchen did not set one: "Ready in ~12 min" / "Due now" / "Delayed by 8 min". */
 export function etaLabel(o: Pick<Order, "ready_by">, now: number): string | null {
   const left = minutesToReady(o, now);
   if (left === null) return null;
-  return left <= 0 ? "Should be ready now" : `Ready in ~${formatPrepTime(left)}`;
+  if (left > 0) return `Ready in ~${formatPrepTime(left)}`;
+  return left === 0 ? "Due now" : `Delayed by ${formatPrepTime(-left)}`;
 }
+
+/** The promised ready time has passed by at least a minute (and a time was set). */
+export const isDelayed = (o: Pick<Order, "ready_by">, now: number): boolean => {
+  const left = minutesToReady(o, now);
+  return left !== null && left < 0;
+};
+
+/** One-tap "needs this much longer" buttons shown on a delayed order. Each counts from now. */
+export const EXTEND_PRESETS = [5, 10, 15] as const;
 
 /** True when a Supabase error means migration 027 has not been run yet. */
 export const isMissingPrepColumn = (err: unknown) => {

@@ -38,7 +38,17 @@ import { canAccess, canReverseOrders } from "../../lib/roles";
 import { withSortedItems } from "../../lib/orderItems";
 import { OrderReturnsPanel } from "../../components/admin/OrderReturnsPanel";
 import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
-import { fetchExchangeCaseForOrder, type ReturnCase } from "../../lib/returns";
+import {
+  OUTCOME_CLASS,
+  RETURN_BADGE_CLASS,
+  fetchExchangeCaseForOrder,
+  fetchReturnSummaries,
+  outcomeSentence,
+  returnBadgesOf,
+  returnOutcomeOf,
+  type OrderReturnSummary,
+  type ReturnCase,
+} from "../../lib/returns";
 
 /** The note a customer typed at checkout. Manual orders keep their item text in `notes`, so ignore a note that just repeats an item. */
 function customerNote(o: Order): string | null {
@@ -87,6 +97,8 @@ function AdminOrdersPage() {
   const [orders, setOrders] = useCachedState<Order[]>("admin:orders:list", []);
   /** Current invoice per order id (issued automatically when payment is received). */
   const [invoiceMap, setInvoiceMap] = useCachedState<Record<string, InvoiceSummary>>("admin:orders:invoices", {});
+  /** What has happened to each order's returns / refunds / replacements, shown as badges next to its status. */
+  const [returnMap, setReturnMap] = useCachedState<Record<string, OrderReturnSummary>>("admin:orders:returns", {});
   const [isLoading, setIsLoading] = useState(() => !hasCache("admin:orders:list"));
   // Order history is never dropped: we load the newest PAGE_SIZE orders and the admin can keep
   // loading older ones. `limitRef` makes live refreshes keep everything already loaded.
@@ -143,6 +155,8 @@ function AdminOrdersPage() {
       setHasMore(rows.length > limitRef.current);
       const page = rows.slice(0, limitRef.current);
       setOrders(withSortedItems(page));
+      // Refunds / replacements / exchanges change in their own tables, so read them alongside the orders.
+      fetchReturnSummaries().then(setReturnMap).catch(() => undefined);
       const paidIds = page.filter((o) => o.payment_status === "paid" && o.status !== "cancelled").map((o) => o.id);
       fetchInvoiceMap(paidIds).then(async (map) => {
         setInvoiceMap(map);
@@ -649,9 +663,19 @@ function AdminOrdersPage() {
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <span className="font-serif font-bold text-neutral-100">
-                            {formatINR(order.total_inr)}
-                          </span>
+                          {(() => {
+                            const outcome = returnOutcomeOf(order, returnMap[order.id]);
+                            return (
+                              <>
+                                <span className={`font-serif font-bold ${outcome ? "text-neutral-500 line-through decoration-neutral-600" : "text-neutral-100"}`}>
+                                  {formatINR(order.total_inr)}
+                                </span>
+                                {outcome && (
+                                  <div className="font-serif text-xs font-bold text-neutral-100">Net {formatINR(outcome.netInr)}</div>
+                                )}
+                              </>
+                            );
+                          })()}
                           <div className="text-[10px] text-neutral-500 capitalize">
                             {order.delivery_type}
                           </div>
@@ -660,15 +684,16 @@ function AdminOrdersPage() {
                         <td className="py-3.5 px-4">
                           {(() => {
                             const pay = paymentSummary(order);
+                            const outcome = returnOutcomeOf(order, returnMap[order.id]);
                             return (
                               <>
                                 <span
-                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${PAYMENT_TONE_CLASS[pay.tone]}`}
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]}`}
                                 >
-                                  {pay.label}
+                                  {outcome ? outcome.paymentLabel : pay.label}
                                 </span>
                                 <div className="mt-1 flex items-center gap-1.5 text-[10px] text-neutral-500">
-                                  <span className="uppercase tracking-wider">{pay.detail}</span>
+                                  <span className="uppercase tracking-wider">{outcome ? outcome.paymentDetail : pay.detail}</span>
                                   {order.payment_mode === "demo" && order.payment_method !== "cash" && <DemoBadge />}
                                 </div>
                               </>
@@ -677,11 +702,16 @@ function AdminOrdersPage() {
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${STATUS_BADGE[order.status]}`}
-                          >
-                            {STATUS_LABEL[order.status]}
-                          </span>
+                          {(() => {
+                            const outcome = returnOutcomeOf(order, returnMap[order.id]);
+                            return (
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : STATUS_BADGE[order.status]}`}
+                              >
+                                {outcome ? outcome.statusLabel : STATUS_LABEL[order.status]}
+                              </span>
+                            );
+                          })()}
                           {ready && (
                             <div className="mt-1.5">
                               <span className="inline-flex items-center gap-1 rounded-full bg-[#059669] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
@@ -693,6 +723,18 @@ function AdminOrdersPage() {
                           {order.status === "new" && order.kitchen_status === "preparing" && (
                             <div className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6d5fb3]">
                               In the kitchen
+                            </div>
+                          )}
+                          {returnBadgesOf(returnMap[order.id]).length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {returnBadgesOf(returnMap[order.id]).map((b) => (
+                                <span
+                                  key={b.label}
+                                  className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${RETURN_BADGE_CLASS[b.tone]}`}
+                                >
+                                  {b.label}
+                                </span>
+                              ))}
                             </div>
                           )}
                         </td>
@@ -771,12 +813,29 @@ function AdminOrdersPage() {
                       {formatINR(selectedOrder.total_inr)}
                     </div>
                     <div className="mt-2 flex justify-end">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${PAYMENT_TONE_CLASS[paymentSummary(selectedOrder).tone]}`}
-                      >
-                        {paymentSummary(selectedOrder).label}
-                      </span>
+                      {(() => {
+                        const outcome = returnOutcomeOf(selectedOrder, returnMap[selectedOrder.id]);
+                        return (
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[paymentSummary(selectedOrder).tone]}`}
+                          >
+                            {outcome ? outcome.paymentLabel : paymentSummary(selectedOrder).label}
+                          </span>
+                        );
+                      })()}
                     </div>
+                    {returnBadgesOf(returnMap[selectedOrder.id]).length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap justify-end gap-1">
+                        {returnBadgesOf(returnMap[selectedOrder.id]).map((b) => (
+                          <span
+                            key={b.label}
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${RETURN_BADGE_CLASS[b.tone]}`}
+                          >
+                            {b.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <button
                   type="button"
@@ -837,11 +896,16 @@ function AdminOrdersPage() {
               <section className="mb-6 overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950/60">
                 <header className="flex items-center justify-between gap-2 border-b border-neutral-800 px-4 py-3">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">Order status</h3>
-                  <span
-                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${STATUS_BADGE[selectedOrder.status]}`}
-                  >
-                    {STATUS_LABEL[selectedOrder.status]}
-                  </span>
+                  {(() => {
+                    const outcome = returnOutcomeOf(selectedOrder, returnMap[selectedOrder.id]);
+                    return (
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : STATUS_BADGE[selectedOrder.status]}`}
+                      >
+                        {outcome ? outcome.statusLabel : STATUS_LABEL[selectedOrder.status]}
+                      </span>
+                    );
+                  })()}
                 </header>
 
                 <div className="space-y-4 px-4 py-4">
@@ -950,6 +1014,14 @@ function AdminOrdersPage() {
 
                   {selectedOrder.status === "completed" && (
                     <>
+                      {(() => {
+                        const outcome = returnOutcomeOf(selectedOrder, returnMap[selectedOrder.id]);
+                        return outcome ? (
+                          <p className="rounded-xl border border-violet-500/30 bg-violet-500/10 px-3.5 py-2.5 text-sm text-violet-200">
+                            {outcome.statusLabel}. {outcomeSentence(outcome, selectedOrder.total_inr)}
+                          </p>
+                        ) : null;
+                      })()}
                       <p className="text-sm text-neutral-300">
                         Handed over · {paymentSummary(selectedOrder).label} ({paymentSummary(selectedOrder).detail})
                         {selectedOrder.paid_at
@@ -958,7 +1030,7 @@ function AdminOrdersPage() {
                       </p>
                       {/* Owner, Manager and Counter can record a return / refund once the order is paid and handed over. */}
                       {selectedOrder.payment_status === "paid" && canRefund && !selectedOrder.is_replacement && !selectedOrder.is_exchange && (
-                        <OrderReturnsPanel key={selectedOrder.id} order={selectedOrder} />
+                        <OrderReturnsPanel key={selectedOrder.id} order={selectedOrder} onChanged={() => fetchOrders(true)} />
                       )}
                     </>
                   )}

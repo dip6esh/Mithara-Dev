@@ -151,3 +151,26 @@ Rollback: `supabase/rollbacks/019_rollback_exchange.sql`. Push the code as usual
 - If a new item is sold out for today, the exchange is refused with a clear message; raise its stock in Menu Control first.
 - Prices come from the live menu at the time of the exchange.
 - The old invoice is never changed. Please have your accountant confirm the credit-note + new-invoice treatment of exchanges.
+
+
+---
+
+# Update: returns, refunds and replacements now show up everywhere, live
+
+## One-time setup (optional but recommended)
+Supabase → SQL Editor → run `supabase/migrations/026_live_updates_for_returns.sql`. Rollback:
+`supabase/rollbacks/026_rollback_live_updates_for_returns.sql`. It changes no data. Without it everything still updates, just
+within 30–45 seconds (and instantly when you come back to the window) instead of at once.
+
+## What was wrong
+Screens only listened for changes to the **orders** table. A refund, replacement, exchange, pickup or credit note is saved in
+its own tables and does not change the order row, so Orders, Dashboard, Revenue, Deliveries and Delivery tracking kept
+showing old information until you reloaded. The Orders list also had no return status at all.
+
+## What changed
+- **Orders list and order window** now show badges: *Refunded ₹X*, *Refund pending*, *Replacement pending*, *Replaced*,
+  *Exchange pending*, *Exchanged*, *Pickup pending*.
+- **Orders, Dashboard, Revenue, Deliveries, Delivery tracking, Returns and the order's refund panel** refresh on their own
+  when a return, refund, credit note or order changes, when the window comes back into view, and on a timer as a fallback.
+- Each screen uses its own live channel, so two screens can no longer clash and silently stop updating.
+- Recording a refund inside an order refreshes the Orders list straight away.

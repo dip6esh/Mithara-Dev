@@ -48,6 +48,19 @@ export const STATUS_LABEL: Record<ReturnStatus, string> = {
   cancelled: "Cancelled",
 };
 
+/**
+ * What to call a return case. "Done" alone is ambiguous next to an order that says "Handed over", so a finished
+ * case says what actually happened: Refunded / Replaced / Exchanged.
+ */
+export function caseStatusLabel(c: { status: ReturnStatus; resolution?: ReturnResolution | null }): string {
+  if (c.status === "completed") {
+    if (c.resolution === "replacement") return "Replaced";
+    if (c.resolution === "exchange") return "Exchanged";
+    return "Refunded";
+  }
+  return STATUS_LABEL[c.status];
+}
+
 /** Where a refund was paid from. "business" = the shop's own cash / UPI / bank; the rest = a delivery person at the door. */
 export type PaidFrom = "business" | "delivery_cash" | "delivery_pocket" | "delivery_upi";
 export const PAID_FROM_LABEL: Record<PaidFrom, string> = {
@@ -579,3 +592,207 @@ export const REFUND_TONE_CLASS: Record<"good" | "warn" | "neutral", string> = {
   warn: "text-amber-700",
   neutral: "text-muted-foreground",
 };
+
+/* ------------------- return summary per order (for the Orders screen) ------------------- */
+
+/** What has happened to one order, boiled down for badges on the Orders list and the order window. */
+export type OrderReturnSummary = {
+  /** Money already paid back to the customer (completed refunds only). */
+  refundedInr: number;
+  /** Value taken back against a new order instead of being paid back (completed exchanges). */
+  exchangeCreditInr: number;
+  /** Refunds recorded but not paid yet. */
+  refundPendingInr: number;
+  refundPending: boolean;
+  replacementPending: boolean;
+  replacementDone: boolean;
+  exchangePending: boolean;
+  exchangeDone: boolean;
+  /** An old item still has to be collected from the customer. */
+  pickupPending: boolean;
+  /** Number of non-cancelled cases. */
+  cases: number;
+};
+
+type SummaryRow = {
+  order_id: string;
+  status: ReturnStatus;
+  amount_inr: number | string;
+  resolution?: ReturnResolution | null;
+  pickup_required?: boolean | null;
+  pickup_status?: PickupStatus | null;
+};
+
+/** One light query for every order's return state. Empty when returns are not set up or this role cannot see them. */
+export async function fetchReturnSummaries(): Promise<Record<string, OrderReturnSummary>> {
+  let res = await supabase
+    .from("order_returns")
+    .select("order_id, status, amount_inr, resolution, pickup_required, pickup_status")
+    .neq("status", "cancelled")
+    .order("created_at", { ascending: false })
+    .limit(2000);
+  if (res.error) {
+    // A database that only has update 017: no resolution / pickup columns yet.
+    res = await supabase
+      .from("order_returns")
+      .select("order_id, status, amount_inr")
+      .neq("status", "cancelled")
+      .order("created_at", { ascending: false })
+      .limit(2000);
+  }
+  if (res.error) return {};
+  const out: Record<string, OrderReturnSummary> = {};
+  for (const r of (res.data as unknown as SummaryRow[]) ?? []) {
+    const s = (out[r.order_id] ??= {
+      refundedInr: 0,
+      exchangeCreditInr: 0,
+      refundPendingInr: 0,
+      refundPending: false,
+      replacementPending: false,
+      replacementDone: false,
+      exchangePending: false,
+      exchangeDone: false,
+      pickupPending: false,
+      cases: 0,
+    });
+    s.cases += 1;
+    const resolution = r.resolution ?? "refund";
+    const amount = Number(r.amount_inr) || 0;
+    if (resolution === "replacement") {
+      if (r.status === "pending_replacement") s.replacementPending = true;
+      else if (r.status === "completed") s.replacementDone = true;
+    } else if (resolution === "exchange") {
+      if (r.status === "pending_exchange") s.exchangePending = true;
+      else if (r.status === "completed") {
+        s.exchangeDone = true;
+        s.exchangeCreditInr += amount;
+      }
+    } else if (r.status === "completed") {
+      s.refundedInr += amount;
+    } else if (r.status === "pending_refund") {
+      s.refundPending = true;
+      s.refundPendingInr += amount;
+    }
+    if (r.pickup_required && r.pickup_status === "pending") s.pickupPending = true;
+  }
+  return out;
+}
+
+export type ReturnBadge = { label: string; tone: "good" | "warn" | "info" };
+
+/**
+ * Short badges for the Orders screen, most important first. Money (refunded / refund due) is NOT a badge any more:
+ * it is part of the order's payment label (see returnOutcomeOf), so the screen never shows "Paid" and "Refunded"
+ * as two unrelated facts side by side.
+ */
+export function returnBadgesOf(s: OrderReturnSummary | undefined): ReturnBadge[] {
+  if (!s || s.cases === 0) return [];
+  const out: ReturnBadge[] = [];
+  if (s.replacementPending) out.push({ label: "Replacement pending", tone: "warn" });
+  if (s.replacementDone) out.push({ label: "Replaced", tone: "info" });
+  if (s.exchangePending) out.push({ label: "Exchange pending", tone: "warn" });
+  if (s.pickupPending) out.push({ label: "Old item to collect", tone: "warn" });
+  return out;
+}
+
+export const RETURN_BADGE_CLASS: Record<ReturnBadge["tone"], string> = {
+  good: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  warn: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  info: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+};
+
+/* ------------- one honest picture of an order after a return (Orders screen) ------------- */
+
+export type OutcomeTone = "refunded" | "partial" | "due" | "exchanged" | "progress";
+
+export type ReturnOutcome = {
+  /** Replaces "Handed over" on the order while a return is open or finished. */
+  statusLabel: string;
+  /** Replaces the "Paid" label: says what was paid AND what has gone back. */
+  paymentLabel: string;
+  paymentDetail: string;
+  tone: OutcomeTone;
+  /** What the customer has actually paid the shop after refunds (never below zero). */
+  netInr: number;
+  /** Money paid back so far. */
+  refundedInr: number;
+  /** Refunds recorded but not yet paid. */
+  refundDueInr: number;
+  /** The whole order value has gone back (refund or exchange credit). */
+  fullyReturned: boolean;
+};
+
+export const OUTCOME_CLASS: Record<OutcomeTone, string> = {
+  refunded: "bg-violet-500/15 text-violet-300 border border-violet-500/30",
+  exchanged: "bg-violet-500/15 text-violet-300 border border-violet-500/30",
+  partial: "bg-violet-500/10 text-violet-300 border border-violet-500/25",
+  due: "bg-amber-500/15 text-amber-300 border border-amber-500/30",
+  progress: "bg-amber-500/15 text-amber-300 border border-amber-500/30",
+};
+
+const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+/**
+ * Combines the order (handed over, paid) with its return cases into ONE status and ONE payment line.
+ * Returns null when nothing money-related happened, so the normal order labels are used untouched.
+ * A return never changes the fact that the order was handed over and paid; it changes how the order is described:
+ *   fully refunded  ->  "Returned · refunded"  /  "Refunded ₹X"      (paid ₹X, now ₹0)
+ *   part refunded   ->  "Handed over · part returned" / "Paid · ₹Y refunded"  (net ₹Z)
+ *   refund recorded ->  "Return in progress" / "Paid · refund due ₹Y"
+ */
+export function returnOutcomeOf(
+  order: Pick<Order, "status" | "payment_status" | "total_inr">,
+  s: OrderReturnSummary | undefined,
+): ReturnOutcome | null {
+  if (!s || s.cases === 0 || order.status !== "completed" || order.payment_status !== "paid") return null;
+  const total = Number(order.total_inr) || 0;
+  const refunded = s.refundedInr;
+  const credit = s.exchangeCreditInr ?? 0; // older cached data has no such field
+  const due = s.refundPendingInr;
+  if (refunded <= 0 && credit <= 0 && due <= 0) return null;
+
+  const returned = Math.min(total, refunded + credit);
+  const net = Math.max(0, Math.round((total - returned) * 100) / 100);
+  const fully = total > 0 && returned >= total - 0.5;
+  const base = { netInr: net, refundedInr: refunded, refundDueInr: due, fullyReturned: fully };
+
+  if (fully && refunded > 0 && credit <= 0) {
+    return { ...base, tone: "refunded", statusLabel: "Returned · refunded", paymentLabel: `Refunded ${inr(refunded)}`, paymentDetail: `Was paid ${inr(total)} · now ${inr(0)}` };
+  }
+  if (fully) {
+    return { ...base, tone: "exchanged", statusLabel: "Returned · exchanged", paymentLabel: `Exchanged ${inr(credit)}`, paymentDetail: `Credit used on a new order` };
+  }
+  if (returned > 0) {
+    const more = due > 0 ? ` · ${inr(due)} refund due` : "";
+    const what = refunded > 0 && credit <= 0 ? `${inr(refunded)} refunded` : refunded <= 0 ? `${inr(credit)} exchanged` : `${inr(returned)} returned`;
+    return { ...base, tone: "partial", statusLabel: "Handed over · part returned", paymentLabel: `Paid · ${what}`, paymentDetail: `Now ${inr(net)}${more}` };
+  }
+  // Only a pending refund so far: nothing has gone back yet.
+  return { ...base, tone: "due", statusLabel: "Return in progress", paymentLabel: `Paid · ${inr(due)} refund due`, paymentDetail: "Return recorded, not refunded yet" };
+}
+
+/** The same outcome as a plain sentence for the order window. */
+export function outcomeSentence(o: ReturnOutcome, total: number): string {
+  if (o.fullyReturned) return `Paid ${inr(total)}, then returned. Nothing kept: net ${inr(0)}.`;
+  if (o.refundedInr > 0 || o.netInr < total) return `Paid ${inr(total)} · ${inr(total - o.netInr)} given back · net ${inr(o.netInr)}.`;
+  return `Paid ${inr(total)} · refund of ${inr(o.refundDueInr)} not paid yet.`;
+}
+
+/* ------------- a return's own progress, labelled as the return (not the order) ------------- */
+
+export type ReturnStep = { label: string; done: boolean; at?: string | null; who?: string | null };
+
+/** The stages a return goes through, in order, so it can never be mistaken for the order's own progress. */
+export function returnStepsOf(c: ReturnCase): ReturnStep[] {
+  const steps: ReturnStep[] = [{ label: "Return recorded", done: true, at: c.created_at, who: c.created_by_name }];
+  if (c.pickup_required) {
+    steps.push({ label: "Item collected", done: c.pickup_status === "picked_up", at: c.pickup_at, who: c.pickup_by_name });
+    steps.push({ label: "Back at the store", done: !!c.received_at_store_at, at: c.received_at_store_at, who: c.received_by_name });
+  }
+  const done = c.status === "completed";
+  const refund = c.order_refunds?.[0];
+  if (c.resolution === "replacement") steps.push({ label: "New order handed over", done, at: c.completed_at });
+  else if (c.resolution === "exchange") steps.push({ label: "Exchange settled", done, at: c.completed_at, who: c.exchange_settled_by_name });
+  else steps.push({ label: "Refund paid", done, at: refund?.paid_at ?? c.completed_at, who: refund?.paid_by_name });
+  return steps;
+}

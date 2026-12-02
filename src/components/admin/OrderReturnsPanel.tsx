@@ -5,19 +5,21 @@ import { formatINR } from "../../lib/enquiry";
 import {
   METHOD_LABEL,
   REASON_LABEL,
-  STATUS_LABEL,
+  caseStatusLabel,
   fetchCasesForOrder,
   remainingQtyByItem,
   type ReturnCase,
 } from "../../lib/returns";
 import type { Order } from "../../lib/types";
 import { ReturnCaseDialog } from "./ReturnCaseDialog";
+import { ReturnProgress } from "./ReturnProgress";
+import { useReturnsRealtime } from "../../hooks/useAdminOrders";
 
 /**
  * Inside an order's detail window (paid and handed over): its refunds so far, and a button to record a
  * new return / refund. Shown to the Owner, Managers and the Counter only (the parent decides).
  */
-export function OrderReturnsPanel({ order }: { order: Order }) {
+export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChanged?: () => void }) {
   const [cases, setCases] = useState<ReturnCase[]>([]);
   const [open, setOpen] = useState(false);
 
@@ -31,6 +33,9 @@ export function OrderReturnsPanel({ order }: { order: Order }) {
     load();
   }, [load]);
 
+  // A refund paid, an item collected or a replacement handed over elsewhere shows up here at once.
+  useReturnsRealtime(load);
+
   // Something can still be refunded or replaced while any item has quantity left.
   const anyLeft = Object.values(remainingQtyByItem(order, cases)).some((q) => q > 0);
   const live = cases.filter((c) => c.status !== "cancelled");
@@ -39,9 +44,9 @@ export function OrderReturnsPanel({ order }: { order: Order }) {
     <div className="mt-3 rounded-xl border border-neutral-800 bg-neutral-900/50 p-3.5">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-neutral-100">Returns, refunds &amp; replacements</p>
+          <p className="text-sm font-medium text-neutral-100">After-sale: returns, refunds &amp; replacements</p>
           <p className="text-xs text-neutral-400">
-            {live.length === 0 ? "Nothing refunded on this order." : `${live.length} case${live.length > 1 ? "s" : ""} on this order`}
+            {live.length === 0 ? "No return on this order." : `${live.length} case${live.length > 1 ? "s" : ""} on this order`}
           </p>
         </div>
         <button
@@ -72,13 +77,14 @@ export function OrderReturnsPanel({ order }: { order: Order }) {
                         : "bg-neutral-700/60 text-neutral-300"
                   }`}
                 >
-                  {STATUS_LABEL[c.status]}
+                  {caseStatusLabel(c)}
                 </span>
               </div>
               <p className="mt-1 text-neutral-400">
                 {REASON_LABEL[c.reason]} ·{" "}
                 {(c.order_return_items ?? []).map((i) => `${i.qty}× ${i.name}`).join(", ")}
               </p>
+              <ReturnProgress c={c} tone="dark" />
               {c.resolution === "replacement" && (
                 <p className="mt-1 text-neutral-400">
                   New order {c.replacement?.order_number ?? "—"}
@@ -154,6 +160,7 @@ export function OrderReturnsPanel({ order }: { order: Order }) {
           onDone={() => {
             setOpen(false);
             load();
+            onChanged?.();
           }}
         />
       )}

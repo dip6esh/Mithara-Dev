@@ -1,11 +1,17 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase";
 
+/** Tables whose changes mean "an order, or something about an order, changed". Returns, refunds and credit
+ *  notes live in their own tables and do NOT touch the orders row, so they have to be watched directly. */
+const ORDER_RELATED_TABLES = ["orders", "order_returns", "order_refunds", "credit_notes"] as const;
+
 /**
- * Keeps an admin screen fresh: refetches when an order changes (Supabase Realtime, enabled by
- * migration 005) and every 45 s as a fallback in case realtime is unavailable.
+ * Shared live-refresh plumbing: refetches (debounced) when any of `tables` changes, when the tab or window
+ * becomes visible again (a sleeping laptop / phone misses realtime events), and every `pollMs` as a fallback.
+ * Each caller gets its own uniquely named channel, so two screens (or a quick page change) can never collide
+ * on one channel and silently lose updates.
  */
-export function useOrdersRealtime(refetch: () => void) {
+function useLiveRefetch(refetch: () => void, tables: readonly string[], pollMs: number) {
   const latest = useRef(refetch);
   latest.current = refetch;
 
@@ -18,21 +24,46 @@ export function useOrdersRealtime(refetch: () => void) {
 
     let channel: ReturnType<typeof supabase.channel> | null = null;
     try {
-      channel = supabase
-        .channel("admin-orders")
-        .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, schedule)
-        .subscribe();
+      let ch = supabase.channel(`admin-live-${Math.random().toString(36).slice(2)}`);
+      for (const table of tables) {
+        ch = ch.on("postgres_changes", { event: "*", schema: "public", table }, schedule);
+      }
+      channel = ch.subscribe();
     } catch {
       /* polling below still keeps the screen up to date */
     }
-    const poll = setInterval(() => latest.current(), 45_000);
+    const poll = setInterval(() => latest.current(), pollMs);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") latest.current();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
 
     return () => {
       if (timer) clearTimeout(timer);
       clearInterval(poll);
-      if (channel) supabase.removeChannel(channel);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      if (channel) void supabase.removeChannel(channel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+}
+
+/**
+ * Keeps an admin screen fresh: refetches when an order changes OR when a return, refund or credit note
+ * changes (Supabase Realtime), when the tab comes back into view, and every 45 s as a fallback.
+ */
+export function useOrdersRealtime(refetch: () => void) {
+  useLiveRefetch(refetch, ORDER_RELATED_TABLES, 45_000);
+}
+
+/**
+ * For screens that show return cases (Returns, an order's refund panel, Revenue). Also watches `orders`,
+ * because a replacement / exchange case shows the status of its own new order. Polls faster (30 s).
+ */
+export function useReturnsRealtime(refetch: () => void) {
+  useLiveRefetch(refetch, ORDER_RELATED_TABLES, 30_000);
 }
 
 /**

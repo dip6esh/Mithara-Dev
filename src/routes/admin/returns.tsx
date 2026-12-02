@@ -3,6 +3,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { FileText, Loader2, PackageCheck, RefreshCw, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
+import { useReturnsRealtime } from "../../hooks/useAdminOrders";
 import { RETURNS_CACHE_KEY, RETURN_BALANCES_CACHE_KEY, RETURN_HISTORY_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
 import { formatINR } from "../../lib/enquiry";
 import {
@@ -10,7 +11,7 @@ import {
   PAID_FROM_LABEL,
   REASON_LABEL,
   REFUND_TONE_CLASS,
-  STATUS_LABEL,
+  caseStatusLabel,
   cancelReturnCase,
   fetchDeliveryBalances,
   fetchReturnCases,
@@ -27,6 +28,7 @@ import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { PayRefundDialog } from "../../components/admin/ReturnCaseDialog";
 import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
 import { ReceiveAtStoreDialog } from "../../components/admin/ReceiveAtStoreDialog";
+import { ReturnProgress } from "../../components/admin/ReturnProgress";
 
 export const Route = createFileRoute("/admin/returns")({
   head: () => ({ meta: [{ title: "Returns — Mithara Admin" }] }),
@@ -98,26 +100,7 @@ function ReturnsPage() {
   }, [load]);
 
   // Another screen recording, paying or completing something shows up here without a refresh.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const refetch = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void load(true), 400);
-    };
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    try {
-      channel = supabase
-        .channel(`admin-returns-${Math.random().toString(36).slice(2)}`)
-        .on("postgres_changes", { event: "*", schema: "public", table: "order_returns" }, refetch)
-        .subscribe();
-    } catch {
-      /* the refresh button still works */
-    }
-    return () => {
-      if (timer) clearTimeout(timer);
-      if (channel) void supabase.removeChannel(channel);
-    };
-  }, [load]);
+  useReturnsRealtime(() => void load(true));
 
   const counts = useMemo(() => {
     let action = 0;
@@ -174,7 +157,7 @@ function ReturnsPage() {
 
   const tabs: Array<{ id: Tab; label: string; n: number }> = [
     { id: "action", label: "Needs action", n: counts.action },
-    { id: "completed", label: "Done", n: counts.completed },
+    { id: "completed", label: "Closed", n: counts.completed },
     { id: "cancelled", label: "Cancelled", n: counts.cancelled },
     { id: "all", label: "All", n: counts.all },
     { id: "settle", label: "Delivery settle-up", n: settleTotal },
@@ -331,7 +314,7 @@ function ReturnsPage() {
                   <div className="text-right">
                     <p className="font-serif text-xl font-bold text-foreground">{isReplacement ? "Replacement" : isExchange ? "Exchange" : formatINR(c.amount_inr)}</p>
                     <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[c.status]}`}>
-                      {STATUS_LABEL[c.status]}
+                      {caseStatusLabel(c)}
                     </span>
                   </div>
                 </header>
@@ -346,6 +329,10 @@ function ReturnsPage() {
                   ))}
                 </ul>
                 {c.notes && <p className="mt-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-foreground">“{c.notes}”</p>}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  The original order {c.order_number} was handed over and paid. Its Orders entry now shows what went back.
+                </p>
+                <ReturnProgress c={c} tone="light" />
 
                 {isReplacement && (
                   <p className="mt-3 flex items-center gap-1.5 text-xs text-foreground">

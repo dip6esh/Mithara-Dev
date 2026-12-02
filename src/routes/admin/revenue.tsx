@@ -30,6 +30,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { toast } from "sonner";
+import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 
 export const Route = createFileRoute("/admin/revenue")({
   head: () => ({
@@ -116,6 +117,9 @@ function AdminRevenuePage() {
   useEffect(() => {
     fetchRevenueData(timeRange);
   }, [timeRange]);
+
+  // New sales, refunds, exchanges and credit notes change these figures: refresh when any of them change.
+  useOrdersRealtime(() => void fetchRevenueData(timeRange));
 
   const formatINR = (n: number) => "₹" + n.toLocaleString("en-IN");
 

@@ -129,7 +129,7 @@ function kotCss(z: (typeof SIZES)[KotWidth], scope: string): string {
   return `
   ${scope}, ${scope} * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   ${scope} {
-    width: ${z.printable}mm; margin: 0 auto; padding: 3mm 0 8mm; background: #fff; color: #000;
+    width: ${z.printable}mm; margin: 0 auto; padding: 2mm 0 5mm; background: #fff; color: #000;
     font-family: "Courier New", Courier, ui-monospace, monospace;
     font-size: ${z.font}px; line-height: 1.3; font-weight: 700;
     overflow-wrap: anywhere;
@@ -244,9 +244,18 @@ export function printKot(order: Order, width: KotWidth): void {
   document.head.appendChild(style);
   document.body.appendChild(root);
 
-  // Paper exactly as long as the slip (96 px = 25.4 mm).
-  const heightMm = Math.ceil((root.offsetHeight * 25.4) / 96) + 4;
-  style.textContent = `@page { size: ${z.page}mm ${heightMm}mm; margin: 0; }\n${base}`;
+  // Paper exactly as long as the slip (96 px = 25.4 mm). Measure the real rendered box, then add a small
+  // safety margin so a font-metric difference in the print engine can never push a line onto a 2nd page.
+  const heightMm = Math.ceil((root.getBoundingClientRect().height * 25.4) / 96) + 2;
+  const W = z.page;
+  style.textContent = `@page { size: ${W}mm ${heightMm}mm; margin: 0; }
+${base}
+  @media print {
+    /* Lock the whole document to ONE page of exactly the roll width and slip length. Nothing can spill onto
+       a second (blank) page, and the slip is never centred inside a taller or wider driver page. */
+    html, body { width: ${W}mm !important; height: ${heightMm}mm !important; max-height: ${heightMm}mm !important; overflow: hidden !important; }
+    ${sel} { height: ${heightMm}mm !important; overflow: hidden !important; break-after: avoid !important; page-break-after: avoid !important; }
+  }`;
 
   // Clean up a little after the dialog closes. The delay lets phones finish saving the PDF first.
   window.addEventListener("afterprint", () => window.setTimeout(removePrintNodes, 3000), { once: true });

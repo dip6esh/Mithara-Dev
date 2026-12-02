@@ -144,3 +144,10 @@ The Orders table now has 14 columns instead of 10: Order, Customer, Contact, Ite
 - The "x/y items prepared" progress bar moved out of the Food status cell into its own column.
 - The WhatsApp button and the eye button (complete order details) each have their own column.
 Undo: copy `src/routes/admin/orders.tsx.before-more-columns-upgrade` over `orders.tsx`. Only that file changed.
+
+## Round 9: column widths (no more squeezing)
+With 14 columns the browser was squashing cells: order numbers and customer names broke over two lines, kitchen notes were cut short and the Items prepared column was pushed out of view. Now:
+- The table never shrinks below the width of its content, so when the screen is narrow it scrolls sideways instead of squeezing columns.
+- Order (number and date), Customer, Contact, Total, Payment status, Payment mode, Food status and Items prepared stay on one line.
+- Items has a fixed width, and Kitchen notes has a fixed width where long notes wrap onto two lines (the full text shows on hover).
+Undo: copy `src/routes/admin/orders.tsx.before-column-widths-upgrade` over `orders.tsx`. Only that file changed.

@@ -794,7 +794,7 @@ function AdminOrdersPage() {
         {/* Orders Table */}
         <div className="adm-panel overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-900/50 backdrop-blur">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-max text-left text-xs">
               <thead className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] uppercase tracking-wider text-neutral-400">
                 <tr>
                   <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Order</th>
@@ -843,7 +843,7 @@ function AdminOrdersPage() {
                         }`}
                         onClick={() => setSelectedOrder(order)}
                       >
-                        <td className="relative py-3 px-3">
+                        <td className="relative whitespace-nowrap py-3 px-3">
                           {ready && <span className="absolute inset-y-0 left-0 w-1 bg-[#10b981]" aria-hidden="true" />}
                           <div className="font-mono font-bold text-amber-300">
                             {order.order_number}
@@ -858,7 +858,7 @@ function AdminOrdersPage() {
                           </div>
                         </td>
 
-                        <td className="py-3 px-3">
+                        <td className="whitespace-nowrap py-3 px-3">
                           <div className="font-medium text-neutral-200">
                             {order.customer_name}
                           </div>
@@ -868,23 +868,27 @@ function AdminOrdersPage() {
                           {order.customer_phone || <span className="text-neutral-600">—</span>}
                         </td>
 
-                        <td className="py-3 px-3 max-w-xs text-neutral-300">
-                          <ItemsCell order={order} />
-                        </td>
-
-                        <td className="py-3 px-3 max-w-[14rem]">
-                          <NotesCell order={order} />
-                        </td>
-
-                        <td className="py-3 px-3 min-w-[9rem]">
-                          <FulfilmentCell order={order} />
-                        </td>
-
-                        <td className="py-3 px-3 min-w-[9rem]">
-                          <PrepTimeCell order={order} now={now} />
+                        <td className="py-3 px-3 text-neutral-300">
+                          <div className="w-64">
+                            <ItemsCell order={order} />
+                          </div>
                         </td>
 
                         <td className="py-3 px-3">
+                          <div className="w-56">
+                            <NotesCell order={order} />
+                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap py-3 px-3 min-w-[9rem]">
+                          <FulfilmentCell order={order} />
+                        </td>
+
+                        <td className="whitespace-nowrap py-3 px-3 min-w-[9rem]">
+                          <PrepTimeCell order={order} now={now} />
+                        </td>
+
+                        <td className="whitespace-nowrap py-3 px-3">
                           {(() => {
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
                             return (
@@ -900,7 +904,7 @@ function AdminOrdersPage() {
                           })()}
                         </td>
 
-                        <td className="py-3 px-3">
+                        <td className="whitespace-nowrap py-3 px-3">
                           {(() => {
                             const pay = paymentSummary(order);
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
@@ -919,7 +923,7 @@ function AdminOrdersPage() {
                           })()}
                         </td>
 
-                        <td className="py-3 px-3">
+                        <td className="whitespace-nowrap py-3 px-3">
                           {(() => {
                             const mode = paymentModeOf(order);
                             return (
@@ -934,7 +938,7 @@ function AdminOrdersPage() {
                           })()}
                         </td>
 
-                        <td className="py-3 px-3">
+                        <td className="whitespace-nowrap py-3 px-3">
                           {(() => {
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
                             return (
@@ -967,7 +971,7 @@ function AdminOrdersPage() {
                           )}
                         </td>
 
-                        <td className="py-3 px-3">
+                        <td className="whitespace-nowrap py-3 px-3 min-w-[9rem]">
                           <KitchenProgressCell order={order} />
                         </td>
 

@@ -151,3 +151,14 @@ With 14 columns the browser was squashing cells: order numbers and customer name
 - Order (number and date), Customer, Contact, Total, Payment status, Payment mode, Food status and Items prepared stay on one line.
 - Items has a fixed width, and Kitchen notes has a fixed width where long notes wrap onto two lines (the full text shows on hover).
 Undo: copy `src/routes/admin/orders.tsx.before-column-widths-upgrade` over `orders.tsx`. Only that file changed.
+
+## Round 10: colour clean-up across the admin
+Colour is now kept only where it separates sections (Kitchen display and Settings, untouched) or means something: green = success, red = warning. Everything else is neutral, with gold used only as the brand accent (primary buttons, order numbers, selected tab or chip).
+- New `src/lib/adminTones.ts`: one shared set of tones (success, danger, neutral, muted) for badges and notices.
+- `lib/orderFlow.ts` and `lib/returns.ts`: payment, return and refund badge maps now use those tones ("Collect ₹", pending, replacement, exchange, refunded are neutral; "refund due" is red).
+- Orders: status badges (Order received etc.), Demo badge, prep timing, Items prepared bar (was purple), notes, and the return notice box (was violet).
+- Deliveries, Returns, Exchange dialog: blue and violet badges and info boxes, and amber warning boxes, made neutral.
+- Dashboard: blue and gold status pills, Low stock and New chips made neutral; the Baklava tile (here and on Menu) changed from purple to brand indigo.
+- Revenue: replacement cost figure (was blue) made neutral; sales bars changed from bright orange to brand gold.
+- Menu, Invoices, Customers, Staff, Delivery tracking, Returns panel, Return progress, New order alert, Low stock alert, Notification centre, Return dialog: amber used as a status or decoration made neutral.
+Undo: use the previous zip (number 49). Kitchen and Settings were not changed.

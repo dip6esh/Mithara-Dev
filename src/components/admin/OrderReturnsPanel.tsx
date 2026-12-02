@@ -73,7 +73,7 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
                     c.status === "completed"
                       ? "bg-emerald-500/15 text-emerald-300"
                       : c.status === "pending_refund"
-                        ? "bg-amber-500/15 text-amber-300"
+                        ? "bg-neutral-800/60 text-neutral-300"
                         : "bg-neutral-700/60 text-neutral-300"
                   }`}
                 >
@@ -109,7 +109,7 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
                 </p>
               )}
               {c.refund_at_door && c.status === "pending_refund" && (
-                <p className="mt-1 text-amber-300/90">To be refunded at the door by the delivery person.</p>
+                <p className="mt-1 text-neutral-400">To be refunded at the door by the delivery person.</p>
               )}
               {c.status === "completed" && c.resolution === "exchange" && c.credit_notes?.[0] && (
                 <p className="mt-1 text-neutral-400">
@@ -146,7 +146,7 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
                 </p>
               )}
               {c.status === "pending_refund" && !c.refund_at_door && (
-                <p className="mt-1 text-amber-300/90">Waiting to be paid — see Returns.</p>
+                <p className="mt-1 text-neutral-400">Waiting to be paid — see Returns.</p>
               )}
             </li>
           ))}

@@ -42,7 +42,7 @@ const formatINR = (n: number) => "₹" + n.toLocaleString("en-IN");
 
 const CATEGORY_STYLE: Record<string, { label: string; tile: string }> = {
   kunafa: { label: "Kunafa", tile: "from-[#d39c54] to-[#b9772a]" },
-  baklava: { label: "Baklava", tile: "from-[#6d5fb3] to-[#3a3360]" },
+  baklava: { label: "Baklava", tile: "from-[#4a4370] to-[#282345]" },
   gelato: { label: "Gelato", tile: "from-[#3a3360] to-[#1c1733]" },
 };
 
@@ -85,7 +85,7 @@ function ProductThumb({ product }: { product: Product }) {
 }
 
 const STATUS_STYLE: Record<string, { chip: string; dot: string }> = {
-  new: { chip: "bg-[#d39c54]/15 text-[#9a6420]", dot: "bg-[#d39c54]" },
+  new: { chip: "bg-secondary text-muted-foreground", dot: "bg-muted-foreground/60" },
   completed: { chip: "bg-emerald-500/10 text-emerald-700", dot: "bg-emerald-600" },
 };
 
@@ -485,7 +485,7 @@ function AdminDashboardPage() {
                           </p>
                           <p
                             className={`text-[10px] font-semibold uppercase tracking-wide ${
-                              pay.tone === "paid" ? "text-emerald-600" : "text-[#a8691d]"
+                              pay.tone === "paid" ? "text-emerald-600" : "text-muted-foreground"
                             }`}
                           >
                             {pay.label} · {order.delivery_type}
@@ -494,7 +494,7 @@ function AdminDashboardPage() {
                         <div className="flex items-center gap-2 max-sm:ml-auto">
                           <WhatsAppButton href={waUrl} label="Message customer on WhatsApp" />
                           {isHomeDelivery(order) ? (
-                            <span className="rounded-full bg-sky-500/15 px-3 py-2 text-xs font-semibold whitespace-nowrap text-sky-700">
+                            <span className="rounded-full bg-muted px-3 py-2 text-xs font-semibold whitespace-nowrap text-muted-foreground">
                               {order.kitchen_status !== "ready"
                                 ? "Home delivery · kitchen"
                                 : order.out_for_delivery_by
@@ -502,7 +502,7 @@ function AdminDashboardPage() {
                                   : "Waiting for delivery person"}
                             </span>
                           ) : !canHandOver(order) ? (
-                            <span className="rounded-full bg-amber-500/15 px-3 py-2 text-xs font-semibold whitespace-nowrap text-amber-700">
+                            <span className="rounded-full bg-muted px-3 py-2 text-xs font-semibold whitespace-nowrap text-muted-foreground">
                               {order.kitchen_status === "preparing" ? "Being prepared" : isAccepted(order) ? "Accepted · not started" : "Waiting for kitchen"}
                             </span>
                           ) : order.payment_status === "paid" ? (
@@ -597,10 +597,10 @@ function AdminDashboardPage() {
                             dot: "bg-muted-foreground/50",
                           }
                         : level === "low"
-                          ? { text: "Low stock", cls: "bg-[#d39c54]/15 text-[#9a6420]", dot: "bg-[#d39c54]" }
+                          ? { text: "Low stock", cls: "bg-secondary text-muted-foreground", dot: "bg-muted-foreground/60" }
                           : { text: "Active", cls: "bg-emerald-500/10 text-emerald-600", dot: "bg-emerald-500" };
                   const bar =
-                    level === "out" ? "bg-rose-500" : level === "low" ? "bg-[#d39c54]" : "bg-emerald-500";
+                    level === "out" ? "bg-rose-500" : level === "low" ? "bg-muted-foreground/60" : "bg-emerald-500";
 
                   return (
                     <Link

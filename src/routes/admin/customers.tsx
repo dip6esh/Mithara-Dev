@@ -209,7 +209,7 @@ function AdminCustomersPage() {
                             {cust.name}
                           </div>
                           {cust.id && (
-                            <span className="rounded bg-amber-500/10 px-1.5 py-0.2 text-[9px] font-bold text-amber-400 border border-amber-500/20">
+                            <span className="rounded bg-neutral-800/60 px-1.5 py-0.2 text-[9px] font-bold text-neutral-300 border border-neutral-700">
                               REGISTERED PROFILE
                             </span>
                           )}
@@ -229,7 +229,7 @@ function AdminCustomersPage() {
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <span className="font-serif font-bold text-amber-200 text-sm">
+                          <span className="font-serif font-bold text-neutral-100 text-sm">
                             {formatINR(cust.totalSpent)}
                           </span>
                         </td>
@@ -279,7 +279,7 @@ function AdminCustomersPage() {
                     </h2>
                     <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-neutral-400">
                       <span className="flex items-center gap-1">
-                        <Phone className="h-3 w-3 text-amber-400" />
+                        <Phone className="h-3 w-3 text-neutral-400" />
                         {selectedCustomer.phone}
                       </span>
                       {selectedCustomer.email && (
@@ -320,7 +320,7 @@ function AdminCustomersPage() {
                     <span className="text-[10px] uppercase text-neutral-500">
                       Lifetime Spend
                     </span>
-                    <p className="font-serif text-lg font-bold text-amber-300">
+                    <p className="font-serif text-lg font-bold text-neutral-100">
                       {formatINR(selectedCustomer.totalSpent)}
                     </p>
                   </div>
@@ -359,10 +359,10 @@ function AdminCustomersPage() {
                         key={addr.id}
                         className="rounded-xl border border-neutral-800 bg-neutral-950/50 p-3 text-xs"
                       >
-                        <div className="flex items-center justify-between font-semibold text-amber-300">
+                        <div className="flex items-center justify-between font-semibold text-neutral-100">
                           <span>{addr.label}</span>
                           {addr.is_default && (
-                            <span className="text-[9px] rounded bg-amber-500/20 px-1 py-0.2 text-amber-400">
+                            <span className="text-[9px] rounded bg-neutral-800/60 px-1 py-0.2 text-neutral-300">
                               DEFAULT
                             </span>
                           )}
@@ -406,7 +406,7 @@ function AdminCustomersPage() {
                                 ? "bg-emerald-500/20 text-emerald-300"
                                 : o.status === "cancelled"
                                 ? "bg-rose-500/20 text-rose-300"
-                                : "bg-amber-500/20 text-amber-300"
+                                : "bg-neutral-800/60 text-neutral-300"
                             }`}
                           >
                             {STATUS_LABEL[o.status]}

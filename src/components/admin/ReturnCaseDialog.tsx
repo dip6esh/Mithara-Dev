@@ -372,7 +372,7 @@ export function ReturnCaseDialog({
                 Different item
               </button>
             </div>
-            {noMoneyLeft && <p className="mt-2 text-xs text-amber-700">This order has no money left to refund or credit. You can still send the same item again.</p>}
+            {noMoneyLeft && <p className="mt-2 text-xs text-muted-foreground">This order has no money left to refund or credit. You can still send the same item again.</p>}
           </div>
 
           {isDelivery && (
@@ -505,7 +505,7 @@ export function ReturnCaseDialog({
                   </div>
                   <div
                     className={`flex justify-between border-t border-border pt-2 text-base font-bold ${
-                      diff > 0 ? "text-amber-700" : diff < 0 ? "text-emerald-700" : "text-foreground"
+                      diff > 0 ? "text-foreground" : diff < 0 ? "text-emerald-700" : "text-foreground"
                     }`}
                   >
                     <dt>{diff > 0 ? "Customer pays the difference" : diff < 0 ? "Shop refunds the difference" : "No difference"}</dt>

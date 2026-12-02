@@ -5,6 +5,7 @@
  */
 import { formatINR } from "./enquiry";
 import type { Order, OrderStatus, PaidVia } from "./types";
+import { TONE } from "./adminTones";
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   pending_payment: "Awaiting payment",
@@ -45,9 +46,9 @@ export function paymentSummary(o: Order): { label: string; detail: string; tone:
 }
 
 export const PAYMENT_TONE_CLASS: Record<PaymentTone, string> = {
-  paid: "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30",
-  due: "bg-amber-500/15 text-amber-300 border border-amber-500/30",
-  waiting: "bg-neutral-800 text-neutral-400 border border-dashed border-neutral-600",
+  paid: TONE.success,
+  due: TONE.neutral,
+  waiting: TONE.muted,
 };
 
 /** Orders that count towards sales: received or handed over (never abandoned or cancelled ones). */

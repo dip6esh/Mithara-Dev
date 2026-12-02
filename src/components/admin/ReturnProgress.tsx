@@ -32,8 +32,8 @@ export function ReturnProgress({ c, tone }: { c: ReturnCase; tone: "dark" | "lig
                       : "bg-emerald-500/15 text-emerald-700"
                     : current
                       ? dark
-                        ? "bg-amber-500/20 text-amber-300"
-                        : "bg-amber-500/20 text-amber-700"
+                        ? "bg-neutral-700 text-neutral-100"
+                        : "bg-foreground/10 text-foreground"
                       : dark
                         ? "bg-neutral-800 text-neutral-500"
                         : "bg-muted text-muted-foreground"

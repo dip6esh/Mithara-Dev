@@ -84,13 +84,13 @@ export function ExchangeFinishDialog({ caseId, caseNumber, orderNumber, differen
     <Shell title="Finish the exchange" subtitle={`${caseNumber} · new order for ${orderNumber}`} onClose={onClose}>
       <div className="space-y-5">
         <div
-          className={`rounded-2xl px-4 py-3 ${customerPays ? "bg-amber-500/10" : shopPays ? "bg-emerald-500/10" : "bg-muted/50"}`}
+          className={`rounded-2xl px-4 py-3 ${customerPays ? "bg-muted/60" : shopPays ? "bg-emerald-500/10" : "bg-muted/50"}`}
         >
           <p className="text-xs text-muted-foreground">
             {customerPays ? "The new item costs more. Collect from the customer:" : shopPays ? "The new item costs less. Refund to the customer:" : "Same value: nothing to collect or refund."}
           </p>
           {difference !== 0 && (
-            <p className={`font-serif text-2xl font-bold ${customerPays ? "text-amber-700" : "text-emerald-700"}`}>{formatINR(amount)}</p>
+            <p className={`font-serif text-2xl font-bold ${customerPays ? "text-foreground" : "text-emerald-700"}`}>{formatINR(amount)}</p>
           )}
         </div>
 
@@ -158,7 +158,7 @@ export function ExchangeFinishDialog({ caseId, caseNumber, orderNumber, differen
         )}
 
         {mode === "delivery" && pickupPending && (
-          <label className="flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-foreground">
+          <label className="flex items-start gap-3 rounded-2xl border border-border bg-muted/50 p-3 text-xs text-foreground">
             <input type="checkbox" checked={collectOld} onChange={(e) => setCollectOld(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               <b>I collected the old item</b> from the customer.

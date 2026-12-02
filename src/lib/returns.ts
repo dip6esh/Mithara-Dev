@@ -7,6 +7,7 @@
  */
 import { supabase } from "./supabase";
 import type { Order } from "./types";
+import { TONE } from "./adminTones";
 
 export type ReturnReason = "wrong_item" | "damaged" | "quality" | "stale" | "contaminated" | "missing_item";
 
@@ -696,9 +697,9 @@ export function returnBadgesOf(s: OrderReturnSummary | undefined): ReturnBadge[]
 }
 
 export const RETURN_BADGE_CLASS: Record<ReturnBadge["tone"], string> = {
-  good: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  warn: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  info: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+  good: TONE.success,
+  warn: TONE.neutral,
+  info: TONE.neutral,
 };
 
 /* ------------- one honest picture of an order after a return (Orders screen) ------------- */
@@ -723,11 +724,11 @@ export type ReturnOutcome = {
 };
 
 export const OUTCOME_CLASS: Record<OutcomeTone, string> = {
-  refunded: "bg-violet-500/15 text-violet-300 border border-violet-500/30",
-  exchanged: "bg-violet-500/15 text-violet-300 border border-violet-500/30",
-  partial: "bg-violet-500/10 text-violet-300 border border-violet-500/25",
-  due: "bg-amber-500/15 text-amber-300 border border-amber-500/30",
-  progress: "bg-amber-500/15 text-amber-300 border border-amber-500/30",
+  refunded: TONE.neutral,
+  exchanged: TONE.neutral,
+  partial: TONE.neutral,
+  due: TONE.danger,
+  progress: TONE.neutral,
 };
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;

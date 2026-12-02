@@ -155,10 +155,10 @@ export function LowStockPanel() {
                 </div>
                 <span
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    out ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
+                    out ? "bg-rose-50 text-rose-700" : "bg-secondary text-muted-foreground"
                   }`}
                 >
-                  <span className={`h-1.5 w-1.5 rounded-full ${out ? "bg-rose-500" : "bg-amber-500"}`} aria-hidden="true" />
+                  <span className={`h-1.5 w-1.5 rounded-full ${out ? "bg-rose-500" : "bg-muted-foreground/60"}`} aria-hidden="true" />
                   {out ? "Out of stock" : `${i.left} left`}
                 </span>
               </div>
@@ -169,7 +169,7 @@ export function LowStockPanel() {
                 aria-label={`${i.left} of ${i.limit} left`}
               >
                 <div
-                  className={`h-full rounded-full transition-[width] duration-500 ${out ? "bg-rose-500" : "bg-amber-500"}`}
+                  className={`h-full rounded-full transition-[width] duration-500 ${out ? "bg-rose-500" : "bg-muted-foreground/60"}`}
                   style={{ width: out ? "0%" : `${Math.max(pct, 4)}%` }}
                 />
               </div>

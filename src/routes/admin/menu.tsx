@@ -60,7 +60,7 @@ const ALLERGEN_OPTIONS = [
 
 const CATEGORY_STYLE: Record<string, { label: string; grad: string }> = {
   kunafa: { label: "Kunafa", grad: "from-[#d39c54] via-[#c48b3f] to-[#8f5a17]" },
-  baklava: { label: "Baklava", grad: "from-[#6d5fb3] via-[#4b4189] to-[#2c2650]" },
+  baklava: { label: "Baklava", grad: "from-[#4a4370] via-[#3a3360] to-[#282345]" },
   gelato: { label: "Gelato", grad: "from-[#3a3360] via-[#2c2650] to-[#1c1733]" },
 };
 
@@ -76,7 +76,7 @@ type StatusMeta = {
 const STATUS_META: Record<string, StatusMeta> = {
   active: { label: "Active", desc: "Visible & orderable", dot: "bg-emerald-500", text: "text-emerald-700", tile: "bg-emerald-500/12 text-emerald-600", icon: CheckCircle2 },
   sold_out: { label: "Sold out", desc: "Visible, not orderable", dot: "bg-rose-500", text: "text-rose-700", tile: "bg-rose-500/12 text-rose-600", icon: Ban },
-  hidden: { label: "Hidden", desc: "Not shown on the website", dot: "bg-amber-500", text: "text-amber-800", tile: "bg-amber-500/15 text-amber-700", icon: EyeOff },
+  hidden: { label: "Hidden", desc: "Not shown on the website", dot: "bg-neutral-500", text: "text-neutral-300", tile: "bg-neutral-800/60 text-neutral-300", icon: EyeOff },
   draft: { label: "Draft", desc: "Still being prepared", dot: "bg-slate-400", text: "text-slate-600", tile: "bg-slate-500/12 text-slate-600", icon: Pencil },
 };
 const STATUS_ORDER: ProductStatus[] = ["active", "sold_out", "hidden", "draft"];
@@ -248,7 +248,7 @@ function TagInput({
         {value.map((tag) => (
           <span
             key={tag}
-            className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/15 py-1 pr-1 pl-2.5 text-xs font-medium text-amber-200"
+            className="inline-flex items-center gap-1 rounded-lg border border-neutral-700 bg-neutral-800/60 py-1 pr-1 pl-2.5 text-xs font-medium text-neutral-200"
           >
             {tag}
             <button
@@ -1119,7 +1119,7 @@ function AdminMenuPage() {
               </button>
             ))}
             <span className="ml-auto flex items-center gap-1.5 text-[11px] text-neutral-500">
-              <GripVertical className="h-3.5 w-3.5 text-amber-400" />
+              <GripVertical className="h-3.5 w-3.5 text-neutral-500" />
               Drag any card to reorder (on phones: drag the grip handle) · order shows on the website
               <span className="mx-1 text-neutral-700">|</span>
               Showing {filteredProducts.length} of {products.length}
@@ -1137,7 +1137,7 @@ function AdminMenuPage() {
         ) : filteredProducts.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-neutral-700 bg-neutral-900 py-16 text-center">
             <div className="adm-float flex h-14 w-14 items-center justify-center rounded-2xl bg-[#d39c54]/15">
-              <UtensilsCrossed className="h-7 w-7 text-amber-300" />
+              <UtensilsCrossed className="h-7 w-7 text-neutral-500" />
             </div>
             <h3 className="mt-4 text-sm font-semibold text-neutral-100">No delicacies match</h3>
             <p className="mt-1 max-w-xs text-xs text-neutral-400">
@@ -1314,7 +1314,7 @@ function AdminMenuPage() {
                           <span className="font-bold text-rose-400">Out of stock</span>
                         ) : (
                           <span className="font-semibold text-neutral-200">
-                            <span className={stock.level === "low" ? "text-amber-300" : "text-emerald-500"}>
+                            <span className={stock.level === "low" ? "text-neutral-400" : "text-emerald-500"}>
                               {stock.left}
                             </span>
                             <span className="text-neutral-500"> / {p.daily_stock} left</span>
@@ -1328,7 +1328,7 @@ function AdminMenuPage() {
                         />
                       </div>
                       {stock.level === "low" && (
-                        <p className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-amber-300">
+                        <p className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-neutral-400">
                           <Flame className="h-3 w-3" /> Running low
                         </p>
                       )}
@@ -1739,7 +1739,7 @@ function AdminMenuPage() {
                                 }`}
                               >
                                 {alg}
-                                {isCustom && <span className="ml-1 text-[10px] text-amber-400/70">• custom ✕</span>}
+                                {isCustom && <span className="ml-1 text-[10px] text-neutral-500">• custom ✕</span>}
                               </button>
                             );
                           })}

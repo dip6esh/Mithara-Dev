@@ -426,7 +426,7 @@ export function NewOrderAlert() {
                           <span className="shrink-0 tabular-nums text-neutral-300">{formatINR(it.unit_price * it.qty)}</span>
                         </div>
                         {it.note && (
-                          <p className="mt-1 rounded-lg border-l-2 border-amber-500 bg-neutral-900 px-2.5 py-1 text-xs font-medium text-amber-300">
+                          <p className="mt-1 rounded-lg border-l-2 border-neutral-600 bg-neutral-900 px-2.5 py-1 text-xs font-medium text-neutral-200">
                             Note: {it.note}
                           </p>
                         )}

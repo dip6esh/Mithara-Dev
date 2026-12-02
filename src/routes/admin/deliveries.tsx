@@ -317,9 +317,9 @@ function DeliveriesPage() {
               <p className="text-xs text-muted-foreground">The shop owes you</p>
               <p className="font-serif text-xl font-bold text-emerald-700">{formatINR(balance.owed)}</p>
             </div>
-            <div className="rounded-2xl bg-amber-500/10 px-4 py-3">
+            <div className="rounded-2xl bg-muted/60 px-4 py-3">
               <p className="text-xs text-muted-foreground">To deduct from the cash you hand in</p>
-              <p className="font-serif text-xl font-bold text-amber-700">{formatINR(balance.cash_to_deduct)}</p>
+              <p className="font-serif text-xl font-bold text-foreground">{formatINR(balance.cash_to_deduct)}</p>
             </div>
           </div>
         </section>
@@ -380,9 +380,9 @@ function DeliveriesPage() {
                     ))}
                   </ul>
                   {t.refund_at_door && (
-                    <div className="mt-3 flex items-center justify-between rounded-2xl bg-amber-500/10 px-4 py-2.5">
+                    <div className="mt-3 flex items-center justify-between rounded-2xl bg-muted/60 px-4 py-2.5">
                       <span className="text-xs text-foreground">Refund at the door</span>
-                      <span className="font-serif text-lg font-bold text-amber-700">{formatINR(t.amount)}</span>
+                      <span className="font-serif text-lg font-bold text-foreground">{formatINR(t.amount)}</span>
                     </div>
                   )}
                   <button
@@ -430,12 +430,12 @@ function DeliveriesPage() {
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground">
                       {o.order_number}
                       {isRep && (
-                        <span className="ml-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700">
+                        <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
                           Replacement
                         </span>
                       )}
                       {isEx && (
-                        <span className="ml-2 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700">
+                        <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
                           Exchange
                         </span>
                       )}
@@ -446,9 +446,7 @@ function DeliveriesPage() {
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                       ready
                         ? "bg-emerald-500/15 text-emerald-600"
-                        : started
-                          ? "bg-amber-500/15 text-amber-700"
-                          : "bg-sky-500/15 text-sky-700"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
                     {ready ? <CheckCircle2 className="h-3.5 w-3.5" /> : started ? <ChefHat className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
@@ -504,7 +502,7 @@ function DeliveriesPage() {
                 </ul>
 
                 {repPick && (
-                  <label className="mt-3 flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-foreground">
+                  <label className="mt-3 flex items-start gap-3 rounded-2xl border border-border bg-muted/50 p-3 text-xs text-foreground">
                     <input
                       type="checkbox"
                       checked={collect}
@@ -519,20 +517,20 @@ function DeliveriesPage() {
                 )}
 
                 {isEx && exJob && exJob.pickup_pending && (
-                  <p className="mt-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-foreground">
+                  <p className="mt-3 rounded-2xl border border-border bg-muted/50 p-3 text-xs text-foreground">
                     <b>Also collect the old item:</b> {exJob.items.map((i) => `${i.qty}× ${i.name}${i.variant ? ` (${i.variant})` : ""}`).join(", ")}
                   </p>
                 )}
 
                 {isEx && exJob ? (
                   <div
-                    className={`mt-4 rounded-2xl px-4 py-3 ${exJob.difference > 0 ? "bg-amber-500/10" : exJob.difference < 0 ? "bg-emerald-500/10" : "bg-muted/50"}`}
+                    className={`mt-4 rounded-2xl px-4 py-3 ${exJob.difference > 0 ? "bg-muted/60" : exJob.difference < 0 ? "bg-emerald-500/10" : "bg-muted/50"}`}
                   >
                     <p className="text-xs text-muted-foreground">
                       {exJob.difference > 0 ? "Collect from the customer" : exJob.difference < 0 ? "Pay back to the customer" : "Exchange: nothing to collect"}
                     </p>
                     {exJob.difference !== 0 && (
-                      <p className={`font-serif text-xl font-bold ${exJob.difference > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                      <p className={`font-serif text-xl font-bold ${exJob.difference > 0 ? "text-foreground" : "text-emerald-700"}`}>
                         {formatINR(Math.abs(exJob.difference))}
                       </p>
                     )}
@@ -540,7 +538,7 @@ function DeliveriesPage() {
                 ) : (
                   <div className="mt-4 flex items-center justify-between">
                     <span className="text-xs text-muted-foreground">{isRep ? "Replacement" : paid ? "Paid" : "To collect"}</span>
-                    <span className={`text-lg font-semibold ${isRep || paid ? "text-emerald-600" : "text-amber-700"}`}>
+                    <span className={`text-lg font-semibold ${isRep || paid ? "text-emerald-600" : "text-foreground"}`}>
                       {isRep ? "Free" : formatINR(o.total_inr)}
                     </span>
                   </div>

@@ -74,7 +74,7 @@ export function NotificationsWatcher() {
 /* ------------------------------------------------------------------ */
 const KIND_STYLE: Record<NotificationKind, { icon: typeof Bell; chip: string }> = {
   new_order: { icon: ShoppingBag, chip: "bg-[#d39c54]/20 text-[#a8691d]" },
-  low_stock: { icon: AlertTriangle, chip: "bg-amber-500/20 text-amber-700" },
+  low_stock: { icon: AlertTriangle, chip: "bg-muted text-muted-foreground" },
   out_of_stock: { icon: PackageX, chip: "bg-rose-500/15 text-rose-600" },
 };
 

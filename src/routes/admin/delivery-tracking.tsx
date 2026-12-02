@@ -148,7 +148,7 @@ function DeliveryTrackingPage() {
       </div>
 
       {failed && (
-        <p className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+        <p className="rounded-2xl border border-border bg-muted/50 px-4 py-3 text-sm text-foreground">
           Delivery tracking could not load. Check that the database updates 022, 023 and 024 have been run.
         </p>
       )}
@@ -206,7 +206,7 @@ function DeliveryTrackingPage() {
                 <span className="font-medium text-foreground">
                   {o.order_number} · {o.customer_name}
                 </span>
-                <span className="inline-flex items-center gap-1 text-xs text-amber-700">
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <Clock className="h-3.5 w-3.5" />
                   {o.ready_at ? `ready ${formatDuration(now - new Date(o.ready_at).getTime())} ago` : "ready"}
                 </span>
@@ -228,7 +228,7 @@ function DeliveryTrackingPage() {
                   <span className="font-medium text-foreground">
                     {c.case_number} · {c.customer_name} · {c.order_number}
                   </span>
-                  <span className="text-xs text-amber-700">
+                  <span className="text-xs text-muted-foreground">
                     Return recorded {fmtDayTime(c.created_at)} · {formatDuration(now - new Date(c.created_at).getTime())} ago
                   </span>
                 </div>
@@ -429,7 +429,7 @@ function DeliveryTrackingPage() {
                               <span className="block text-xs text-muted-foreground">by {c.received_by_name ?? "—"}</span>
                             </>
                           ) : (
-                            <span className="text-amber-700">Not yet at store</span>
+                            <span className="text-muted-foreground">Not yet at store</span>
                           )}
                         </td>
                         <td className={`px-4 py-2.5 font-medium ${REFUND_TONE_CLASS[rs.tone]}`}>{rs.label}</td>

@@ -41,9 +41,9 @@ const fmtDateTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : "—";
 
 const STATUS_STYLE: Record<ReturnStatus, string> = {
-  pending_refund: "bg-amber-500/15 text-amber-700",
-  pending_replacement: "bg-sky-500/15 text-sky-700",
-  pending_exchange: "bg-violet-500/15 text-violet-700",
+  pending_refund: "bg-muted text-muted-foreground",
+  pending_replacement: "bg-muted text-muted-foreground",
+  pending_exchange: "bg-muted text-muted-foreground",
   completed: "bg-emerald-500/15 text-emerald-700",
   cancelled: "bg-neutral-500/15 text-neutral-600",
 };
@@ -182,7 +182,7 @@ function ReturnsPage() {
       </div>
 
       {notSetUp && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-foreground">
+        <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">
           <p className="font-semibold">One more setup step</p>
           <p className="mt-1 text-muted-foreground">
             The refunds database update has not been run yet. In Supabase open <b>SQL Editor</b>, paste the contents of{" "}
@@ -193,7 +193,7 @@ function ReturnsPage() {
       )}
 
       {counts.action > 0 && tab !== "action" && tab !== "settle" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-muted/50 px-4 py-3">
           <p className="text-sm font-medium text-foreground">
             {counts.action} still need action
             {counts.refundsOwed > 0 ? (
@@ -252,9 +252,9 @@ function ReturnsPage() {
                       <dt className="text-foreground">Shop owes them</dt>
                       <dd className="font-serif text-lg font-bold text-emerald-700">{formatINR(b.owed)}</dd>
                     </div>
-                    <div className="flex items-center justify-between rounded-xl bg-amber-500/10 px-3 py-2">
+                    <div className="flex items-center justify-between rounded-xl bg-muted/60 px-3 py-2">
                       <dt className="text-foreground">Deduct from cash they hand in</dt>
-                      <dd className="font-serif text-lg font-bold text-amber-700">{formatINR(b.cash_to_deduct)}</dd>
+                      <dd className="font-serif text-lg font-bold text-foreground">{formatINR(b.cash_to_deduct)}</dd>
                     </div>
                   </dl>
                   <button
@@ -336,7 +336,7 @@ function ReturnsPage() {
 
                 {isReplacement && (
                   <p className="mt-3 flex items-center gap-1.5 text-xs text-foreground">
-                    <PackageCheck className="h-3.5 w-3.5 text-sky-600" />
+                    <PackageCheck className="h-3.5 w-3.5 text-muted-foreground" />
                     New order <span className="font-mono font-semibold">{c.replacement?.order_number ?? "—"}</span>
                     {c.status === "pending_replacement" ? " · with the kitchen / waiting to be handed over" : ""}
                   </p>
@@ -349,7 +349,7 @@ function ReturnsPage() {
                 {isExchange && (
                   <div className="mt-3 space-y-1 text-xs text-foreground">
                     <p className="flex items-center gap-1.5">
-                      <PackageCheck className="h-3.5 w-3.5 text-violet-600" />
+                      <PackageCheck className="h-3.5 w-3.5 text-muted-foreground" />
                       New order <span className="font-mono font-semibold">{c.exchange?.order_number ?? "—"}</span>
                       {c.status === "pending_exchange" ? " · with the kitchen / waiting to be handed over" : ""}
                     </p>
@@ -357,7 +357,7 @@ function ReturnsPage() {
                       Credit for the returned item: <span className="font-semibold text-foreground">{formatINR(c.amount_inr)}</span> · New item:{" "}
                       <span className="font-semibold text-foreground">{formatINR(Number(c.amount_inr) + diff)}</span>
                     </p>
-                    <p className={diff > 0 ? "font-semibold text-amber-700" : diff < 0 ? "font-semibold text-emerald-700" : "text-muted-foreground"}>
+                    <p className={diff > 0 ? "font-semibold text-foreground" : diff < 0 ? "font-semibold text-emerald-700" : "text-muted-foreground"}>
                       {diff > 0
                         ? `Customer pays ${formatINR(diff)} more`
                         : diff < 0
@@ -396,7 +396,7 @@ function ReturnsPage() {
                   </div>
                 )}
                 {c.refund_at_door && c.status === "pending_refund" && (
-                  <p className="mt-1.5 text-xs text-amber-700">Refund to be paid at the door by the delivery person. You can still pay it yourself below.</p>
+                  <p className="mt-1.5 text-xs text-muted-foreground">Refund to be paid at the door by the delivery person. You can still pay it yourself below.</p>
                 )}
 
                 <p className="mt-3 text-xs text-muted-foreground">
@@ -548,9 +548,9 @@ function ReturnsPage() {
                 <dt className="text-foreground">Shop pays them</dt>
                 <dd className="font-serif text-lg font-bold text-emerald-700">{formatINR(settling.owed)}</dd>
               </div>
-              <div className="flex items-center justify-between rounded-xl bg-amber-500/10 px-3 py-2">
+              <div className="flex items-center justify-between rounded-xl bg-muted/60 px-3 py-2">
                 <dt className="text-foreground">Deduct from the cash they hand in</dt>
-                <dd className="font-serif text-lg font-bold text-amber-700">{formatINR(settling.cash_to_deduct)}</dd>
+                <dd className="font-serif text-lg font-bold text-foreground">{formatINR(settling.cash_to_deduct)}</dd>
               </div>
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">Do the actual payment and cash count yourselves first; this only records that it is done.</p>

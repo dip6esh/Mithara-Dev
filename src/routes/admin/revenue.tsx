@@ -377,7 +377,7 @@ function AdminRevenuePage() {
             </div>
             <div className="rounded-xl border border-neutral-800 bg-neutral-900/70 px-4 py-3">
               <p className="text-xs text-neutral-400">Free replacements (cost at selling price)</p>
-              <p className="mt-1 font-serif text-2xl font-bold text-sky-300">{formatINR(replCost.total)}</p>
+              <p className="mt-1 font-serif text-2xl font-bold text-neutral-100">{formatINR(replCost.total)}</p>
               <p className="text-[11px] text-neutral-500">{replCost.count} replacement(s)</p>
             </div>
             <div className="rounded-xl border border-neutral-800 bg-neutral-900/70 px-4 py-3">
@@ -434,7 +434,7 @@ function AdminRevenuePage() {
                     }}
                     formatter={(v: any) => [`₹${Number(v).toLocaleString("en-IN")}`, "Sales"]}
                   />
-                  <Bar dataKey="sales" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="sales" fill="#d39c54" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

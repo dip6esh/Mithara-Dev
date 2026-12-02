@@ -5,6 +5,7 @@ import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCac
 import { fetchInvoiceMap, invoiceHref, issueMissingInvoices, type InvoiceSummary } from "../../lib/invoice";
 import { Order, OrderStatus, DeliveryType, PaidVia } from "../../lib/types";
 import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isReadyForDispatch, itemProgress, readyLabel } from "../../lib/kitchen";
+import { TONE } from "../../lib/adminTones";
 import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, STATUS_LABEL, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import { useNow } from "../../hooks/useNow";
@@ -79,16 +80,16 @@ const STATUS_TABS: { label: string; value: string }[] = [
 ];
 
 const STATUS_BADGE: Record<OrderStatus, string> = {
-  pending_payment: "bg-amber-500/10 text-amber-200 border border-dashed border-amber-500/40",
-  new: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
-  completed: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30",
-  cancelled: "bg-rose-500/20 text-rose-300 border border-rose-500/30",
+  pending_payment: TONE.muted,
+  new: TONE.neutral,
+  completed: TONE.success,
+  cancelled: TONE.danger,
 };
 
 /** Small badge marking orders taken through the demo payment module. */
 function DemoBadge() {
   return (
-    <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-amber-300">
+    <span className="inline-flex items-center rounded-full border border-neutral-700 bg-neutral-800/60 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-neutral-300">
       Demo
     </span>
   );
@@ -110,7 +111,7 @@ const fmtMins = (m: number) => {
 type TimingTone = "ok" | "warn" | "late" | "muted";
 const TIMING_CLASS: Record<TimingTone, string> = {
   ok: "text-emerald-300",
-  warn: "text-amber-300",
+  warn: "text-neutral-200",
   late: "font-semibold text-rose-300",
   muted: "text-neutral-400",
 };
@@ -201,7 +202,7 @@ function FulfilmentCell({ order }: { order: Order }) {
         </div>
       )}
       {isDelivery && !rider && live && isReadyForDispatch(order) && (
-        <div className="text-[11px] font-semibold text-amber-300">No rider yet</div>
+        <div className="text-[11px] font-semibold text-rose-300">No rider yet</div>
       )}
     </div>
   );
@@ -263,8 +264,8 @@ function NotesCell({ order }: { order: Order }) {
   return (
     <div className="space-y-0.5" title={notes.join("\n")}>
       {notes.slice(0, 2).map((n) => (
-        <div key={n} className="flex items-start gap-1 text-[11px] font-medium text-amber-300">
-          <MessageSquare className="mt-0.5 h-3 w-3 shrink-0 text-amber-500" aria-hidden="true" />
+        <div key={n} className="flex items-start gap-1 text-[11px] font-medium text-neutral-200">
+          <MessageSquare className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" aria-hidden="true" />
           <span className="line-clamp-2">{n}</span>
         </div>
       ))}
@@ -279,7 +280,7 @@ function KitchenProgressCell({ order }: { order: Order }) {
   if (order.status !== "new" || isReadyForDispatch(order)) return dash;
 
   if ("accepted_at" in order && !order.accepted_at) {
-    return <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Not accepted yet</div>;
+    return <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-300">Not accepted yet</div>;
   }
 
   const p = itemProgress(order);
@@ -287,17 +288,17 @@ function KitchenProgressCell({ order }: { order: Order }) {
     const pct = Math.round((p.done / p.total) * 100);
     return (
       <div className="w-32">
-        <div className="text-[10px] font-semibold text-[#a99ce0]">
+        <div className="text-[10px] font-semibold text-neutral-300">
           {p.done}/{p.total} items prepared
         </div>
         <div className="mt-1 h-1 overflow-hidden rounded-full bg-neutral-800">
-          <div className="h-full rounded-full bg-[#6d5fb3]" style={{ width: `${pct}%` }} />
+          <div className="h-full rounded-full bg-neutral-100" style={{ width: `${pct}%` }} />
         </div>
       </div>
     );
   }
   if (order.kitchen_status === "preparing") {
-    return <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6d5fb3]">In the kitchen</div>;
+    return <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-300">In the kitchen</div>;
   }
   return dash;
 }
@@ -1030,7 +1031,7 @@ function AdminOrdersPage() {
                     <span className="font-mono text-xl font-bold text-amber-300">
                       {selectedOrder.order_number}
                     </span>
-                    <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-400 border border-amber-500/20">
+                    <span className="rounded-full bg-neutral-800/60 px-2 py-0.5 text-xs font-semibold text-neutral-300 border border-neutral-700">
                       {selectedOrder.delivery_type.toUpperCase()}
                     </span>
                     {selectedOrder.payment_mode === "demo" && selectedOrder.payment_method !== "cash" && <DemoBadge />}
@@ -1254,7 +1255,7 @@ function AdminOrdersPage() {
                       {(() => {
                         const outcome = returnOutcomeOf(selectedOrder, returnMap[selectedOrder.id]);
                         return outcome ? (
-                          <p className="rounded-xl border border-violet-500/30 bg-violet-500/10 px-3.5 py-2.5 text-sm text-violet-200">
+                          <p className="rounded-xl border border-neutral-700 bg-neutral-800/50 px-3.5 py-2.5 text-sm text-neutral-200">
                             {outcome.statusLabel}. {outcomeSentence(outcome, selectedOrder.total_inr)}
                           </p>
                         ) : null;
@@ -1354,7 +1355,7 @@ function AdminOrdersPage() {
                     </div>
                   ) : selectedOrder.address_snapshot ? (
                     <div className="text-xs text-neutral-300 space-y-0.5">
-                      <div className="font-medium text-amber-300">
+                      <div className="font-medium text-neutral-100">
                         {selectedOrder.address_snapshot.label || "Delivery Address"}
                       </div>
                       <div>
@@ -1385,7 +1386,7 @@ function AdminOrdersPage() {
               {customerNote(selectedOrder) && (
                 <div className="mb-6 rounded-2xl border border-neutral-800 border-l-2 border-l-amber-500 bg-neutral-950 p-4">
                   <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                    <MessageSquare className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                    <MessageSquare className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
                     Customer&apos;s note
                   </span>
                   <p className="whitespace-pre-wrap break-words text-sm text-neutral-100">
@@ -1410,9 +1411,9 @@ function AdminOrdersPage() {
                         {item.variant && (
                           <span className="text-neutral-500 ml-1.5">({item.variant})</span>
                         )}
-                        <span className="text-amber-400 ml-2">× {item.qty}</span>
+                        <span className="text-neutral-300 ml-2">× {item.qty}</span>
                         {item.note && (
-                          <p className="mt-0.5 border-l-2 border-amber-500 pl-2 text-xs font-medium text-amber-300">Note: {item.note}</p>
+                          <p className="mt-0.5 border-l-2 border-neutral-600 pl-2 text-xs font-medium text-neutral-200">Note: {item.note}</p>
                         )}
                       </div>
                       <span className="font-mono font-semibold text-neutral-200">

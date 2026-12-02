@@ -226,7 +226,7 @@ function StaffPage() {
 function Notice({ tone, title, children }: { tone: "warn"; title: string; children: React.ReactNode }) {
   void tone;
   return (
-    <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-foreground">
+    <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">
       <p className="font-semibold">{title}</p>
       <p className="mt-1 leading-relaxed text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs">
         {children}

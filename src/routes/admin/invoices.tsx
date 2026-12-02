@@ -230,7 +230,7 @@ function AdminInvoicesPage() {
         </div>
 
         {tab === "online" && (
-          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          <div className="rounded-2xl border border-neutral-700 bg-neutral-800/50 px-4 py-3 text-xs text-neutral-200">
             <span className="font-semibold">Demo payments.</span> Online payments are simulated in this preview, so no
             real money is taken and these are not valid tax documents.
           </div>
@@ -288,7 +288,7 @@ function AdminInvoicesPage() {
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showMore ? "rotate-180" : ""}`} />
             More filters
             {moreActive > 0 && (
-              <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+              <span className="rounded-full bg-neutral-800/60 px-1.5 py-0.5 text-[10px] font-bold text-neutral-300">
                 {moreActive}
               </span>
             )}

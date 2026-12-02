@@ -162,3 +162,11 @@ Colour is now kept only where it separates sections (Kitchen display and Setting
 - Revenue: replacement cost figure (was blue) made neutral; sales bars changed from bright orange to brand gold.
 - Menu, Invoices, Customers, Staff, Delivery tracking, Returns panel, Return progress, New order alert, Low stock alert, Notification centre, Return dialog: amber used as a status or decoration made neutral.
 Undo: use the previous zip (number 49). Kitchen and Settings were not changed.
+
+## Round 11: ready time updates instantly on the kitchen board
+Changing the time on a ticket ("Change time", "+5 / +10 / +15 min", or accepting an order with a time) now shows at once and stays correct, instead of sometimes needing a refresh. Three causes were fixed, all in the kitchen board's data code:
+- A board refresh or live update that was already on its way (carrying the old time) could undo the new time on screen. A time change is now protected until the database row that includes it arrives (or 15 s pass, then the board re-syncs by itself). Ticks on items already worked this way; times did not.
+- If the live connection (Supabase Realtime) dropped, the board only re-checked every 45 s. It now re-checks every 5 s while disconnected, and refetches the moment the connection is back.
+- The "Ready in ~X min" / "Delayed by" labels were worked out against a clock that could be up to 30 s old. The clock now refreshes the moment any ready time changes (this also helps the Orders page and Dashboard).
+Files: `src/hooks/useKitchenOrders.ts`, `src/hooks/useNow.ts`.
+Undo: copy `useKitchenOrders.ts.before-instant-time-upgrade` and `useNow.ts.before-instant-time-upgrade` over the originals (same folder).

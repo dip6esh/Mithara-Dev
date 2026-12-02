@@ -14,6 +14,13 @@ export function useNow(readyBys: ReadonlyArray<string | null | undefined>, every
     return () => clearInterval(t);
   }, [everyMs]);
 
+  // A ready time was just set or changed: bring the clock up to date at once, so "Ready in ~10 min" / "Delayed by"
+  // is worked out against the real time now and not against the last tick (up to 30 s ago).
+  const key = readyBys.map((r) => r ?? "").join("|");
+  useEffect(() => {
+    setNow(Date.now());
+  }, [key]);
+
   // The nearest ready time that is still in the future (0 = none).
   const current = Date.now();
   let next = 0;

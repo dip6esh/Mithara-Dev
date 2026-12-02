@@ -15,6 +15,8 @@ import type { KitchenStatus, Order, OrderItem } from "../lib/types";
 
 const CACHE_KEY = KITCHEN_CACHE_KEY;
 const POLL_MS = 45_000;
+/** How often the board checks whether it needs to re-sync (every tick while realtime is down, every POLL_MS otherwise). */
+const FAST_POLL_MS = 5_000;
 
 /**
  * Live list of orders the kitchen is working on (status "new" only).
@@ -60,7 +62,25 @@ export function useKitchenOrders() {
     return { ...o, order_items: [...items].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)) };
   }, []);
 
+  /**
+   * Time changes the kitchen has just made (accept / change time). A board refresh or live update that was already
+   * on its way carries the OLD time; without this it would undo the change on screen until the next refresh.
+   * The change stays in force until a row at least as new as the write arrives (or 15 s pass, then the board re-syncs).
+   */
+  const timeGuardRef = useRef(new Map<string, { at: number; until: number; patch: Partial<Order> }>());
+  const TIME_GUARD_MS = 15_000;
+  const applyTimeGuard = useCallback((o: Order): Order => {
+    const g = timeGuardRef.current.get(o.id);
+    if (!g) return o;
+    if (Date.now() > g.until || (o.updated_at && Date.parse(o.updated_at) >= g.at)) {
+      timeGuardRef.current.delete(o.id);
+      return o;
+    }
+    return { ...o, ...g.patch };
+  }, []);
+
   const reconcile = useCallback((list: Order[]): Order[] => {
+    list = list.map(applyTimeGuard);
     const g = guardRef.current;
     if (g.size === 0) return list;
     const now = Date.now();
@@ -71,7 +91,7 @@ export function useKitchenOrders() {
         ? { ...o, order_items: o.order_items.map((i) => (g.has(i.id) ? { ...i, prepared_at: g.get(i.id)!.value } : i)) }
         : o,
     );
-  }, []);
+  }, [applyTimeGuard]);
 
   const load = useCallback(
     async (silent = true) => {
@@ -118,6 +138,15 @@ export function useKitchenOrders() {
   );
 
   useEffect(() => {
+    let lastLoad = Date.now();
+    const refetch = () => {
+      lastLoad = Date.now();
+      void load(true);
+    };
+    // Realtime connection state: while it is not connected the board re-checks every few seconds instead of every 45 s.
+    let live = false;
+    let everConnected = false;
+
     void load(hasCache(CACHE_KEY));
 
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -138,7 +167,9 @@ export function useKitchenOrders() {
           }
           if (ordersRef.current.some((o) => o.id === row.id)) {
             // Known order: patch its fields, keep the items we already loaded.
-            setOrders((prev) => prev.map((o) => (o.id === row.id ? { ...o, ...row, order_items: o.order_items } : o)));
+            setOrders((prev) =>
+              prev.map((o) => (o.id === row.id ? applyTimeGuard({ ...o, ...row, order_items: o.order_items }) : o)),
+            );
           } else {
             void loadOne(row.id);
           }
@@ -163,14 +194,22 @@ export function useKitchenOrders() {
             }),
           );
         })
-        .subscribe();
+        .subscribe((status) => {
+          const wasLive = live;
+          live = status === "SUBSCRIBED";
+          // Back online after a dropped connection: anything missed in between is fetched straight away.
+          if (live && !wasLive && everConnected) refetch();
+          if (live) everConnected = true;
+        });
     } catch {
       /* the poll below still keeps the board fresh */
     }
 
-    const poll = setInterval(() => void load(true), POLL_MS);
+    const poll = setInterval(() => {
+      if (!live || Date.now() - lastLoad >= POLL_MS) refetch();
+    }, FAST_POLL_MS);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void load(true);
+      if (document.visibilityState === "visible") refetch();
     };
     document.addEventListener("visibilitychange", onVisible);
 
@@ -179,7 +218,7 @@ export function useKitchenOrders() {
       document.removeEventListener("visibilitychange", onVisible);
       if (channel) supabase.removeChannel(channel);
     };
-  }, [load, loadOne, setOrders, stabilize]);
+  }, [load, loadOne, setOrders, stabilize, applyTimeGuard]);
 
   /** Move a ticket to a new kitchen step (e.g. "Start preparing" once the kitchen really begins). Instant on screen; rolls back if it could not be saved. */
   const setStatus = useCallback(
@@ -228,13 +267,14 @@ export function useKitchenOrders() {
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       setBusyId(order.id);
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === order.id
-            ? { ...o, prep_minutes: prepMinutes, accepted_at: nowIso, ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString() }
-            : o,
-        ),
-      );
+      const patch: Partial<Order> = {
+        prep_minutes: prepMinutes,
+        accepted_at: nowIso,
+        ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString(),
+      };
+      timeGuardRef.current.set(order.id, { at: nowMs, until: nowMs + TIME_GUARD_MS, patch });
+      setTimeout(() => void load(true), TIME_GUARD_MS + 300);
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...patch } : o)));
       const { data, error } = await supabase
         .from("orders")
         .update({ prep_minutes: prepMinutes, updated_at: nowIso })
@@ -244,6 +284,7 @@ export function useKitchenOrders() {
         .select("id");
       setBusyId(null);
       if (error) {
+        timeGuardRef.current.delete(order.id);
         setOrders(before);
         toast.error(
           isMissingPrepColumn(error)
@@ -253,12 +294,13 @@ export function useKitchenOrders() {
         return;
       }
       if (!data || data.length === 0) {
+        timeGuardRef.current.delete(order.id);
         setOrders(before);
         toast.info(`Order ${order.order_number} was already accepted or is no longer open.`);
         void load(true);
       }
     },
-    [setOrders, load],
+    [setOrders, load, TIME_GUARD_MS],
   );
 
   /** Change the preparation time of an accepted order (counts from now). */
@@ -268,13 +310,13 @@ export function useKitchenOrders() {
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       setBusyId(order.id);
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === order.id
-            ? { ...o, prep_minutes: prepMinutes, ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString() }
-            : o,
-        ),
-      );
+      const patch: Partial<Order> = {
+        prep_minutes: prepMinutes,
+        ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString(),
+      };
+      timeGuardRef.current.set(order.id, { at: nowMs, until: nowMs + TIME_GUARD_MS, patch });
+      setTimeout(() => void load(true), TIME_GUARD_MS + 300);
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...patch } : o)));
       const { data, error } = await supabase
         .from("orders")
         // ready_by is sent explicitly: the database only recalculates it when the minutes differ from before,
@@ -285,6 +327,7 @@ export function useKitchenOrders() {
         .select("id");
       setBusyId(null);
       if (error || !data || data.length === 0) {
+        timeGuardRef.current.delete(order.id);
         setOrders(before);
         toast.error(
           error
@@ -295,7 +338,7 @@ export function useKitchenOrders() {
         );
       }
     },
-    [setOrders],
+    [setOrders, load, TIME_GUARD_MS],
   );
 
   const setItemLocal = useCallback(

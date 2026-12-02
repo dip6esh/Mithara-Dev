@@ -778,18 +778,18 @@ function AdminOrdersPage() {
         {/* Orders Table */}
         <div className="adm-panel overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-900/50 backdrop-blur">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs [&_td:nth-child(4)]:border-l [&_td:nth-child(6)]:border-l [&_td:nth-child(9)]:border-l [&_td:nth-child(4)]:border-neutral-800/70 [&_td:nth-child(6)]:border-neutral-800/70 [&_td:nth-child(9)]:border-neutral-800/70">
+            <table className="w-full text-left text-xs">
               <thead className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] uppercase tracking-wider text-neutral-400">
                 <tr>
                   <th className="py-2.5 px-3 font-semibold">Order</th>
                   <th className="py-2.5 px-3 font-semibold">Customer</th>
                   <th className="py-2.5 px-3 font-semibold">Items</th>
-                  <th className="border-l border-neutral-800 py-2.5 px-3 font-semibold">Fulfilment</th>
+                  <th className="py-2.5 px-3 font-semibold">Fulfilment</th>
                   <th className="py-2.5 px-3 font-semibold">Prep time</th>
-                  <th className="border-l border-neutral-800 py-2.5 px-3 font-semibold">Total</th>
+                  <th className="py-2.5 px-3 font-semibold">Total</th>
                   <th className="py-2.5 px-3 font-semibold">Payment status</th>
                   <th className="py-2.5 px-3 font-semibold">Payment mode</th>
-                  <th className="border-l border-neutral-800 py-2.5 px-3 font-semibold">Food status</th>
+                  <th className="py-2.5 px-3 font-semibold">Food status</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
                 </tr>
               </thead>

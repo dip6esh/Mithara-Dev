@@ -132,3 +132,7 @@ The table already had 7 columns, so improvements merge into existing cells where
 ## Round 6: group header row removed
 The Orders table no longer shows the top row of group labels (Order / Fulfilment & kitchen / Payment / Status). Only the single row of column names remains: Order, Customer, Items, Fulfilment, Prep time, Total, Payment status, Payment mode, Food status, Actions. The thin dividers between column sections are unchanged.
 Undo: copy `src/routes/admin/orders.tsx.before-no-group-header-upgrade` over `orders.tsx`. Only that file changed.
+
+## Round 7: column divider lines removed
+The thin vertical lines separating the column sections in the Orders table (header and body rows) are removed. Columns now sit side by side with no partitions.
+Undo: copy `src/routes/admin/orders.tsx.before-no-dividers-upgrade` over `orders.tsx`. Only that file changed.

@@ -48,25 +48,38 @@ const NAV_GROUPS: Array<{
   title: string;
   items: Array<{ label: string; href: string; icon: typeof LayoutDashboard; section: AdminSection }>;
 }> = [
+  // Grouped the way an order actually travels, so things that belong together sit together:
+  // order comes in -> kitchen cooks it -> delivery takes it out (and the delivery history sits right under it).
+  // After the sale come returns and bills. Customers and sales figures, then shop setup, follow.
   {
-    title: "Operations",
+    title: "Overview",
+    items: [{ label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard, section: "dashboard" }],
+  },
+  {
+    title: "Orders & delivery",
     items: [
-      { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard, section: "dashboard" },
       { label: "Orders", href: "/admin/orders", icon: ShoppingBag, section: "orders" },
       { label: "Kitchen", href: "/admin/kitchen", icon: ChefHat, section: "kitchen" },
       { label: "Deliveries", href: "/admin/deliveries", icon: Truck, section: "deliveries" },
       { label: "Delivery tracking", href: "/admin/delivery-tracking", icon: Timer, section: "delivery-tracking" },
-      { label: "Customers", href: "/admin/customers", icon: Users, section: "customers" },
-      { label: "Invoices", href: "/admin/invoices", icon: FileText, section: "invoices" },
-      { label: "Returns", href: "/admin/returns", icon: Undo2, section: "returns" },
     ],
   },
   {
-    title: "Insights",
-    items: [{ label: "Revenue", href: "/admin/revenue", icon: TrendingUp, section: "revenue" }],
+    title: "Returns & bills",
+    items: [
+      { label: "Returns", href: "/admin/returns", icon: Undo2, section: "returns" },
+      { label: "Invoices", href: "/admin/invoices", icon: FileText, section: "invoices" },
+    ],
   },
   {
-    title: "Store",
+    title: "Customers & sales",
+    items: [
+      { label: "Customers", href: "/admin/customers", icon: Users, section: "customers" },
+      { label: "Revenue", href: "/admin/revenue", icon: TrendingUp, section: "revenue" },
+    ],
+  },
+  {
+    title: "Shop setup",
     items: [
       { label: "Menu Control", href: "/admin/menu", icon: UtensilsCrossed, section: "menu" },
       { label: "Staff", href: "/admin/staff", icon: UserCog, section: "staff" },

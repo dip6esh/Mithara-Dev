@@ -74,7 +74,7 @@ export function waitBeforeLeavingMs(o: Order): number | null {
 }
 
 export function formatDuration(value: number | null): string {
-  if (value === null) return "—";
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   const m = Math.round(value / 60000);
   if (m < 1) return "under 1 min";
   if (m < 60) return `${m} min`;

@@ -106,6 +106,9 @@ function DeliveryTrackingPage() {
     for (const c of cases) if (c.pickup_by && !m.has(c.pickup_by)) m.set(c.pickup_by, c.pickup_by_name ?? "Delivery person");
     return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [records, cases]);
+  // Per-person figures for the table below (delivered, average, fastest, slowest, wait). `people` above only holds
+  // id + name for the filter, so the table must not read the figures from it.
+  const personStats = useMemo(() => statsByPerson(records.filter((o) => o.status !== "cancelled")), [records]);
   const pickups = useMemo(() => cases.filter((c) => c.pickup_required && c.status !== "cancelled"), [cases]);
   const pickupsWaiting = useMemo(() => pickups.filter((c) => c.pickup_status === "pending"), [pickups]);
   const notAtStore = useMemo(
@@ -306,7 +309,7 @@ function DeliveryTrackingPage() {
               <Stat label="Average wait before leaving" value={formatDuration(stats.avgWaitMs)} sub="ready → picked up" />
             </div>
 
-            {person === "all" && people.length > 0 && (
+            {person === "all" && personStats.length > 0 && (
               <div className="overflow-x-auto rounded-2xl border border-border bg-card">
                 <table className="w-full min-w-[560px] text-left text-sm">
                   <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
@@ -320,7 +323,7 @@ function DeliveryTrackingPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {people.map((p) => (
+                    {personStats.map((p) => (
                       <tr key={p.id}>
                         <td className="px-4 py-2.5 font-medium text-foreground">
                           {p.name}

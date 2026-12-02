@@ -128,3 +128,7 @@ Round 1 changes are confined to `src/routes/admin/orders.tsx` (backup: `orders.t
 
 ## Design note
 The table already had 7 columns, so improvements merge into existing cells where possible rather than adding columns. Only one new column (Fulfilment & timing) is added.
+
+## Round 6: group header row removed
+The Orders table no longer shows the top row of group labels (Order / Fulfilment & kitchen / Payment / Status). Only the single row of column names remains: Order, Customer, Items, Fulfilment, Prep time, Total, Payment status, Payment mode, Food status, Actions. The thin dividers between column sections are unchanged.
+Undo: copy `src/routes/admin/orders.tsx.before-no-group-header-upgrade` over `orders.tsx`. Only that file changed.

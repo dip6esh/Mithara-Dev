@@ -780,13 +780,6 @@ function AdminOrdersPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs [&_td:nth-child(4)]:border-l [&_td:nth-child(6)]:border-l [&_td:nth-child(9)]:border-l [&_td:nth-child(4)]:border-neutral-800/70 [&_td:nth-child(6)]:border-neutral-800/70 [&_td:nth-child(9)]:border-neutral-800/70">
               <thead className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] uppercase tracking-wider text-neutral-400">
-                {/* Group labels, so the columns read in sections: who/what, where/when, money, progress. */}
-                <tr className="text-[10px] tracking-[0.18em] text-neutral-500">
-                  <th colSpan={3} className="px-3 pb-0.5 pt-2.5 font-semibold">Order</th>
-                  <th colSpan={2} className="border-l border-neutral-800 px-3 pb-0.5 pt-2.5 font-semibold">Fulfilment &amp; kitchen</th>
-                  <th colSpan={3} className="border-l border-neutral-800 px-3 pb-0.5 pt-2.5 font-semibold">Payment</th>
-                  <th colSpan={2} className="border-l border-neutral-800 px-3 pb-0.5 pt-2.5 font-semibold">Status</th>
-                </tr>
                 <tr>
                   <th className="py-2.5 px-3 font-semibold">Order</th>
                   <th className="py-2.5 px-3 font-semibold">Customer</th>

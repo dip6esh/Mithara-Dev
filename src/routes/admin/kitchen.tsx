@@ -10,6 +10,7 @@ import {
   Printer,
   RefreshCw,
   Store,
+  Timer,
   Truck,
   Undo2,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import {
   KITCHEN_LABEL,
   KITCHEN_STEPS,
   ageTone,
+  etaLabel,
   formatAge,
   itemProgress,
   kitchenStatusOf,
@@ -28,6 +30,7 @@ import {
   timerStart,
   type AgeTone,
 } from "../../lib/kitchen";
+import { PrepTimeDialog } from "../../components/admin/PrepTimeDialog";
 import { formatINR } from "../../lib/enquiry";
 import { paymentSummary } from "../../lib/orderFlow";
 import { KOT_SIZE_LABEL, printKotSaved, useKotWidth } from "../../lib/kot";
@@ -63,8 +66,8 @@ const STAGE: Record<
   }
 > = {
   new: {
-    hint: "Just received",
-    empty: "No new orders. Nice and quiet.",
+    hint: "Waiting to be accepted",
+    empty: "No new orders waiting to be accepted. Nice and quiet.",
     column: "border-border bg-muted/40",
     head: "text-[#8a5517]",
     dot: "bg-[#d39c54]",
@@ -110,7 +113,8 @@ const AGE_CLASS: Record<AgeTone, string> = {
 };
 
 function KitchenPage() {
-  const { orders, counts, loading, busyId, setStatus, toggleItem, markAllItems, refresh } = useKitchenOrders();
+  const { orders, counts, loading, busyId, setStatus, changePrepTime, toggleItem, markAllItems, refresh } =
+    useKitchenOrders();
   const [tab, setTab] = useState<KitchenStatus>("new");
   // Re-draw the timers every 30 s (no data is fetched for this).
   const [now, setNow] = useState(() => Date.now());
@@ -251,6 +255,8 @@ function KitchenPage() {
                         now={now}
                         busy={busyId === o.id}
                         onMove={(next) => void setStatus(o, next)}
+                        onAccept={(minutes) => void setStatus(o, "preparing", minutes)}
+                        onChangeTime={(minutes) => void changePrepTime(o, minutes)}
                         onToggleItem={(itemId, done) => void toggleItem(o, itemId, done)}
                         onMarkAll={() => void markAllItems(o)}
                       />
@@ -273,6 +279,8 @@ function Ticket({
   now,
   busy,
   onMove,
+  onAccept,
+  onChangeTime,
   onToggleItem,
   onMarkAll,
 }: {
@@ -281,6 +289,10 @@ function Ticket({
   now: number;
   busy: boolean;
   onMove: (next: KitchenStatus) => void;
+  /** Accept a new order with the preparation time the kitchen entered, in minutes. */
+  onAccept: (minutes: number) => void;
+  /** Change the time on an order that is already being prepared. */
+  onChangeTime: (minutes: number) => void;
   onToggleItem: (itemId: string, done: boolean) => void;
   onMarkAll: () => void;
 }) {
@@ -288,6 +300,8 @@ function Ticket({
   const kotWidth = useKotWidth();
   // "Ready" tickets are collapsed to a slim card (they only wait for the customer); tap to see the items.
   const [expanded, setExpanded] = useState(false);
+  // Accept box (new orders) / change-time box (orders being prepared).
+  const [timeBox, setTimeBox] = useState<"accept" | "change" | null>(null);
   const collapsed = status === "ready" && !expanded;
 
   const mins = minutesSince(timerStart(order), now);
@@ -299,7 +313,8 @@ function Ticket({
   const items = order.order_items ?? [];
   // Orders with several items get a checklist while they are being made; "Food ready" waits for every tick.
   const progress = itemProgress(order);
-  const checklist = progress.tracked && status !== "ready";
+  // The kitchen has to accept an order (and give a time) before items can be ticked off.
+  const checklist = progress.tracked && status === "preparing";
   const waitingOnItems = checklist && status === "preparing" && !progress.allDone;
 
   const typeBadge = (
@@ -524,6 +539,23 @@ function Ticket({
           </p>
         )}
 
+        {status === "preparing" && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#6d5fb3]/30 bg-[#6d5fb3]/10 px-3 py-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#4a3f8f]">
+              <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+              {etaLabel(order, now) ?? "No time set"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setTimeBox("change")}
+              disabled={busy}
+              className="adm-no-lift font-semibold text-[#4a3f8f] underline underline-offset-2 hover:text-foreground disabled:opacity-60"
+            >
+              {order.ready_by ? "Change time" : "Set time"}
+            </button>
+          </div>
+        )}
+
         <div className="mt-3">{payPill}</div>
 
         {/* Print the kitchen slip (paper size is chosen once in Settings → KOT printing) */}
@@ -552,12 +584,12 @@ function Ticket({
         <div className="mt-3 flex items-center gap-2">
           {next ? (
             <button
-              onClick={() => onMove(next)}
+              onClick={() => (status === "new" ? setTimeBox("accept") : onMove(next))}
               disabled={busy || waitingOnItems}
               className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold shadow-sm transition-colors disabled:opacity-60 ${st.action}`}
             >
               {status === "new"
-                ? "Start preparing"
+                ? "Accept & set time"
                 : waitingOnItems
                   ? `${progress.done} of ${progress.total} items done`
                   : checklist
@@ -586,6 +618,21 @@ function Ticket({
           )}
         </div>
       </div>
+
+      {timeBox && (
+        <PrepTimeDialog
+          orderNumber={order.order_number}
+          mode={timeBox}
+          initialMinutes={timeBox === "change" ? order.prep_minutes : null}
+          busy={busy}
+          onClose={() => setTimeBox(null)}
+          onConfirm={(minutes) => {
+            if (timeBox === "accept") onAccept(minutes);
+            else onChangeTime(minutes);
+            setTimeBox(null);
+          }}
+        />
+      )}
     </li>
   );
 }

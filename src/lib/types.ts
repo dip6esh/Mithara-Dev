@@ -139,6 +139,11 @@ export type Order = {
   /** Kitchen Display progress (migration 012). Optional so un-migrated DBs still type-check. */
   kitchen_status?: KitchenStatus | null;
   kitchen_status_at?: string | null;
+  /** Kitchen accepted the order and gave a preparation time (migration 027). null = not accepted yet. */
+  accepted_at?: string | null;
+  prep_minutes?: number | null;
+  /** accepted time + prep_minutes: the "ready in about ..." moment. */
+  ready_by?: string | null;
   /** Set when anyone on the team acknowledged the new-order pop-up (migration 013). */
   alert_seen_at?: string | null;
   /** The delivery person who tapped "I'll deliver this" (migration 022). */

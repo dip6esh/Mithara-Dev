@@ -19,7 +19,7 @@ import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import { formatINR } from "../../lib/enquiry";
 import { PAID_VIA_LABEL } from "../../lib/orderFlow";
 import { describeAction, type PendingAction } from "../../lib/orderActions";
-import { NOT_READY_MESSAGE, canHandOver, formatAge, minutesSince } from "../../lib/kitchen";
+import { NOT_READY_MESSAGE, canHandOver, etaLabel, formatAge, isAccepted, minutesSince } from "../../lib/kitchen";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { withSortedItems } from "../../lib/orderItems";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
@@ -114,11 +114,13 @@ function DeliveriesPage() {
     return () => window.clearInterval(t);
   }, []);
 
+  // Only orders the kitchen has ACCEPTED are shown here (Preparing or Ready). A new order nobody has accepted yet
+  // stays off this list, so delivery staff are never told it is "being prepared" before the kitchen has said so.
   // Ready orders first (they can go out now), then the oldest waiting.
   const open = useMemo(
     () =>
       orders
-        .filter((o) => o.delivery_type === "delivery" && o.status === "new")
+        .filter((o) => o.delivery_type === "delivery" && o.status === "new" && isAccepted(o))
         .sort((a, b) => {
           const ar = a.kitchen_status === "ready" ? 0 : 1;
           const br = b.kitchen_status === "ready" ? 0 : 1;
@@ -338,6 +340,7 @@ function DeliveriesPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {open.map((o) => {
             const ready = o.kitchen_status === "ready";
+            const eta = ready ? null : etaLabel(o, now); // e.g. "Ready in ~15 min", set by the kitchen when it accepted
             const paid = o.payment_status === "paid";
             const lines = addressLines(o);
             const mapQuery = encodeURIComponent([o.address_snapshot?.recipient_name, ...lines].filter(Boolean).join(", "));
@@ -373,7 +376,7 @@ function DeliveriesPage() {
                     }`}
                   >
                     {ready ? <CheckCircle2 className="h-3.5 w-3.5" /> : <ChefHat className="h-3.5 w-3.5" />}
-                    {ready ? "Ready to go" : "Being prepared"}
+                    {ready ? "Ready to go" : eta ? `Being prepared · ${eta}` : "Being prepared"}
                   </span>
                 </header>
 

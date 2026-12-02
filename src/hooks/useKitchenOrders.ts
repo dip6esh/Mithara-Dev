@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { useCachedState, hasCache } from "../lib/adminCache";
-import { KITCHEN_CACHE_KEY, isMissingItemColumn, isMissingKitchenColumn, kitchenStatusOf } from "../lib/kitchen";
+import {
+  KITCHEN_CACHE_KEY,
+  isMissingItemColumn,
+  isMissingKitchenColumn,
+  isMissingPrepColumn,
+  kitchenStatusOf,
+} from "../lib/kitchen";
 import { markOrdersSeenForTeam } from "../lib/seenOrders";
 import { sortOrderItems } from "../lib/orderItems";
 import type { KitchenStatus, Order, OrderItem } from "../lib/types";
@@ -175,19 +181,41 @@ export function useKitchenOrders() {
     };
   }, [load, loadOne, setOrders, stabilize]);
 
-  /** Move a ticket to a new kitchen step. Instant on screen; rolls back if it could not be saved. */
+  /**
+   * Move a ticket to a new kitchen step. Instant on screen; rolls back if it could not be saved.
+   * Accepting a new order is moving it to "preparing" WITH a preparation time (prepMinutes); the database stamps
+   * accepted_at and ready_by. Moving back to "new" un-accepts it, which hides it from delivery staff again.
+   */
   const setStatus = useCallback(
-    async (order: Order, next: KitchenStatus) => {
+    async (order: Order, next: KitchenStatus, prepMinutes?: number) => {
       markOrdersSeenForTeam([order.id]); // the kitchen has clearly seen it: no new-order pop-up for anyone
       const before = ordersRef.current;
-      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const withEta = prepMinutes != null;
       setBusyId(order.id);
       setOrders((prev) =>
-        prev.map((o) => (o.id === order.id ? { ...o, kitchen_status: next, kitchen_status_at: nowIso } : o)),
+        prev.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                kitchen_status: next,
+                kitchen_status_at: nowIso,
+                ...(withEta
+                  ? {
+                      prep_minutes: prepMinutes,
+                      ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString(),
+                      accepted_at: o.accepted_at ?? nowIso,
+                    }
+                  : {}),
+                ...(next === "new" ? { prep_minutes: null, ready_by: null, accepted_at: null } : {}),
+              }
+            : o,
+        ),
       );
       const { data, error } = await supabase
         .from("orders")
-        .update({ kitchen_status: next, updated_at: nowIso })
+        .update({ kitchen_status: next, updated_at: nowIso, ...(withEta ? { prep_minutes: prepMinutes } : {}) })
         .eq("id", order.id)
         .eq("status", "new") // never touch an order that was handed over or cancelled meanwhile
         .select("id");
@@ -196,9 +224,11 @@ export function useKitchenOrders() {
       if (error) {
         setOrders(before);
         toast.error(
-          isMissingKitchenColumn(error)
-            ? "Kitchen status is not set up yet. Run migration 012_kitchen_status.sql in Supabase."
-            : error.message || "Could not update the order",
+          isMissingPrepColumn(error)
+            ? "Preparation time is not set up yet. Run migration 027_kitchen_accept_prep_time.sql in Supabase."
+            : isMissingKitchenColumn(error)
+              ? "Kitchen status is not set up yet. Run migration 012_kitchen_status.sql in Supabase."
+              : error.message || "Could not update the order",
         );
         return;
       }
@@ -206,6 +236,41 @@ export function useKitchenOrders() {
         // Someone handed it over or cancelled it just now.
         setOrders((prev) => prev.filter((o) => o.id !== order.id));
         toast.info(`Order ${order.order_number} is no longer in the kitchen.`);
+      }
+    },
+    [setOrders],
+  );
+
+  /** Change the preparation time of an order that is already being prepared (counts from now). */
+  const changePrepTime = useCallback(
+    async (order: Order, prepMinutes: number) => {
+      const before = ordersRef.current;
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      setBusyId(order.id);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? { ...o, prep_minutes: prepMinutes, ready_by: new Date(nowMs + prepMinutes * 60_000).toISOString() }
+            : o,
+        ),
+      );
+      const { data, error } = await supabase
+        .from("orders")
+        .update({ prep_minutes: prepMinutes, updated_at: nowIso })
+        .eq("id", order.id)
+        .eq("status", "new")
+        .select("id");
+      setBusyId(null);
+      if (error || !data || data.length === 0) {
+        setOrders(before);
+        toast.error(
+          error
+            ? isMissingPrepColumn(error)
+              ? "Preparation time is not set up yet. Run migration 027_kitchen_accept_prep_time.sql in Supabase."
+              : error.message || "Could not change the time"
+            : "Could not change the time. The order may have just been handed over.",
+        );
       }
     },
     [setOrders],
@@ -268,7 +333,7 @@ export function useKitchenOrders() {
 
   /**
    * Tick one item off (or back). Instant on screen.
-   * Ticking the first item of a brand-new order also starts it ("Preparing").
+   * Items can only be ticked once the kitchen has accepted the order (the board shows the checklist from "Preparing").
    */
   const toggleItem = useCallback(
     async (order: Order, itemId: string, done: boolean) => {
@@ -281,10 +346,9 @@ export function useKitchenOrders() {
       guardRef.current.set(itemId, { value: stamp, until: null });
       setItemLocal(order.id, itemId, stamp);
 
-      const ok = await flushItem(order, itemId);
-      if (ok && done && kitchenStatusOf(order) === "new") void setStatus(order, "preparing");
+      await flushItem(order, itemId);
     },
-    [flushItem, setItemLocal, setStatus],
+    [flushItem, setItemLocal],
   );
 
   /** Tick every item of an order in one go (for when the whole thing is already made). */
@@ -318,9 +382,8 @@ export function useKitchenOrders() {
         return;
       }
       pending.forEach((id) => guardRef.current.set(id, { value: stamp, until: Date.now() + 5000 }));
-      if (kitchenStatusOf(order) === "new") void setStatus(order, "preparing");
     },
-    [setOrders, setStatus],
+    [setOrders],
   );
 
   const counts = {
@@ -329,5 +392,5 @@ export function useKitchenOrders() {
     ready: orders.filter((o) => kitchenStatusOf(o) === "ready").length,
   };
 
-  return { orders, counts, loading, busyId, setStatus, toggleItem, markAllItems, refresh: () => load(false) };
+  return { orders, counts, loading, busyId, setStatus, changePrepTime, toggleItem, markAllItems, refresh: () => load(false) };
 }

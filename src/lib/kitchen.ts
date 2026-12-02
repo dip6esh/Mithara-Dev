@@ -112,3 +112,52 @@ export const isMissingItemColumn = (err: unknown) => {
   const e = err as { code?: string; message?: string } | null;
   return !!e && (e.code === "42703" || /prepared_at/i.test(e.message ?? ""));
 };
+
+/**
+ * Accepting an order (migration 027).
+ * A new order is NOT accepted until the kitchen taps "Accept order" and enters a preparation time. Accepting moves it
+ * to Preparing, so "accepted" is simply "Preparing or Ready". Anything that tells delivery staff about preparation
+ * must check this first.
+ */
+export const isAccepted = (o: Pick<Order, "kitchen_status">) =>
+  o.kitchen_status === "preparing" || o.kitchen_status === "ready";
+
+/** Quick choices in the accept box, in minutes. */
+export const PREP_PRESETS = [10, 15, 20, 30, 45, 60, 90, 120];
+export const MAX_PREP_MIN = 24 * 60;
+
+export type PrepUnit = "min" | "hr";
+
+/** Typed value + unit -> whole minutes, or null when it is not a usable time (empty, zero, negative, over 24 h). */
+export function toPrepMinutes(value: number, unit: PrepUnit): number | null {
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const mins = Math.round(unit === "hr" ? value * 60 : value);
+  return mins >= 1 && mins <= MAX_PREP_MIN ? mins : null;
+}
+
+/** "20 min", "1h", "1h 30m" */
+export function formatPrepTime(mins: number): string {
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+/** Whole minutes until the promised ready time (negative once it has passed); null when no time was set. */
+export function minutesToReady(o: Pick<Order, "ready_by">, now: number): number | null {
+  if (!o.ready_by) return null;
+  return Math.ceil((new Date(o.ready_by).getTime() - now) / 60_000);
+}
+
+/** Short text for the estimate, or null when the kitchen did not set one: "Ready in ~12 min" / "Should be ready now". */
+export function etaLabel(o: Pick<Order, "ready_by">, now: number): string | null {
+  const left = minutesToReady(o, now);
+  if (left === null) return null;
+  return left <= 0 ? "Should be ready now" : `Ready in ~${formatPrepTime(left)}`;
+}
+
+/** True when a Supabase error means migration 027 has not been run yet. */
+export const isMissingPrepColumn = (err: unknown) => {
+  const e = err as { code?: string; message?: string } | null;
+  return !!e && (e.code === "42703" || /prep_minutes|ready_by|accepted_at/i.test(e.message ?? ""));
+};

@@ -57,6 +57,7 @@ Shows the first two items and "+N more", plus total quantity. The first item not
 - The toast stays until someone taps a button or the X. It disappears by itself if the order becomes ready, is handed over, or gets more time on another device.
 - It alerts again only if the new time also passes. The red "Delayed by" badge stays on the cards either way.
 - If more than 3 orders go late at once, one summary toast appears instead ("4 orders are running late").
+- The sound is in **Settings → Alert sound** as a fourth test button, "Order running late", and it follows that card's mute switch and volume slider.
 - Opening the app never plays a sound for orders that were already late; they just show the red badge.
 - Shown to Owner, Manager, Counter and Kitchen (same people as the new-order alert). Not shown to delivery-only staff, who cannot change the time. Change `wantsLateOrderAlert` in `src/lib/roles.ts` to alter this.
 - Checks on every order change, when the tab becomes visible, and every 30 s (time passing is not a database change), so the alert can come up to about 30 s after the one-minute grace.
@@ -82,7 +83,7 @@ A Call button, and a quick "Mark handed over" that shows "Collect ₹X" when pay
 A chevron that expands the row to show full items, the address and a mini timeline (received, accepted, ready, handed over) inline. The modal would then be only for editing and refunds.
 
 ## How to undo
-Round 3 (late-order reminder): delete `src/components/admin/LateOrderAlert.tsx`, then copy each `*.before-late-alert-upgrade` file back over its original: `src/lib/roles.ts`, `src/components/admin/AdminLayout.tsx`, `src/lib/orderSound.ts`. This returns to the state after round 2.
+Round 3 (late-order reminder): delete `src/components/admin/LateOrderAlert.tsx`, then copy each `*.before-late-alert-upgrade` file back over its original: `src/lib/roles.ts`, `src/components/admin/AdminLayout.tsx`, `src/lib/orderSound.ts`, `src/routes/admin/settings.tsx`. This returns to the state after round 2.
 
 Round 2 (delayed orders): copy each `*.before-delay-upgrade` file back over its original: `src/lib/kitchen.ts`, `src/hooks/useKitchenOrders.ts`, `src/routes/admin/kitchen.tsx`, `src/routes/admin/orders.tsx`. This returns to the state after round 1.
 

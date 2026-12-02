@@ -30,6 +30,7 @@ import {
   DEFAULT_VOLUME,
   isAudioBlocked,
   playOrderChime,
+  playLateOrderSound,
   playReadyOrderSound,
   playStockAlertSound,
   setSoundEnabled,
@@ -917,6 +918,7 @@ function SoundSettings() {
     { label: "New order bell", hint: "Rising bell and chord", play: () => void playOrderChime() },
     { label: "Order ready", hint: "Double desk-bell ding", play: () => void playReadyOrderSound() },
     { label: "Low stock", hint: "Soft descending pluck", play: () => void playStockAlertSound() },
+    { label: "Order running late", hint: "Two soft low knocks", play: () => void playLateOrderSound() },
   ];
 
   return (
@@ -925,7 +927,7 @@ function SoundSettings() {
       tone="cyan"
       icon={Volume2}
       title="Alert sound"
-      description="Volume and mute for the new-order bell, order-ready ding and low-stock warning."
+      description="Volume and mute for the new-order bell, order-ready ding, low-stock warning and running-late reminder."
       action={
         <Toggle
           checked={on}
@@ -965,7 +967,7 @@ function SoundSettings() {
       </Field>
 
       <SubHeading>Test</SubHeading>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {tests.map((t) => (
           <button
             key={t.label}

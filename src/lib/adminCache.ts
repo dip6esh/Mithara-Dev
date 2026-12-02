@@ -13,6 +13,15 @@ export const SETTINGS_CACHE_KEY = "admin:settings:rows";
 export const DELIVERIES_CACHE_KEY = "admin:deliveries:orders";
 export const STAFF_LIST_CACHE_KEY = "admin:staff:list";
 export const STAFF_SETUP_CACHE_KEY = "admin:staff:needs-key";
+export const DELIVERY_PICKUPS_CACHE_KEY = "admin:deliveries:pickups";
+export const DELIVERY_BALANCE_CACHE_KEY = "admin:deliveries:balance";
+export const DELIVERY_WAITING_CACHE_KEY = "admin:delivery-tracking:waiting";
+export const RETURN_BALANCES_CACHE_KEY = "admin:returns:balances";
+export const RETURN_HISTORY_CACHE_KEY = "admin:returns:settle-history";
+/** Delivery-tracking records and "My deliveries" are cached per date range ("today" | "7d" | "30d"). */
+export const deliveryRecordsKey = (range: string) => `admin:delivery-tracking:records:${range}`;
+export const myDeliveriesKey = (range: string, myId: string) => `admin:deliveries:mine:${myId}:${range}`;
+export const myPickupsKey = (range: string, myId: string) => `admin:deliveries:mine-pickups:${myId}:${range}`;
 
 const store = new Map<string, unknown>();
 

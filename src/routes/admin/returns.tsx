@@ -3,7 +3,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { FileText, Loader2, PackageCheck, RefreshCw, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
-import { RETURNS_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
+import { RETURNS_CACHE_KEY, RETURN_BALANCES_CACHE_KEY, RETURN_HISTORY_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
 import { formatINR } from "../../lib/enquiry";
 import {
   METHOD_LABEL,
@@ -60,8 +60,8 @@ function ReturnsPage() {
   const [receiving, setReceiving] = useState<ReturnCase | null>(null);
   const [cancelling, setCancelling] = useState<ReturnCase | null>(null);
   const [busy, setBusy] = useState(false);
-  const [balances, setBalances] = useState<DeliveryBalance[]>([]);
-  const [history, setHistory] = useState<SettleRow[]>([]);
+  const [balances, setBalances] = useCachedState<DeliveryBalance[]>(RETURN_BALANCES_CACHE_KEY, []);
+  const [history, setHistory] = useCachedState<SettleRow[]>(RETURN_HISTORY_CACHE_KEY, []);
   const [settling, setSettling] = useState<DeliveryBalance | null>(null);
   const [settleNote, setSettleNote] = useState("");
 
@@ -73,7 +73,7 @@ function ReturnsPage() {
       .order("settled_at", { ascending: false })
       .limit(10);
     setHistory((data as SettleRow[]) ?? []);
-  }, []);
+  }, [setBalances, setHistory]);
 
   const load = useCallback(
     async (silent = true) => {

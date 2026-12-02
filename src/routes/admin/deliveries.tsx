@@ -4,7 +4,17 @@ import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, Ref
 import { toast } from "sonner";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
-import { DELIVERIES_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
+import {
+  DELIVERIES_CACHE_KEY,
+  DELIVERY_BALANCE_CACHE_KEY,
+  DELIVERY_PICKUPS_CACHE_KEY,
+  cacheGet,
+  cacheSet,
+  hasCache,
+  myDeliveriesKey,
+  myPickupsKey,
+  useCachedState,
+} from "../../lib/adminCache";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import { formatINR } from "../../lib/enquiry";
 import { PAID_VIA_LABEL } from "../../lib/orderFlow";
@@ -65,9 +75,9 @@ function DeliveriesPage() {
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // Return pickups, replacements waiting for their old item, and what refunds this person has paid out of pocket.
-  const [pickups, setPickups] = useState<PickupData>({ tasks: [], replacement_pickups: [], exchanges: [] });
+  const [pickups, setPickups] = useCachedState<PickupData>(DELIVERY_PICKUPS_CACHE_KEY, { tasks: [], replacement_pickups: [], exchanges: [] });
   const [exFinish, setExFinish] = useState<{ order: Order; job: ExchangeJob } | null>(null);
-  const [balance, setBalance] = useState<RefundBalance | null>(null);
+  const [balance, setBalance] = useCachedState<RefundBalance | null>(DELIVERY_BALANCE_CACHE_KEY, null);
   const [pickupDlg, setPickupDlg] = useState<PickupTask | null>(null);
   const [repConfirm, setRepConfirm] = useState<Order | null>(null);
   const [collectOld, setCollectOld] = useState<Record<string, boolean>>({});
@@ -93,7 +103,7 @@ function DeliveriesPage() {
     const [pk, bal] = await Promise.all([fetchPickupData(), fetchMyRefundBalance()]);
     setPickups(pk);
     setBalance(bal);
-  }, [setOrders]);
+  }, [setOrders, setPickups, setBalance]);
 
   useEffect(() => {
     void load(hasCache(DELIVERIES_CACHE_KEY));
@@ -727,15 +737,21 @@ function PickupDialog({ task, onClose, onDone }: { task: PickupTask; onClose: ()
 /** The delivery person's own record: what they took, when they picked it up, and how long each delivery took. */
 function MyDeliveries({ myId, refreshKey, now }: { myId: string | null; refreshKey: unknown; now: number }) {
   const [range, setRange] = useState<RangeKey>("today");
-  const [rows, setRows] = useState<Order[]>([]);
+  const [rows, setRows] = useState<Order[]>(() => (myId ? cacheGet<Order[]>(myDeliveriesKey("today", myId)) : undefined) ?? []);
   const [failed, setFailed] = useState(false);
-  const [myPickups, setMyPickups] = useState<PickupHistoryRow[]>([]);
+  const [myPickups, setMyPickups] = useState<PickupHistoryRow[]>(
+    () => (myId ? cacheGet<PickupHistoryRow[]>(myPickupsKey("today", myId)) : undefined) ?? [],
+  );
 
   useEffect(() => {
     if (!myId) return;
     let alive = true;
+    // Show this range's last result straight away, then refresh quietly.
+    setRows(cacheGet<Order[]>(myDeliveriesKey(range, myId)) ?? []);
+    setMyPickups(cacheGet<PickupHistoryRow[]>(myPickupsKey(range, myId)) ?? []);
     fetchMyPickupHistory(rangeStart(range))
       .then((r) => {
+        cacheSet(myPickupsKey(range, myId), r);
         if (alive) setMyPickups(r);
       })
       .catch(() => {
@@ -743,6 +759,7 @@ function MyDeliveries({ myId, refreshKey, now }: { myId: string | null; refreshK
       });
     fetchDeliveryRecords(rangeStart(range), myId)
       .then((r) => {
+        cacheSet(myDeliveriesKey(range, myId), r);
         if (!alive) return;
         setRows(r);
         setFailed(false);

@@ -49,16 +49,28 @@ function AdminRevenuePage() {
   const [isLoading, setIsLoading] = useState(() => !hasCache("admin:revenue:30d"));
   const [timeRange, setTimeRange] = useState<"7d" | "30d" | "all">("30d");
   // Refunds paid (credit notes) come off the sales figures on the day they were paid.
-  const [refunds, setRefunds] = useState<Array<{ total_inr: number; issued_at: string }>>([]);
+  type RevenueExtras = {
+    refunds: Array<{ total_inr: number; issued_at: string }>;
+    returnedItems: ReturnedItemRow[];
+    replCost: { count: number; total: number };
+  };
+  const cachedExtras = cacheGet<RevenueExtras>("admin:revenue:extras:30d");
+  const [refunds, setRefunds] = useState<Array<{ total_inr: number; issued_at: string }>>(() => cachedExtras?.refunds ?? []);
   // Items taken back (refunded / exchanged) come off the item sales; free replacements are shown as a cost.
-  const [returnedItems, setReturnedItems] = useState<ReturnedItemRow[]>([]);
-  const [replCost, setReplCost] = useState<{ count: number; total: number }>({ count: 0, total: 0 });
+  const [returnedItems, setReturnedItems] = useState<ReturnedItemRow[]>(() => cachedExtras?.returnedItems ?? []);
+  const [replCost, setReplCost] = useState<{ count: number; total: number }>(() => cachedExtras?.replCost ?? { count: 0, total: 0 });
 
   const fetchRevenueData = async (range: "7d" | "30d" | "all") => {
     // Show this range's last result immediately (if we have one) and refresh it quietly.
     const cached = cacheGet<Order[]>(`admin:revenue:${range}`);
     if (cached) {
       setOrders(cached);
+      const ex = cacheGet<RevenueExtras>(`admin:revenue:extras:${range}`);
+      if (ex) {
+        setRefunds(ex.refunds);
+        setReturnedItems(ex.returnedItems);
+        setReplCost(ex.replCost);
+      }
       setIsLoading(false);
     } else {
       setIsLoading(true);
@@ -89,6 +101,7 @@ function AdminRevenuePage() {
         fetchReturnedItemsSince(sinceIso),
         fetchReplacementCostSince(sinceIso),
       ]);
+      cacheSet(`admin:revenue:extras:${range}`, { refunds: refundRows, returnedItems: returnedRows, replCost: replacements });
       setRefunds(refundRows);
       setReturnedItems(returnedRows);
       setReplCost(replacements);

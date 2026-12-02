@@ -3,6 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Clock, Loader2, PackageCheck, RefreshCw, Timer, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
+import {
+  DELIVERY_WAITING_CACHE_KEY,
+  RETURNS_CACHE_KEY,
+  cacheGet,
+  cacheSet,
+  deliveryRecordsKey,
+  hasCache,
+} from "../../lib/adminCache";
 import { formatINR } from "../../lib/enquiry";
 import {
   RANGE_LABEL,
@@ -43,12 +51,13 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 function DeliveryTrackingPage() {
   const [range, setRange] = useState<RangeKey>("today");
   const [person, setPerson] = useState<string>("all");
-  const [records, setRecords] = useState<Order[]>([]);
-  const [waiting, setWaiting] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Everything starts from what was loaded last time (or the sign-in warm-up) and refreshes quietly.
+  const [records, setRecords] = useState<Order[]>(() => cacheGet<Order[]>(deliveryRecordsKey("today")) ?? []);
+  const [waiting, setWaiting] = useState<Order[]>(() => cacheGet<Order[]>(DELIVERY_WAITING_CACHE_KEY) ?? []);
+  const [loading, setLoading] = useState(() => !hasCache(deliveryRecordsKey("today")));
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [cases, setCases] = useState<ReturnCase[]>([]);
+  const [cases, setCases] = useState<ReturnCase[]>(() => cacheGet<ReturnCase[]>(RETURNS_CACHE_KEY) ?? []);
   const [receiving, setReceiving] = useState<ReturnCase | null>(null);
 
   const load = useCallback(
@@ -56,13 +65,18 @@ function DeliveryTrackingPage() {
       if (!silent) setLoading(true);
       try {
         const [rec, wait] = await Promise.all([fetchDeliveryRecords(rangeStart(range)), fetchWaitingForDelivery()]);
+        cacheSet(deliveryRecordsKey(range), rec);
+        cacheSet(DELIVERY_WAITING_CACHE_KEY, wait);
         setRecords(rec);
         setWaiting(wait);
         setFailed(false);
         // Return pickups: loaded on their own so a problem here never hides the deliveries above.
         fetchReturnCases(300)
-          .then((c) => setCases(c))
-          .catch(() => setCases([]));
+          .then((c) => {
+            cacheSet(RETURNS_CACHE_KEY, c);
+            setCases(c);
+          })
+          .catch(() => undefined);
       } catch (err) {
         console.error("Delivery tracking load error:", err);
         setFailed(true);
@@ -75,8 +89,11 @@ function DeliveryTrackingPage() {
   );
 
   useEffect(() => {
-    void load(false);
-  }, [load]);
+    // Switching range: show that range's last result at once if we have one, then refresh it quietly.
+    const cached = cacheGet<Order[]>(deliveryRecordsKey(range));
+    setRecords(cached ?? []);
+    void load(!!cached);
+  }, [load, range]);
   useOrdersRealtime(() => void load(true));
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30_000);

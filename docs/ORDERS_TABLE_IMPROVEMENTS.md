@@ -170,3 +170,12 @@ Changing the time on a ticket ("Change time", "+5 / +10 / +15 min", or accepting
 - The "Ready in ~X min" / "Delayed by" labels were worked out against a clock that could be up to 30 s old. The clock now refreshes the moment any ready time changes (this also helps the Orders page and Dashboard).
 Files: `src/hooks/useKitchenOrders.ts`, `src/hooks/useNow.ts`.
 Undo: copy `useKitchenOrders.ts.before-instant-time-upgrade` and `useNow.ts.before-instant-time-upgrade` over the originals (same folder).
+
+## Round 12: Deliveries page opens faster (nothing added that costs time)
+Every change here removes work; nothing new runs in the background.
+- Sign-in warm-up (`src/lib/prefetch.ts`): it used to fetch the 200 OLDEST delivery orders with all their items. It now runs the same two small queries the page uses (every open delivery + the 15 most recently handed over), through one shared function `fetchDeliveriesBoard()` in `src/lib/deliveryStats.ts`. The saved copy is now small and current.
+- A return, refund or credit-note change used to reload the whole page (both order queries plus the pickup and refund lookups). Now only the pickup jobs and refund balance reload. Orders are re-fetched only as a safety net when 40 s or more have passed since their last fetch (same 45 s fallback and tab-return refresh as before). Orders still update live as before.
+- New database migration `supabase/migrations/029_deliveries_recent_index.sql` (run it once in the Supabase SQL editor): a small index so "the 15 most recently handed over" no longer reads and sorts every completed order. It covers only completed home deliveries, so it adds almost nothing to writes. Rollback: `supabase/rollbacks/029_rollback_deliveries_recent_index.sql`.
+Not changed: "My deliveries" (delivery staff) still loads the chosen range, up to 1,000 rows.
+Files: `src/routes/admin/deliveries.tsx`, `src/lib/prefetch.ts`, `src/lib/deliveryStats.ts`.
+Undo: copy `deliveries.tsx.before-faster-open-upgrade` and `prefetch.ts.before-faster-open-upgrade` over the originals (same folders), and run the 029 rollback.

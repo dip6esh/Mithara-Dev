@@ -45,6 +45,7 @@ import {
   RANGE_LABEL,
   deliveredAtOf,
   fetchDeliveryRecords,
+  fetchDeliveriesBoard,
   fmtTime,
   formatDuration,
   rangeStart,
@@ -86,22 +87,18 @@ function DeliveriesPage() {
 
   // Orders: two small queries run at the same time (every open home delivery, and only the few most recently
   // handed over), instead of one big query for everything.
+  const lastOrdersLoad = useRef(0);
   const loadOrders = useCallback(
     async (silent = true) => {
       if (!silent) setLoading(true);
-      const base = () => supabase.from("orders").select("*, order_items(*)").eq("delivery_type", "delivery");
-      const [openRes, doneRes] = await Promise.all([
-        base().eq("status", "new").order("created_at", { ascending: true }).limit(100),
-        base().eq("status", "completed").order("updated_at", { ascending: false }).limit(15),
-      ]);
-      const error = openRes.error ?? doneRes.error;
+      lastOrdersLoad.current = Date.now();
+      const { rows: fetched, error } = await fetchDeliveriesBoard();
       if (error) {
         console.error("Deliveries load error:", error);
         if (!silent) toast.error("Could not load deliveries");
       } else {
         // Home delivery only: store-pickup orders never belong on this page.
-        const rows = [...((openRes.data as Order[]) ?? []), ...((doneRes.data as Order[]) ?? [])];
-        setOrders(withSortedItems(rows.filter((o) => o.delivery_type === "delivery")));
+        setOrders(withSortedItems(fetched.filter((o) => o.delivery_type === "delivery")));
       }
       setLoading(false);
     },
@@ -183,7 +180,17 @@ function DeliveriesPage() {
 
   // Returns, refunds and credit notes live in their own tables: refresh when one changes. This also refreshes
   // the page when the tab comes back into view, and every 45 s as a fallback if live updates ever drop.
-  useTablesRealtime(() => void load(true), ["order_returns", "order_refunds", "credit_notes"], 45_000);
+  // A return, refund or credit note only changes the pickup jobs and the refund balance, so only those reload. The
+  // orders themselves already update live (above); they are re-fetched here only as a safety net when it has been
+  // 40 s or more since the last fetch (the 45 s fallback, or coming back to the tab), not on every return change.
+  useTablesRealtime(
+    () => {
+      void loadPickups();
+      if (Date.now() - lastOrdersLoad.current > 40_000) void loadOrders(true);
+    },
+    ["order_returns", "order_refunds", "credit_notes"],
+    45_000,
+  );
   // Only orders the kitchen has ACCEPTED are shown here (Preparing or Ready). A new order nobody has accepted yet
   // stays off this list, so delivery staff are never told it is "being prepared" before the kitchen has said so.
   // Ready orders first (they can go out now), then the oldest waiting.

@@ -22,6 +22,22 @@ const COLS =
   "is_exchange, is_replacement, created_at, updated_at, kitchen_status, ready_at, out_for_delivery_by, out_for_delivery_by_name, " +
   "out_for_delivery_at, delivered_at";
 
+/**
+ * What the Deliveries page lists: every open home delivery, plus only the few most recently handed over.
+ * Two small queries run at the same time (one big "everything" query gets slower with every order ever placed).
+ * Shared by the page and the sign-in warm-up, so both always ask for the same thing.
+ */
+export async function fetchDeliveriesBoard(): Promise<{ rows: Order[]; error: unknown }> {
+  const base = () => supabase.from("orders").select("*, order_items(*)").eq("delivery_type", "delivery");
+  const [openRes, doneRes] = await Promise.all([
+    base().eq("status", "new").order("created_at", { ascending: true }).limit(100),
+    base().eq("status", "completed").order("updated_at", { ascending: false }).limit(15),
+  ]);
+  const error = openRes.error ?? doneRes.error;
+  const rows = [...((openRes.data as Order[]) ?? []), ...((doneRes.data as Order[]) ?? [])];
+  return { rows, error };
+}
+
 /** Every home delivery taken in the range (optionally only one person's), newest first. */
 export async function fetchDeliveryRecords(since: Date, personId?: string): Promise<Order[]> {
   let q = supabase

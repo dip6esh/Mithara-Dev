@@ -13,11 +13,10 @@ import {
   myDeliveriesKey,
   myPickupsKey,
 } from "./adminCache";
-import { fetchDeliveryRecords, fetchWaitingForDelivery, rangeStart } from "./deliveryStats";
+import { fetchDeliveriesBoard, fetchDeliveryRecords, fetchWaitingForDelivery, rangeStart } from "./deliveryStats";
 import { fetchDeliveryBalances, fetchMyPickupHistory, fetchMyRefundBalance, fetchPickupData, fetchReturnCases } from "./returns";
 import { withSortedItems } from "./orderItems";
 import { canAccess, type AppRole } from "./roles";
-import type { Order } from "./types";
 import type { StaffMember } from "./staffApi";
 
 let running = "";
@@ -35,17 +34,12 @@ export async function prefetchForRoles(roles: AppRole[]) {
   const jobs: Array<PromiseLike<unknown>> = [];
 
   if (canAccess(roles, "deliveries") && !hasCache(DELIVERIES_CACHE_KEY)) {
+    // The same two small queries the page itself runs (every open delivery + the few most recently handed over).
+    // The old version here asked for the 200 OLDEST orders, which got heavier and less useful as history grew.
     jobs.push(
-      supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .eq("delivery_type", "delivery")
-        .in("status", ["new", "completed"])
-        .order("created_at", { ascending: true })
-        .limit(200)
-        .then(({ data, error }) => {
-          if (!error && data) cacheSet(DELIVERIES_CACHE_KEY, withSortedItems((data as Order[]).filter((o) => o.delivery_type === "delivery")));
-        }),
+      fetchDeliveriesBoard().then(({ rows, error }) => {
+        if (!error) cacheSet(DELIVERIES_CACHE_KEY, withSortedItems(rows.filter((o) => o.delivery_type === "delivery")));
+      }),
     );
   }
 

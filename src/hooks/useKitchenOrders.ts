@@ -10,6 +10,7 @@ import {
   kitchenStatusOf,
 } from "../lib/kitchen";
 import { markOrdersSeenForTeam } from "../lib/seenOrders";
+import { playLateOrderSound } from "../lib/orderSound";
 import { sortOrderItems } from "../lib/orderItems";
 import type { KitchenStatus, Order, OrderItem } from "../lib/types";
 
@@ -32,6 +33,30 @@ export function useKitchenOrders() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
+
+  /**
+   * Orders the kitchen had already started that were then cancelled. They stay on screen as "CANCELLED · stop
+   * preparing" until the kitchen taps OK, so nobody keeps cooking an order that is gone. (Orders the kitchen had
+   * not touched yet just disappear, as before.)
+   */
+  const [cancelled, setCancelled] = useCachedState<Order[]>("admin:kitchen:cancelled", []);
+  const cancelledRef = useRef(cancelled);
+  cancelledRef.current = cancelled;
+  const startedByKitchen = (o: Order) =>
+    !!o.accepted_at || o.kitchen_status === "preparing" || o.kitchen_status === "ready";
+  const noteCancelled = useCallback(
+    (o: Order | undefined) => {
+      if (!o || !startedByKitchen(o) || cancelledRef.current.some((c) => c.id === o.id)) return;
+      setCancelled((prev) => (prev.some((c) => c.id === o.id) ? prev : [...prev, { ...o, status: "cancelled" }]));
+      toast.error(`Order ${o.order_number} was cancelled. Stop preparing it.`, { duration: 15_000 });
+      playLateOrderSound();
+    },
+    [setCancelled],
+  );
+  const dismissCancelled = useCallback(
+    (id: string) => setCancelled((prev) => prev.filter((c) => c.id !== id)),
+    [setCancelled],
+  );
 
   /**
    * Item ticks the kitchen has just made. While a tick is being saved, and for a few seconds after, this
@@ -106,11 +131,27 @@ export function useKitchenOrders() {
         console.error("Kitchen load error:", error);
         if (!silent) toast.error("Could not load kitchen orders");
       } else {
-        setOrders(reconcile((data as Order[]) ?? []).map(stabilize));
+        const next = reconcile((data as Order[]) ?? []).map(stabilize);
+        // A started order that is no longer open was handed over or cancelled. Only a cancellation needs shouting about,
+        // and only when we missed the live update (e.g. the screen was offline): ask for just those few orders.
+        const nextIds = new Set(next.map((o) => o.id));
+        const before = ordersRef.current;
+        const gone = before.filter((o) => startedByKitchen(o) && !nextIds.has(o.id));
+        setOrders(next);
+        if (gone.length) {
+          void supabase
+            .from("orders")
+            .select("id, status")
+            .in("id", gone.map((o) => o.id))
+            .then(({ data: rows }) => {
+              const dead = new Set(((rows ?? []) as { id: string; status: string }[]).filter((r) => r.status === "cancelled").map((r) => r.id));
+              for (const o of gone) if (dead.has(o.id)) noteCancelled(o);
+            });
+        }
       }
       setLoading(false);
     },
-    [setOrders, reconcile, stabilize],
+    [setOrders, reconcile, stabilize, noteCancelled],
   );
 
   /** One order, with its items: used when realtime reports an order we do not have yet. */
@@ -160,6 +201,9 @@ export function useKitchenOrders() {
             return;
           }
           const row = payload.new as Order;
+          if (row.status === "cancelled") noteCancelled(ordersRef.current.find((o) => o.id === row.id));
+          // Restored after a cancellation: it is a live order again.
+          if (row.status === "new") setCancelled((prev) => (prev.some((c) => c.id === row.id) ? prev.filter((c) => c.id !== row.id) : prev));
           if (row.status !== "new") {
             // Handed over, cancelled, or still awaiting payment: not the kitchen's business.
             setOrders((prev) => (prev.some((o) => o.id === row.id) ? prev.filter((o) => o.id !== row.id) : prev));
@@ -218,7 +262,7 @@ export function useKitchenOrders() {
       document.removeEventListener("visibilitychange", onVisible);
       if (channel) supabase.removeChannel(channel);
     };
-  }, [load, loadOne, setOrders, stabilize, applyTimeGuard]);
+  }, [load, loadOne, setOrders, setCancelled, stabilize, applyTimeGuard, noteCancelled]);
 
   /** Move a ticket to a new kitchen step (e.g. "Start preparing" once the kitchen really begins). Instant on screen; rolls back if it could not be saved. */
   const setStatus = useCallback(
@@ -457,5 +501,5 @@ export function useKitchenOrders() {
     ready: orders.filter((o) => kitchenStatusOf(o) === "ready").length,
   };
 
-  return { orders, counts, loading, busyId, setStatus, acceptOrder, changePrepTime, toggleItem, markAllItems, refresh: () => load(false) };
+  return { orders, cancelled, dismissCancelled, counts, loading, busyId, setStatus, acceptOrder, changePrepTime, toggleItem, markAllItems, refresh: () => load(false) };
 }

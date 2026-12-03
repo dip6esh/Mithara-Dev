@@ -17,7 +17,16 @@ export type MenuItem = {
   weight?: string;
   image?: string;
   imageAlt?: string;
+  /** Set by the live menu when the item is marked Sold out in Admin > Menu. */
+  soldOut?: boolean;
+  /**
+   * Variants (pack sizes, sizes, flavours...) from the live menu: each with its own price and optional photo.
+   * When absent (the built-in menu), the variants are read from the `price` text as before.
+   */
+  variants?: MenuVariant[];
 };
+
+export type MenuVariant = { id: string; label: string; amount: number | null; image?: string; imageAlt?: string };
 
 export type MenuDefaults = {
   dietary?: string[];
@@ -55,7 +64,19 @@ function buildItemSpeech(item: MenuItem): string {
   const tieredMatch = item.price.match(/^(.+?)\s*-\s*(.+)$/);
   let priceSentence: string;
 
-  if (tieredMatch && tieredMatch[1].includes("/") && tieredMatch[2].includes("/")) {
+  if (item.variants && item.variants.length > 0) {
+    const priced = item.variants.filter((v) => v.amount !== null);
+    if (priced.length > 1) {
+      const tiers = priced.map((v) => {
+        const pc = v.label.match(/^(\d+)\s*pc/i);
+        return pc ? `${pc[1]} पीस के लिए ${v.amount} रुपये` : `${cleanForSpeech(v.label)} के लिए ${v.amount} रुपये`;
+      });
+      const last = tiers.pop()!;
+      priceSentence = `यह ${tiers.join(", ")}, और ${last} में मिलता है.`;
+    } else {
+      priceSentence = `इसकी कीमत ${priced[0]?.amount ?? ""} रुपये है.`;
+    }
+  } else if (tieredMatch && tieredMatch[1].includes("/") && tieredMatch[2].includes("/")) {
     const qtys = tieredMatch[1].split("/").map((q) => q.trim().replace(/[^0-9]/g, ""));
     const amounts = tieredMatch[2].split("/").map((a) => a.trim().replace(/[₹,\s]/g, ""));
     const tiers = qtys.map((q, i) => `${q} पीस के लिए ${amounts[i]} रुपये`);
@@ -79,33 +100,85 @@ function buildItemSpeech(item: MenuItem): string {
   return speech;
 }
 
-function PriceDisplay({ price, labelId }: { price: string; labelId: string }) {
-  // Parse tiered prices like "6pc/9pc/12pc/18pc - ₹700/₹975/₹1225/₹1800"
-  const match = price.match(/^(.+?)\s*-\s*(.+)$/);
-  let tiers: { qty: string; amount: string }[] | null = null;
-  if (match && match[1].includes("/") && match[2].includes("/")) {
-    const qtys = match[1].split("/").map((s) => s.trim());
-    const amounts = match[2].split("/").map((s) => s.trim());
-    if (qtys.length === amounts.length) {
-      tiers = qtys.map((qty, i) => ({ qty, amount: amounts[i] }));
+function PriceDisplay({
+  price,
+  labelId,
+  variants,
+  selectedId,
+  onSelect,
+}: {
+  price: string;
+  labelId: string;
+  variants?: MenuVariant[];
+  /** The variant whose photo is showing (only when some variant has a photo). */
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+}) {
+  // Structured variants (live menu) or tiered text like "6pc/9pc/12pc/18pc - ₹700/₹975/₹1225/₹1800" (built-in menu).
+  let tiers: { id: string; qty: string; amount: string; hasImage: boolean }[] | null = null;
+  if (variants && variants.length > 0) {
+    const single = variants.length === 1 && variants[0].id === "std";
+    if (!single) {
+      tiers = variants.map((v) => ({
+        id: v.id,
+        qty: v.label || "Standard",
+        amount: v.amount !== null ? `₹${v.amount}` : "",
+        hasImage: !!v.image,
+      }));
+    } else {
+      price = variants[0].amount !== null ? `₹ ${variants[0].amount}/-` : price;
+    }
+  } else {
+    const match = price.match(/^(.+?)\s*-\s*(.+)$/);
+    if (match && match[1].includes("/") && match[2].includes("/")) {
+      const qtys = match[1].split("/").map((s) => s.trim());
+      const amounts = match[2].split("/").map((s) => s.trim());
+      if (qtys.length === amounts.length) {
+        tiers = qtys.map((qty, i) => ({ id: qty, qty, amount: amounts[i], hasImage: false }));
+      }
     }
   }
 
   if (tiers) {
+    // Tapping a size shows its photo (only offered when at least one size has its own photo).
+    const pickable = !!onSelect && tiers.some((t) => t.hasImage);
     return (
       <ul
         className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
         aria-label={`Price options for ${labelId}`}
       >
-        {tiers.map((t) => (
-          <li
-            key={t.qty}
-            className="inline-flex items-center justify-between sm:justify-start gap-1.5 rounded-full border border-accent/40 bg-background px-3 py-1 text-xs sm:text-sm"
-          >
-            <span className="text-muted-foreground">{t.qty}</span>
-            <span className="font-semibold text-accent">{t.amount}</span>
-          </li>
-        ))}
+        {tiers.map((t) => {
+          const chip = (
+            <>
+              <span className="text-muted-foreground">{t.qty}</span>
+              <span className="font-semibold text-accent">{t.amount}</span>
+            </>
+          );
+          const on = pickable && selectedId === t.id;
+          const base =
+            "inline-flex items-center justify-between sm:justify-start gap-1.5 rounded-full border bg-background px-3 py-1 text-xs sm:text-sm";
+          return (
+            <li key={t.id} className="contents">
+              {pickable ? (
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  title={t.hasImage ? `Show the ${t.qty} photo` : undefined}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelect!(on ? null : t.id);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  className={`${base} cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? "border-accent bg-accent/15 ring-1 ring-accent" : "border-accent/40 hover:border-accent"}`}
+                >
+                  {chip}
+                </button>
+              ) : (
+                <span className={`${base} border-accent/40`}>{chip}</span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     );
   }
@@ -122,7 +195,9 @@ function PriceDisplay({ price, labelId }: { price: string; labelId: string }) {
 
 function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
   const { enabled, speakNow, status } = useVoice();
-  const [previewItem, setPreviewItem] = React.useState<MenuItem | null>(null);
+  const [previewItem, setPreviewItem] = React.useState<{ name: string; description: string; src: string; alt: string } | null>(null);
+  // Which variant's photo each card is showing (by item name). Nothing picked = the item's main photo.
+  const [picked, setPicked] = React.useState<Record<string, string | null>>({});
   // Which card was tapped last, so it can light up right away (before the voice has started).
   const [tappedName, setTappedName] = React.useState<string | null>(null);
   const tapCard = (item: MenuItem) => {
@@ -133,7 +208,11 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
   return (
     <>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
-        {menu.map((item, index) => (
+        {menu.map((item, index) => {
+          const pickedVariant = item.variants?.find((v) => v.id === picked[item.name]);
+          const shownImage = pickedVariant?.image ?? item.image;
+          const shownAlt = pickedVariant?.image ? pickedVariant.imageAlt || `${item.name}, ${pickedVariant.label}` : item.imageAlt || item.name;
+          return (
           <Reveal key={item.name} variant={index % 2 === 0 ? "from-left" : "from-right"} className="flex">
           <Tilt className="flex w-full" max={3}>
           <article
@@ -163,12 +242,12 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
             }
           >
             <div>
-              {item.image && (
+              {shownImage && (
                 <div
                   className="group/img relative mb-4 sm:mb-6 overflow-hidden rounded-2xl border border-border/40 bg-background/30 aspect-[4/3] cursor-pointer"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setPreviewItem(item);
+                    setPreviewItem({ name: item.name, description: item.description, src: shownImage, alt: shownAlt });
                   }}
                   role="button"
                   tabIndex={0}
@@ -177,13 +256,14 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       e.stopPropagation();
-                      setPreviewItem(item);
+                      setPreviewItem({ name: item.name, description: item.description, src: shownImage, alt: shownAlt });
                     }
                   }}
                 >
                   <img
-                    src={item.image}
-                    alt={item.imageAlt || item.name}
+                    key={shownImage}
+                    src={shownImage}
+                    alt={shownAlt}
                     loading="lazy"
                     draggable={false}
                     className="pointer-events-none h-full w-full select-none object-cover transition-transform duration-500 ease-out group-hover/img:scale-105 [-webkit-touch-callout:none] [-webkit-user-drag:none]"
@@ -198,7 +278,13 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
               <h3 id={`menu-item-${index}-name`} className="font-serif text-2xl text-foreground">
                 {item.name}
               </h3>
-              <PriceDisplay price={item.price} labelId={item.name} />
+              <PriceDisplay
+                price={item.price}
+                labelId={item.name}
+                variants={item.variants}
+                selectedId={picked[item.name] ?? null}
+                onSelect={(id) => setPicked((cur) => ({ ...cur, [item.name]: id }))}
+              />
               <p className="mt-3 text-muted-foreground">{item.description}</p>
             </div>
 
@@ -229,12 +315,19 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
             {/* Add-to-enquiry icon: bottom-right corner of the card. It lives in its own footer row, and the
                 card is a flex column, so it lines up at the same spot on every card in a row. */}
             <div className="mt-5 flex justify-end">
-              <EnquiryControl name={item.name} price={item.price} category={category} />
+              {item.soldOut ? (
+                <span className="inline-flex items-center rounded-full border border-border/70 bg-background/60 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+                  Sold out today
+                </span>
+              ) : (
+                <EnquiryControl name={item.name} price={item.price} category={category} variants={item.variants} />
+              )}
             </div>
           </article>
           </Tilt>
           </Reveal>
-        ))}
+          );
+        })}
       </div>
 
       <Dialog open={!!previewItem} onOpenChange={(open) => !open && setPreviewItem(null)}>
@@ -249,11 +342,11 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
               </DialogDescription>
             )}
           </DialogHeader>
-          {previewItem?.image && (
+          {previewItem?.src && (
             <div className="mt-4 overflow-hidden rounded-2xl border border-border/40 bg-background/40">
               <img
-                src={previewItem.image}
-                alt={previewItem.imageAlt || previewItem.name}
+                src={previewItem.src}
+                alt={previewItem.alt}
                 className="mx-auto max-h-[60vh] sm:max-h-[70vh] w-full object-contain"
               />
             </div>
@@ -276,6 +369,7 @@ export function ProductDetail({
   menu,
   menuDefaults,
   menuNotes,
+  menuLoading = false,
 }: {
   title: string;
   image: string;
@@ -289,6 +383,8 @@ export function ProductDetail({
   menu?: MenuItem[];
   menuDefaults?: MenuDefaults;
   menuNotes?: string[];
+  /** The live menu is still being fetched: show placeholders in the menu section. */
+  menuLoading?: boolean;
 }) {
   return (
     <article className="overflow-hidden">
@@ -365,7 +461,22 @@ export function ProductDetail({
         </section>
       )}
 
-      {menu && menu.length > 0 && (
+      {menuLoading && (
+        <section className="bg-[#282345] py-12 md:py-20" aria-labelledby="menu-heading" aria-busy="true">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <h2 id="menu-heading" className="scroll-mt-24 font-serif text-4xl font-light text-foreground sm:text-6xl">
+              Menu
+            </h2>
+            <div className="mt-6 grid gap-6 md:grid-cols-2" role="status" aria-label="Loading the menu">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-64 animate-pulse rounded-3xl border border-border/60 bg-[#302844]/70" />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {!menuLoading && menu && menu.length > 0 && (
         <section className="bg-[#282345] py-12 md:py-20" aria-labelledby="menu-heading">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <h2 id="menu-heading" className="scroll-mt-24 font-serif text-4xl font-light text-foreground sm:text-6xl">

@@ -117,7 +117,7 @@ const AGE_CLASS: Record<AgeTone, string> = {
 };
 
 function KitchenPage() {
-  const { orders, counts, loading, busyId, setStatus, acceptOrder, changePrepTime, toggleItem, markAllItems, refresh } =
+  const { orders, cancelled, dismissCancelled, counts, loading, busyId, setStatus, acceptOrder, changePrepTime, toggleItem, markAllItems, refresh } =
     useKitchenOrders();
   const [tab, setTab] = useState<KitchenStatus>("new");
   // Re-draw the timers every 30 s and at the exact moment an order's ready time passes (no data is fetched for this).
@@ -166,6 +166,36 @@ function KitchenPage() {
           </button>
         </div>
       </div>
+
+      {/* Orders the kitchen had started that were then cancelled: shown until someone taps OK, so nobody keeps cooking them */}
+      {cancelled.length > 0 && (
+        <div className="space-y-2 lg:shrink-0" role="alert">
+          {cancelled.map((c) => (
+            <div
+              key={c.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-rose-500 bg-rose-500/10 px-4 py-3"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-rose-700">Cancelled · stop preparing</p>
+                <p className="mt-0.5 font-mono text-lg font-bold text-foreground">
+                  {c.order_number}
+                  <span className="ml-2 font-sans text-sm font-medium text-muted-foreground">{c.customer_name}</span>
+                </p>
+                <p className="mt-0.5 text-sm text-foreground">
+                  {(c.order_items ?? []).map((i) => `${i.name} × ${i.qty}`).join(", ") || "No items"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => dismissCancelled(c.id)}
+                className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-rose-500"
+              >
+                OK, got it
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Mobile / tablet: one column at a time */}
       <div className="grid grid-cols-3 gap-2 lg:hidden" role="tablist" aria-label="Kitchen stage">

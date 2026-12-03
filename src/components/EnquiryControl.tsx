@@ -15,19 +15,30 @@ import { formatINR, makeKey, parsePricing } from "../lib/enquiry";
  *    where the visitor sets the quantity (for each pack size) and can open the cart.
  * A small badge on the icon shows how many pieces of this item are in the cart.
  */
+export type VariantOption = { id: string; label: string; amount: number | null; image?: string };
+
 export function EnquiryControl({
   name,
   price,
   category,
+  variants,
   className = "",
 }: {
   name: string;
   price: string;
   category: string;
+  /** Structured variants from the live menu. When given they are used as they are; otherwise the price text is read. */
+  variants?: VariantOption[];
   className?: string;
 }) {
   const { getQty, addLine, setQty, setOpen, storeClosed, storeClosedReason } = useEnquiry();
-  const pricing = React.useMemo(() => parsePricing(price), [price]);
+  const pricing = React.useMemo(() => {
+    if (variants && variants.length > 0) {
+      const single = variants.length === 1 && variants[0].id === "std";
+      return { tiered: !single, options: variants.map((v) => ({ id: v.id, label: v.label, amount: v.amount, image: v.image })) };
+    }
+    return { ...parsePricing(price), options: parsePricing(price).options.map((o) => ({ ...o, image: undefined as string | undefined })) };
+  }, [price, variants]);
   const [popOpen, setPopOpen] = React.useState(false);
 
   const rows = pricing.options.map((o) => {
@@ -64,7 +75,7 @@ export function EnquiryControl({
       : total > 0
       ? `${name}: ${total} in your cart. Change quantity`
       : pricing.tiered
-        ? `Choose a pack size and add ${name} to cart`
+        ? `Choose an option and add ${name} to cart`
         : `Add ${name} to cart`;
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -130,7 +141,7 @@ export function EnquiryControl({
           <p className="font-serif text-lg leading-snug">{name}</p>
           {pricing.tiered && (
             <p className="mt-0.5 text-xs uppercase tracking-[0.2em] text-muted-foreground">
-              Choose pack size and quantity
+              Choose an option and quantity
             </p>
           )}
 
@@ -145,7 +156,15 @@ export function EnquiryControl({
               const rowLabel = r.option.label ? `${name}, ${r.option.label}` : name;
               return (
                 <li key={r.option.id} className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
+                  {r.option.image && (
+                    <img
+                      src={r.option.image}
+                      alt=""
+                      loading="lazy"
+                      className="h-11 w-11 shrink-0 rounded-lg border border-border/50 object-cover"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-foreground">{r.option.label || "Quantity"}</p>
                     {r.option.amount != null && (
                       <p className="text-xs text-muted-foreground">{formatINR(r.option.amount)}</p>

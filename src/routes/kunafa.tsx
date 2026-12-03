@@ -14,6 +14,7 @@ import caramelKunafaImg from "../assets/kunafa/caramel-kunafa.jpg";
 import rabdiKunafaImg from "../assets/kunafa/rabdi-kunafa.jpg";
 import { ProductDetail } from "../components/ProductDetail";
 import type { MenuItem } from "../components/ProductDetail";
+import { useWebsiteMenu } from "../lib/liveMenu";
 
 export const Route = createFileRoute("/kunafa")({
   head: () => ({
@@ -366,6 +367,7 @@ const MENU: MenuItem[] = [
 ];
 
 function KunafaPage() {
+  const live = useWebsiteMenu("kunafa", { menu: MENU, defaults: MENU_DEFAULTS });
   return (
     <ProductDetail
       title="Kunafa"
@@ -375,8 +377,9 @@ function KunafaPage() {
       subtitle="Golden. Crisp. Molten."
       description="Kunafa is our signature dessert. Threads of kataifi pastry, baked golden, hiding a warm center that pulls into long, glistening strands when you cut it."
       care="Best served warm. Heat 8–10 minutes at 150°C, or 30 seconds in the microwave. Refrigerate up to 3 days; freeze unbaked up to 1 month."
-      menu={MENU}
-      menuDefaults={MENU_DEFAULTS}
+      menu={live.menu}
+      menuDefaults={live.defaults}
+      menuLoading={live.loading}
       menuNotes={[
         "All Kunafa variations contain sugar syrup and Kesar strains.",
         "Customers with specific dietary restrictions or allergies should inform the chef or the outlet manager. While we take great care, our kitchen handles nuts, dairy, and gluten.",

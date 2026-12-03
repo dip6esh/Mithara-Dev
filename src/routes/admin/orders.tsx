@@ -35,6 +35,14 @@ import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { OrderProgress } from "../../components/admin/OrderProgress";
 import { describeAction, type PendingAction } from "../../lib/orderActions";
+import {
+  CANCEL_REASON_LABEL,
+  REFUND_METHOD_LABEL,
+  cancelledPaymentChip,
+  fetchCancellationMap,
+  type Cancellation,
+} from "../../lib/cancellations";
+import { CancelOrderDialog, PayRefundDialog } from "../../components/admin/CancelDialogs";
 import { useAuth } from "../../lib/auth";
 import { canAccess, canReverseOrders } from "../../lib/roles";
 import { withSortedItems } from "../../lib/orderItems";
@@ -148,6 +156,27 @@ const TIMING_CLASS: Record<TimingTone, string> = {
 
 type TimingLine = { text: string; tone: TimingTone };
 
+/**
+ * Food status: ONE plain word for where an order is, used by the table row and the details panel so they never
+ * disagree. Not accepted · Accepted · Preparing · Ready · Handed over · Cancelled · Waiting for payment.
+ * A not-yet-accepted order also shows how long it has been waiting, turning red after 15 minutes.
+ */
+function foodStatusOf(o: Order, now: number): { label: string; className: string } {
+  if (o.status === "cancelled") return { label: "Cancelled", className: STATUS_BADGE.cancelled };
+  if (o.status === "completed") return { label: "Handed over", className: STATUS_BADGE.completed };
+  if (o.status === "pending_payment") return { label: "Waiting for payment", className: STATUS_BADGE.pending_payment };
+  if (isReadyForDispatch(o)) return { label: readyLabel(o), className: TONE.success };
+  if (o.kitchen_status === "preparing") return { label: "Preparing", className: TONE.neutral };
+  if (o.accepted_at) return { label: "Accepted", className: TONE.neutral };
+  // Older databases (before migration 027) have no accepted_at column at all: keep the plain old wording.
+  if (!("accepted_at" in o)) return { label: STATUS_LABEL.new, className: STATUS_BADGE.new };
+  const waited = Math.max(1, Math.ceil((now - new Date(o.created_at).getTime()) / 60000));
+  return {
+    label: `Not accepted · ${fmtMins(waited)}`,
+    className: waited >= 15 ? TONE.danger : "bg-amber-500/15 text-amber-300 border border-amber-500/30",
+  };
+}
+
 /** The kitchen's preparation timing as one or two short lines (empty when nothing applies). */
 function prepTimingOf(o: Order, now: number): TimingLine[] {
   if (o.status === "completed") {
@@ -158,14 +187,9 @@ function prepTimingOf(o: Order, now: number): TimingLine[] {
   if (isReadyForDispatch(o)) {
     return [{ text: o.ready_at ? `Ready since ${fmtClock(o.ready_at)}` : "Ready", tone: "ok" }];
   }
-  // Older databases (before migration 027) have no accepted_at column at all: say nothing rather than guess.
-  if ("accepted_at" in o && !o.accepted_at) {
-    const waited = (now - new Date(o.created_at).getTime()) / 60000;
-    return [
-      { text: "Waiting for kitchen", tone: waited >= 15 ? "late" : "warn" },
-      { text: `${fmtMins(Math.max(1, Math.ceil(waited)))} since ordered`, tone: "muted" },
-    ];
-  }
+  // Not accepted yet: there is no preparation time, so this column stays empty. (How long the order has been
+  // waiting is shown in the Food status badge.) Older databases without accepted_at also say nothing here.
+  if ("accepted_at" in o && !o.accepted_at && o.kitchen_status !== "preparing") return [];
   if (o.ready_by) {
     const left = (new Date(o.ready_by).getTime() - now) / 60000;
     if (left > 0) {
@@ -309,9 +333,8 @@ function KitchenProgressCell({ order }: { order: Order }) {
   const dash = <span className="text-neutral-600">—</span>;
   if (order.status !== "new" || isReadyForDispatch(order)) return dash;
 
-  if ("accepted_at" in order && !order.accepted_at) {
-    return <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-300">Not accepted yet</div>;
-  }
+  // Not accepted yet: nothing is being prepared, so no item count (the Food status badge says "Not accepted").
+  if ("accepted_at" in order && !order.accepted_at && order.kitchen_status !== "preparing") return dash;
 
   const p = itemProgress(order);
   if (p.tracked) {
@@ -339,6 +362,10 @@ function AdminOrdersPage() {
   const [invoiceMap, setInvoiceMap] = useCachedState<Record<string, InvoiceSummary>>("admin:orders:invoices", {});
   /** What has happened to each order's returns / refunds / replacements, shown as badges next to its status. */
   const [returnMap, setReturnMap] = useCachedState<Record<string, OrderReturnSummary>>("admin:orders:returns", {});
+  // Why each recent order was cancelled and where its refund stands (one small query, read with the orders).
+  const [cancelMap, setCancelMap] = useCachedState<Record<string, Cancellation>>("admin:orders:cancellations", {});
+  const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
+  const [refundTarget, setRefundTarget] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(() => !hasCache("admin:orders:list"));
   // Order history is never dropped: we load the newest PAGE_SIZE orders and the admin can keep
   // loading older ones. `limitRef` makes live refreshes keep everything already loaded.
@@ -397,6 +424,7 @@ function AdminOrdersPage() {
       setOrders(withSortedItems(page));
       // Refunds / replacements / exchanges change in their own tables, so read them alongside the orders.
       fetchReturnSummaries().then(setReturnMap).catch(() => undefined);
+      fetchCancellationMap().then(setCancelMap).catch(() => undefined);
       const paidIds = page.filter((o) => o.payment_status === "paid" && o.status !== "cancelled").map((o) => o.id);
       fetchInvoiceMap(paidIds).then(async (map) => {
         setInvoiceMap(map);
@@ -575,6 +603,15 @@ function AdminOrdersPage() {
     const reversing = ["cancel", "restore", "undo_payment", "undo_handover"].includes(action.kind);
     if (reversing && !canReverse) {
       toast.error("Please ask a manager to do this.");
+      return;
+    }
+    // Cancelling has its own box: reason, food already made, and what happens to money already paid.
+    if (action.kind === "cancel") {
+      setCancelTarget(action.order);
+      return;
+    }
+    if (action.kind === "restore" && cancelMap[action.order.id]?.refund_status === "paid") {
+      toast.error("The refund for this order was already paid, so it can't be restored. Create a new order instead.");
       return;
     }
     setPendingAction(action);
@@ -921,11 +958,12 @@ function AdminOrdersPage() {
                             const pay = paymentSummary(order);
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
                             // Status only: paid or not. HOW it is paid is in the next column.
-                            const label = outcome ? outcome.paymentLabel : pay.tone === "paid" ? "Paid" : pay.label;
+                            const cx = cancelledPaymentChip(order, cancelMap[order.id]);
+                            const label = cx ? cx.label : outcome ? outcome.paymentLabel : pay.tone === "paid" ? "Paid" : pay.label;
                             return (
                               <>
                                 <span
-                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]}`}
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${cx ? (cx.tone === "danger" ? TONE.danger : TONE.neutral) : outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]}`}
                                 >
                                   {label}
                                 </span>
@@ -953,22 +991,16 @@ function AdminOrdersPage() {
                         <td className="whitespace-nowrap py-3 px-3">
                           {(() => {
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
+                            const food = foodStatusOf(order, now);
                             return (
                               <span
-                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : STATUS_BADGE[order.status]}`}
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : food.className}`}
                               >
-                                {outcome ? outcome.statusLabel : STATUS_LABEL[order.status]}
+                                {!outcome && ready && <PackageCheck className="h-3 w-3" aria-hidden="true" />}
+                                {outcome ? outcome.statusLabel : food.label}
                               </span>
                             );
                           })()}
-                          {ready && (
-                            <div className="mt-1.5">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#059669] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                                <PackageCheck className="h-3 w-3" aria-hidden="true" />
-                                {readyLabel(order)}
-                              </span>
-                            </div>
-                          )}
                           {returnBadgesOf(returnMap[order.id]).length > 0 && (
                             <div className="mt-1.5 flex flex-wrap gap-1">
                               {returnBadgesOf(returnMap[order.id]).map((b) => (
@@ -1049,26 +1081,9 @@ function AdminOrdersPage() {
           const totalQty = (o.order_items ?? []).reduce((n, i) => n + i.qty, 0);
 
           // Food status: one plain word for where the order is.
-          const foodLabel = outcome
-            ? outcome.statusLabel
-            : o.status === "cancelled"
-              ? "Cancelled"
-              : o.status === "completed"
-                ? "Handed over"
-                : o.status === "pending_payment"
-                  ? "Waiting for payment"
-                  : o.kitchen_status === "ready"
-                    ? "Ready"
-                    : o.kitchen_status === "preparing"
-                      ? "Preparing"
-                      : o.accepted_at
-                        ? "Accepted"
-                        : "Order received";
-          const foodClass = outcome
-            ? OUTCOME_CLASS[outcome.tone]
-            : o.status === "new" && o.kitchen_status === "ready"
-              ? TONE.success
-              : STATUS_BADGE[o.status];
+          const food = foodStatusOf(o, now);
+          const foodLabel = outcome ? outcome.statusLabel : food.label;
+          const foodClass = outcome ? OUTCOME_CLASS[outcome.tone] : food.className;
           const kitchenText =
             o.status === "completed"
               ? "Done"
@@ -1078,8 +1093,10 @@ function AdminOrdersPage() {
                   ? "Preparing"
                   : o.accepted_at
                     ? "Accepted"
-                    : "Waiting for the kitchen";
+                    : "Not accepted yet";
           const eta = o.status === "new" && !kitchenReady ? etaLabel(o, now) : null;
+          const cancel = cancelMap[o.id];
+          const cx = cancelledPaymentChip(o, cancel);
 
           // The one thing to do next (or a short line saying what is happening).
           const nextStep = (() => {
@@ -1181,9 +1198,66 @@ function AdminOrdersPage() {
               );
             }
             if (o.status === "cancelled") {
+              const amount = cancel?.amount_paid_inr ?? o.total_inr;
+              const money = "₹" + amount.toLocaleString("en-IN");
+              const refundDone = cancel?.refund_status === "paid";
+              const waText = refundDone
+                ? `Hi ${o.customer_name}, your Mithara order ${o.order_number} was cancelled. Your refund of ${money} has been sent${cancel?.refund_method ? ` by ${REFUND_METHOD_LABEL[cancel.refund_method]}` : ""}. Sorry for the trouble.`
+                : paid
+                  ? `Hi ${o.customer_name}, your Mithara order ${o.order_number} was cancelled. Your refund of ${money} will be sent to you shortly. Sorry for the trouble.`
+                  : `Hi ${o.customer_name}, your Mithara order ${o.order_number} was cancelled. Sorry for the trouble.`;
               return (
-                <section className="rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4">
-                  <p className="text-sm text-neutral-300">This order was cancelled and does not count as a sale.</p>
+                <section className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4">
+                  <div>
+                    <p className="text-sm font-semibold text-neutral-100">
+                      Cancelled{cancel ? ` · ${CANCEL_REASON_LABEL[cancel.reason]}` : ""}
+                    </p>
+                    {cancel?.note && <p className="mt-0.5 text-sm text-neutral-300">{cancel.note}</p>}
+                    <p className="mt-0.5 text-xs text-neutral-400">
+                      {cancel
+                        ? `${cancel.cancelled_by_name ? `By ${cancel.cancelled_by_name} · ` : ""}${fmtDateTime(cancel.cancelled_at)}`
+                        : "Cancelled before reasons were recorded."}
+                      {cancel?.food_made ? " · Food was already made, not returned to stock." : ""}
+                    </p>
+                  </div>
+                  {paid ? (
+                    refundDone ? (
+                      <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 px-3 py-2 text-sm text-neutral-200">
+                        Refunded {money}
+                        {cancel?.refund_method ? ` by ${REFUND_METHOD_LABEL[cancel.refund_method]}` : ""}
+                        {cancel?.refund_reference ? ` · Ref ${cancel.refund_reference}` : ""}
+                        <span className="block text-xs text-neutral-400">
+                          {cancel?.refund_paid_by_name ? `By ${cancel.refund_paid_by_name} · ` : ""}
+                          {cancel?.refund_paid_at ? fmtDateTime(cancel.refund_paid_at) : ""}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2">
+                        <p className="text-sm text-rose-200">
+                          {cancel ? `Refund due: ${money}. Not paid back yet.` : `Refund not recorded. ${money} was paid.`}
+                        </p>
+                        {canRefund && (
+                          <button
+                            disabled={isUpdatingOrder}
+                            onClick={() => setRefundTarget(o)}
+                            className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-gold-foreground hover:bg-amber-400 disabled:opacity-60"
+                          >
+                            Record refund
+                          </button>
+                        )}
+                      </div>
+                    )
+                  ) : (
+                    <p className="text-xs text-neutral-400">Nothing was paid, so there is no refund.</p>
+                  )}
+                  <a
+                    href={`https://wa.me/${o.customer_phone.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(waText)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 hover:border-neutral-600 hover:text-neutral-100"
+                  >
+                    Message customer on WhatsApp
+                  </a>
                 </section>
               );
             }
@@ -1214,10 +1288,10 @@ function AdminOrdersPage() {
                     <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${foodClass}`}>{foodLabel}</span>
                     <span
                       className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                        outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]
+                        cx ? (cx.tone === "danger" ? TONE.danger : TONE.neutral) : outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]
                       }`}
                     >
-                      {outcome ? outcome.paymentLabel : pay.label}
+                      {cx ? cx.label : outcome ? outcome.paymentLabel : pay.label}
                     </span>
                     {badges.map((b) => (
                       <span
@@ -1355,9 +1429,11 @@ function AdminOrdersPage() {
                   title="Payment"
                   right={
                     <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${PAYMENT_TONE_CLASS[pay.tone]}`}
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        cx ? (cx.tone === "danger" ? TONE.danger : TONE.neutral) : PAYMENT_TONE_CLASS[pay.tone]
+                      }`}
                     >
-                      {pay.label}
+                      {cx ? cx.label : pay.label}
                     </span>
                   }
                 >
@@ -1610,6 +1686,31 @@ function AdminOrdersPage() {
           onDone={() => {
             setExchangeCase(null);
             setSelectedOrder(null);
+            fetchOrders(true);
+          }}
+        />
+      )}
+
+      {cancelTarget && (
+        <CancelOrderDialog
+          order={cancelTarget}
+          hasInvoice={!!invoiceMap[cancelTarget.id]}
+          onClose={() => setCancelTarget(null)}
+          onDone={() => {
+            setCancelTarget(null);
+            setSelectedOrder(null);
+            fetchOrders(true);
+          }}
+        />
+      )}
+
+      {refundTarget && (
+        <PayRefundDialog
+          order={refundTarget}
+          amount={cancelMap[refundTarget.id]?.amount_paid_inr ?? refundTarget.total_inr}
+          onClose={() => setRefundTarget(null)}
+          onDone={() => {
+            setRefundTarget(null);
             fetchOrders(true);
           }}
         />

@@ -199,3 +199,18 @@ Undo: copy `orders.tsx.before-details-popup-upgrade` over `orders.tsx` (same fol
 The line "Waiting for the kitchen" was too vague (it covered three different situations). It now says the real state: "Kitchen hasn't accepted this order yet", "Accepted · ready by 4:04 am", or "Being prepared · ready by 4:04 am". The lines for Ready ("Ready · waiting for a delivery person") and Out for delivery are unchanged.
 File: `src/routes/admin/orders.tsx`.
 Undo: copy `orders.tsx.before-delivery-line-upgrade` over `orders.tsx` (same folder).
+
+## Round 15: proper order cancellation (reason, refund, kitchen and delivery alerts)
+Before, "Cancel order" only changed the status. Now:
+- Cancel box (Owner / Manager): pick a reason (customer changed mind, kitchen can't make it, item out of stock, payment problem, duplicate order, other) plus an optional note. If the kitchen had started, tick "The food was already made" to keep those items out of stock. If the customer had PAID, choose Refund now (cash / UPI / bank transfer / card + optional reference) or Refund later. The box lists what will happen before you confirm.
+- Refund tracking: a paid order that is cancelled shows "Refund due" (red) until the refund is recorded with "Record refund" (Owner, Manager, Counter) in the order popup; afterwards it shows "Refunded" with method, reference, who and when. Orders cancelled before this feature show "Refund not recorded" and can be recorded the same way.
+- Order popup for a cancelled order: reason, note, who and when, refund status, and a "Message customer on WhatsApp" button with the message already written.
+- Invoice: unchanged on purpose. The invoice stays on record, marked Cancelled, and no credit note is issued (Revenue already leaves cancelled orders out, so a credit note would subtract the sale twice). Check with your accountant whether a paid, cancelled order needs a credit note.
+- Restore: a cancelled order whose refund is already paid cannot be restored (it would double-count the money); a pending refund is simply voided when the order is restored.
+- Kitchen Display: if the kitchen had already accepted or started the order, a red "CANCELLED · stop preparing" banner (with a sound) stays on screen until someone taps "OK, got it". Orders the kitchen had not touched just disappear as before. If the screen was offline when the cancel happened, the banner appears as soon as it reconnects.
+- Deliveries: a delivery person who had taken the order gets "cancelled, bring it back, nothing to collect" (with a sound); others just see "Order X was cancelled".
+- Database: run `supabase/migrations/033_order_cancellation.sql` once in the Supabase SQL editor. It adds the `order_cancellations` table, the `cancel_order` and `pay_cancellation_refund` functions, the restore guard, the "food already made" stock rule, and lets the Kitchen role see orders cancelled in the last 3 hours (so its screen can show the banner). Rollback: `supabase/rollbacks/033_rollback_order_cancellation.sql`.
+- Not included: the customer's own account page does not show cancellation or refund status yet.
+Files: `src/lib/cancellations.ts`, `src/components/admin/CancelDialogs.tsx` (new); `src/routes/admin/orders.tsx`, `kitchen.tsx`, `deliveries.tsx`, `src/hooks/useKitchenOrders.ts`.
+Undo: copy each `*.before-cancellation-upgrade` file over its original (same folder), delete the two new files, and run the 033 rollback.
+- Stock on restore: if a cancelled order is restored after "The food was already made" was ticked, the items are not taken out of stock a second time (they were never given back).

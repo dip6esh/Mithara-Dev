@@ -1,0 +1,203 @@
+import { useState } from "react";
+import { ImageIcon, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { uploadMenuImage } from "../../lib/menuImages";
+import { variantIdOf } from "../../lib/menuCsv";
+
+/** One variant (pack size, size, flavour...) of a menu item, as edited on the item form. */
+export type EditVariant = {
+  /** Stable key for the row on screen. */
+  key: string;
+  /** Database id of an existing variant; empty for a row that has not been saved yet. */
+  id?: string;
+  /** The variant id already saved for this row (kept when the item has just one price). */
+  variantId?: string;
+  label: string;
+  /** Kept as text while typing. */
+  price: string;
+  image_url: string;
+  is_available: boolean;
+};
+
+let counter = 0;
+export const newVariantKey = () => `v${Date.now().toString(36)}${counter++}`;
+export const blankVariant = (over: Partial<EditVariant> = {}): EditVariant => ({
+  key: newVariantKey(),
+  label: "",
+  price: "",
+  image_url: "",
+  is_available: true,
+  ...over,
+});
+
+export type VariantProblem = string | null;
+
+/** What is wrong with the list, in plain words, or null when it can be saved. */
+export function checkVariants(rows: EditVariant[]): VariantProblem {
+  if (rows.length === 0) return "Add at least one price.";
+  const single = rows.length === 1;
+  const ids = new Set<string>();
+  for (const [i, r] of rows.entries()) {
+    const where = single ? "The price" : `Variant ${i + 1}`;
+    const price = Number(r.price);
+    if (r.price.trim() === "" || !Number.isInteger(price) || price <= 0) return `${where} must be a whole rupee amount above 0.`;
+    if (!single) {
+      if (!r.label.trim()) return `Variant ${i + 1} needs a name (for example 6 pc).`;
+      const id = variantIdOf(r.label);
+      if (ids.has(id)) return `"${r.label.trim()}" is used twice. Give each variant a different name.`;
+      ids.add(id);
+    }
+  }
+  if (!rows.some((r) => r.is_available)) return "At least one variant must be available.";
+  return null;
+}
+
+/**
+ * Prices and photos for an item. One row = a plain price. Several rows = variants, each with its own name,
+ * price and photo (any number, for any item). A variant without a photo shows the item's main photo on the website.
+ */
+export function VariantEditor({
+  rows,
+  onChange,
+  folder,
+  baseName,
+  loading,
+}: {
+  rows: EditVariant[];
+  onChange: (next: EditVariant[]) => void;
+  /** Storage folder (the category) and a name to build photo file names from. */
+  folder: string;
+  baseName: string;
+  loading?: boolean;
+}) {
+  const [uploading, setUploading] = useState<string | null>(null);
+  const single = rows.length === 1;
+
+  const patch = (key: string, over: Partial<EditVariant>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...over } : r)));
+
+  const upload = async (r: EditVariant, file: File | undefined) => {
+    if (!file) return;
+    setUploading(r.key);
+    try {
+      const url = await uploadMenuImage(file, folder || "menu", `${baseName || "item"}-${variantIdOf(r.label) || "std"}`);
+      patch(r.key, { image_url: url });
+      toast.success("Photo uploaded. Save the item to use it.");
+    } catch (e: any) {
+      toast.error(e?.message || "Could not upload the photo");
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-950 p-3 text-xs text-neutral-400">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading prices…
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-xs font-medium text-neutral-300">
+          {single ? "Price *" : "Variants and prices *"}
+        </label>
+        <button
+          type="button"
+          onClick={() => onChange([...rows, blankVariant()])}
+          className="inline-flex items-center gap-1 rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1 text-[11px] font-medium text-neutral-200 hover:border-amber-500/50 hover:text-amber-300"
+        >
+          <Plus className="h-3.5 w-3.5" /> Add variant
+        </button>
+      </div>
+
+      <ul className="space-y-2">
+        {rows.map((r, i) => (
+          <li key={r.key} className="rounded-xl border border-neutral-800 bg-neutral-950 p-2.5">
+            <div className="flex items-center gap-2.5">
+              {!single && (
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900">
+                  {r.image_url ? <img src={r.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon className="h-5 w-5 text-neutral-600" />}
+                </div>
+              )}
+              {!single && (
+                <input
+                  type="text"
+                  value={r.label}
+                  onChange={(e) => patch(r.key, { label: e.target.value })}
+                  placeholder="Name, e.g. 6 pc"
+                  aria-label={`Variant ${i + 1} name`}
+                  className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-900 p-2 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
+                />
+              )}
+              <div className={`relative ${single ? "w-40" : "w-28"} shrink-0`}>
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-neutral-500">₹</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={r.price}
+                  onChange={(e) => patch(r.key, { price: e.target.value.replace(/[^\d]/g, "") })}
+                  placeholder="Price"
+                  aria-label={single ? "Price" : `Variant ${i + 1} price`}
+                  className="w-full rounded-lg border border-neutral-800 bg-neutral-900 p-2 pl-6 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              {!single && (
+                <button
+                  type="button"
+                  onClick={() => onChange(rows.filter((x) => x.key !== r.key))}
+                  aria-label={`Remove variant ${i + 1}`}
+                  className="shrink-0 rounded-lg p-2 text-neutral-500 hover:bg-rose-500/10 hover:text-rose-400"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {!single && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-[3.625rem]">
+                <label
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-neutral-200 hover:border-amber-500/50 hover:text-amber-300 ${uploading === r.key ? "pointer-events-none opacity-60" : ""}`}
+                >
+                  {uploading === r.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                  {r.image_url ? "Replace photo" : "Upload photo"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      void upload(r, f);
+                    }}
+                  />
+                </label>
+                {r.image_url && (
+                  <button type="button" onClick={() => patch(r.key, { image_url: "" })} className="text-[11px] text-neutral-400 hover:text-rose-300">
+                    Remove photo
+                  </button>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-neutral-300">
+                  <input
+                    type="checkbox"
+                    checked={r.is_available}
+                    onChange={(e) => patch(r.key, { is_available: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-amber-400"
+                  />
+                  Available to order
+                </label>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <p className="text-[11px] text-neutral-500">
+        {single
+          ? "One price for the whole item. Use Add variant for pack sizes, sizes or flavours, each with its own price and photo."
+          : "Customers see each variant with its price. A variant without a photo shows the item's main photo. These prices are what checkout charges."}
+      </p>
+    </div>
+  );
+}

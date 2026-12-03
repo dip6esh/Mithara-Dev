@@ -8,6 +8,7 @@ import nutellaNestImg from "../assets/baklava/nutella-nest.jpg";
 import roseBaklavaImg from "../assets/baklava/rose-baklava.jpg";
 import { ProductDetail } from "../components/ProductDetail";
 import type { MenuItem } from "../components/ProductDetail";
+import { useWebsiteMenu } from "../lib/liveMenu";
 
 export const Route = createFileRoute("/baklava")({
   head: () => ({
@@ -242,6 +243,7 @@ const MENU: MenuItem[] = [
 ];
 
 function BaklavaPage() {
+  const live = useWebsiteMenu("baklava", { menu: MENU, defaults: MENU_DEFAULTS });
   return (
     <ProductDetail
       title="Baklava"
@@ -251,8 +253,9 @@ function BaklavaPage() {
       subtitle="Layered. Honeyed. Patient."
       description="Our baklava is a study in patience. Forty paper-thin layers of phyllo, brushed with clarified butter, baked to a deep amber, then bathed in honey syrup the moment it leaves the oven."
       care="Keep at room temperature in a sealed tin lined with parchment for up to 2 weeks. Do not refrigerate. Freeze up to 2 months."
-      menu={MENU}
-      menuDefaults={MENU_DEFAULTS}
+      menu={live.menu}
+      menuDefaults={live.defaults}
+      menuLoading={live.loading}
       menuNotes={[
         "All Baklava variations contain sugar syrup and saffron strains.",
         "Customers with specific dietary restrictions or allergies should inform the chef or the outlet manager. While we take great care, our kitchen handles nuts, dairy, and gluten.",

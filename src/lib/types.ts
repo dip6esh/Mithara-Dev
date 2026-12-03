@@ -44,6 +44,9 @@ export type ProductVariant = {
   price_inr: number;
   is_available: boolean;
   sort_order: number;
+  /** Optional photo for this variant (migration 031). Empty = show the item's main photo. */
+  image_url?: string | null;
+  image_alt?: string | null;
   created_at: string;
   updated_at: string;
 };

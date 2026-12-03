@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, RefreshCw, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
+import { playLateOrderSound } from "../../lib/orderSound";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 import {
@@ -166,6 +167,19 @@ function DeliveriesPage() {
           const row = payload.new as Order;
           const relevant = row.delivery_type === "delivery" && (row.status === "new" || row.status === "completed");
           if (!relevant) {
+            // Cancelled while it was on this list: say so, instead of the order just disappearing. A delivery person
+            // who already took it is told to bring it back.
+            if (row.status === "cancelled") {
+              const known = ordersRef.current.find((o) => o.id === row.id);
+              if (known && isAccepted(known)) {
+                if (known.out_for_delivery_by) {
+                  toast.error(`Order ${known.order_number} was cancelled. Bring it back. Nothing to collect.`, { duration: 20_000 });
+                  playLateOrderSound();
+                } else {
+                  toast(`Order ${known.order_number} was cancelled.`);
+                }
+              }
+            }
             setOrders((prev) => (prev.some((o) => o.id === row.id) ? prev.filter((o) => o.id !== row.id) : prev));
             return;
           }

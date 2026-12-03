@@ -31,10 +31,19 @@ import {
   PackageX,
   CircleDashed,
   IndianRupee,
+  FileSpreadsheet,
+  Upload,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { CountUp } from "../../components/admin/CountUp";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
+import { MenuImportDialog } from "../../components/admin/MenuImportDialog";
+import { MenuSourceSwitch } from "../../components/admin/MenuSourceSwitch";
+import { uploadMenuImage } from "../../lib/menuImages";
+import { parsePricing } from "../../lib/enquiry";
+import { priceLabelOf, variantIdOf } from "../../lib/menuCsv";
+import { VariantEditor, blankVariant, checkVariants, newVariantKey, type EditVariant } from "../../components/admin/VariantEditor";
 
 export const Route = createFileRoute("/admin/menu")({
   head: () => ({
@@ -396,6 +405,12 @@ function AdminMenuPage() {
   const [newAllergen, setNewAllergen] = useState("");
 
   // Structured price list (source of truth for checkout totals)
+  const [showImport, setShowImport] = useState(false);
+  // Variants (pack sizes etc.) of the item being edited: each with its own price and photo.
+  const [editVariants, setEditVariants] = useState<EditVariant[]>([]);
+  const [editVariantsLoading, setEditVariantsLoading] = useState(false);
+  const [originalVariantIds, setOriginalVariantIds] = useState<string[]>([]);
+  const [photoUploading, setPhotoUploading] = useState(false);
   const [showPrices, setShowPrices] = useState(false);
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [variantsLoading, setVariantsLoading] = useState(false);
@@ -508,13 +523,56 @@ function AdminMenuPage() {
       is_available: true,
       is_featured: false,
     });
+    setEditVariants([blankVariant({ price: "550" })]);
+    setOriginalVariantIds([]);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (p: Product) => {
     setNewAllergen("");
     setEditingProduct({ ...p });
+    setEditVariants([]);
+    setOriginalVariantIds([]);
     setIsModalOpen(true);
+    void loadEditVariants(p);
+  };
+
+  /** Loads the saved variants of an item for the form. An old item with no saved prices is read from its price text. */
+  const loadEditVariants = async (p: Product) => {
+    setEditVariantsLoading(true);
+    try {
+      const { data, error } = await supabase.from("product_variants").select("*").ilike("category", p.category);
+      if (error) throw error;
+      const mine = ((data ?? []) as ProductVariant[])
+        .filter((v) => v.item_name.toLowerCase() === p.name.toLowerCase())
+        .sort((a, b) => a.sort_order - b.sort_order);
+      if (mine.length > 0) {
+        setOriginalVariantIds(mine.map((v) => v.id));
+        setEditVariants(
+          mine.map((v) => ({
+            key: newVariantKey(),
+            id: v.id,
+            variantId: v.variant_id,
+            label: (v.label ?? "").trim() || (v.variant_id === "std" ? "" : v.variant_id),
+            price: String(v.price_inr),
+            image_url: v.image_url ?? "",
+            is_available: v.is_available,
+          })),
+        );
+      } else {
+        const parsed = parsePricing(p.price_label || "");
+        setEditVariants(
+          parsed.options.map((o) =>
+            blankVariant({ label: o.id === "std" ? "" : o.label, price: o.amount !== null ? String(Math.round(o.amount)) : "" }),
+          ),
+        );
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Could not load this item's prices");
+      setEditVariants([blankVariant()]);
+    } finally {
+      setEditVariantsLoading(false);
+    }
   };
 
   const handleDuplicate = async (p: Product) => {
@@ -552,6 +610,28 @@ function AdminMenuPage() {
       }
 
       if (error) throw error;
+      // The copy needs its own price rows to be orderable once it is made active.
+      const { data: srcVariants } = await supabase.from("product_variants").select("*").ilike("category", p.category);
+      const copies = ((srcVariants ?? []) as ProductVariant[])
+        .filter((v) => v.item_name.toLowerCase() === p.name.toLowerCase())
+        .map((v) => ({
+          category: v.category,
+          item_name: `${p.name} (Copy)`,
+          variant_id: v.variant_id,
+          label: v.label,
+          price_inr: v.price_inr,
+          is_available: v.is_available,
+          sort_order: v.sort_order,
+          image_url: v.image_url ?? null,
+          image_alt: v.image_alt ?? null,
+        }));
+      if (copies.length > 0) {
+        let { error: cErr } = await supabase.from("product_variants").insert(copies);
+        if (cErr && isMissingColumnError(cErr)) {
+          ({ error: cErr } = await supabase.from("product_variants").insert(copies.map(({ image_url, image_alt, ...rest }) => rest)));
+        }
+        if (cErr) toast.warning("Copied, but its prices could not be copied: " + cErr.message);
+      }
       toast.success(`Duplicated "${p.name}" as draft`);
       fetchProducts();
     } catch (err: any) {
@@ -614,6 +694,17 @@ function AdminMenuPage() {
     // Only send the column when it matters, so saving keeps working on a database that has not run migration 009.
     const includeAlert = alertAt !== null || "low_stock_alert_at" in editingProduct;
 
+    const variantProblem = checkVariants(editVariants);
+    if (variantProblem) {
+      toast.error(variantProblem);
+      return;
+    }
+    const savedOptions = editVariants.map((r) => ({
+      label: r.label.trim(),
+      priceInr: Number(r.price),
+      available: r.is_available,
+    }));
+
     setIsSaving(true);
     try {
       const slug =
@@ -628,7 +719,7 @@ function AdminMenuPage() {
         slug,
         category: editingProduct.category,
         description: editingProduct.description || null,
-        price_label: editingProduct.price_label || null,
+        price_label: priceLabelOf(savedOptions.filter((o) => o.available)),
         image_url: editingProduct.image_url || null,
         status: editingProduct.status || "active",
         is_available: editingProduct.status === "active",
@@ -688,6 +779,51 @@ function AdminMenuPage() {
         }
       }
       if (error) throw error;
+      // Prices and photos of each variant: these rows are what checkout charges from.
+      {
+        const now = new Date().toISOString();
+        const cat = payload.category.charAt(0).toUpperCase() + payload.category.slice(1);
+        let productId = editingProduct.id;
+        if (!productId) {
+          const { data: created } = await supabase.from("products").select("id").eq("slug", slug).maybeSingle();
+          productId = created?.id;
+        }
+        const single = editVariants.length === 1;
+        const rows = editVariants.map((r, i) => ({
+          id: r.id,
+          body: {
+            product_id: productId ?? null,
+            category: cat,
+            item_name: payload.name,
+            variant_id: single ? (r.variantId ?? "std") : variantIdOf(r.label),
+            label: r.label.trim() || null,
+            price_inr: Number(r.price),
+            is_available: r.is_available,
+            sort_order: i,
+            updated_at: now,
+          } as Record<string, unknown>,
+          image_url: r.image_url.trim() || null,
+        }));
+        const keptIds = new Set(rows.map((r) => r.id).filter(Boolean) as string[]);
+        const removed = originalVariantIds.filter((id) => !keptIds.has(id));
+        if (removed.length > 0) {
+          const { error: dErr } = await supabase.from("product_variants").delete().in("id", removed);
+          if (dErr) throw dErr;
+        }
+        let imagesSkipped = false;
+        for (const r of rows) {
+          const withImage = { ...r.body, image_url: r.image_url };
+          const run = (body: Record<string, unknown>) =>
+            r.id ? supabase.from("product_variants").update(body).eq("id", r.id) : supabase.from("product_variants").insert(body);
+          let { error: vErr } = await run(withImage);
+          if (vErr && isMissingColumnError(vErr)) {
+            imagesSkipped = imagesSkipped || !!r.image_url;
+            ({ error: vErr } = await run(r.body)); // migration 031 is not applied yet: keep the price, skip the photo
+          }
+          if (vErr) throw vErr;
+        }
+        if (imagesSkipped) toast.warning("Saved, but variant photos were skipped. Run migration 031 in Supabase first.");
+      }
       toast.success(`${editingProduct.id ? "Updated" : "Created"} "${payload.name}"`);
       if (alertSkipped && alertAt !== null) {
         toast.warning("Saved, but the low-stock alert number was skipped. Run migration 009 in Supabase first.");
@@ -1033,6 +1169,13 @@ function AdminMenuPage() {
               <span>Refresh</span>
             </button>
             <button
+              onClick={() => setShowImport(true)}
+              className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-4 py-2 text-xs font-medium text-neutral-300 shadow-sm hover:border-[#d39c54]/50 hover:text-amber-300"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>Import / Export</span>
+            </button>
+            <button
               onClick={openPrices}
               className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-4 py-2 text-xs font-medium text-neutral-300 shadow-sm hover:border-[#d39c54]/50 hover:text-amber-300"
             >
@@ -1048,6 +1191,13 @@ function AdminMenuPage() {
             </button>
           </div>
         </div>
+
+        <MenuSourceSwitch
+          liveCounts={{
+            kunafa: count((p) => p.category === "kunafa" && (p.status === "active" || p.status === "sold_out")),
+            baklava: count((p) => p.category === "baklava" && (p.status === "active" || p.status === "sold_out")),
+          }}
+        />
 
         {/* Summary */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -1474,6 +1624,10 @@ function AdminMenuPage() {
           </ModalBackdrop>
         )}
 
+        {showImport && (
+          <MenuImportDialog onClose={() => setShowImport(false)} onDone={() => fetchProducts(true)} />
+        )}
+
         {/* Add/Edit Modal */}
         {isModalOpen && editingProduct && (
           <ModalBackdrop onClose={() => setIsModalOpen(false)}>
@@ -1537,23 +1691,15 @@ function AdminMenuPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Price Label *
-                    </label>
-                    <input
-                      type="text"
-                      value={editingProduct.price_label || ""}
-                      onChange={(e) =>
-                        setEditingProduct({ ...editingProduct, price_label: e.target.value })
-                      }
-                      required
-                      placeholder="e.g. ₹ 575/- or 6pc/9pc - ₹700/₹975"
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
+                <VariantEditor
+                  rows={editVariants}
+                  onChange={setEditVariants}
+                  folder={editingProduct.category || "menu"}
+                  baseName={editingProduct.slug || editingProduct.name || "item"}
+                  loading={editVariantsLoading}
+                />
 
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-medium text-neutral-300">
                       Status
@@ -1678,6 +1824,36 @@ function AdminMenuPage() {
                       placeholder="https://… or /images/item.jpg"
                       className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
                     />
+                    <label
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2.5 text-xs font-medium text-neutral-200 hover:border-amber-500/50 hover:text-amber-300 ${photoUploading ? "pointer-events-none opacity-60" : ""}`}
+                    >
+                      {photoUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                      Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file || !editingProduct) return;
+                          setPhotoUploading(true);
+                          try {
+                            const url = await uploadMenuImage(
+                              file,
+                              editingProduct.category || "menu",
+                              editingProduct.slug || editingProduct.name || "item",
+                            );
+                            setEditingProduct((cur) => (cur ? { ...cur, image_url: url } : cur));
+                            toast.success("Photo uploaded. Save the item to use it.");
+                          } catch (err: any) {
+                            toast.error(err?.message || "Could not upload the photo");
+                          } finally {
+                            setPhotoUploading(false);
+                          }
+                        }}
+                      />
+                    </label>
                   </div>
                 </div>
 

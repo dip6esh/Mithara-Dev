@@ -179,3 +179,18 @@ Every change here removes work; nothing new runs in the background.
 Not changed: "My deliveries" (delivery staff) still loads the chosen range, up to 1,000 rows.
 Files: `src/routes/admin/deliveries.tsx`, `src/lib/prefetch.ts`, `src/lib/deliveryStats.ts`.
 Undo: copy `deliveries.tsx.before-faster-open-upgrade` and `prefetch.ts.before-faster-open-upgrade` over the originals (same folders), and run the 029 rollback.
+
+## Round 13: clearer order details popup
+The popup that opens when you click an order was rebuilt to read top to bottom: who, what, where, money, kitchen, notes. It uses only data already loaded with the order, so it opens as fast as before and runs no extra queries. All buttons work as before.
+- Header: order number, Pickup or Delivery (plus Exchange / Replacement / Demo when they apply), placed time, and two chips: the food status (Order received, Accepted, Preparing, Ready, Handed over, Cancelled) and the payment status. Return badges sit beside them.
+- Next step, directly under the header: one short line and the button to press (Mark handed over, Cash / UPI, Complete exchange), or a plain line saying what is happening (for home delivery, who has it and whether to collect at the door).
+- Customer (name, phone, email, WhatsApp) and Delivery or Pickup (address, delivery instructions, delivery person, left and delivered times) side by side.
+- Items with the bill right under them: each item with its note, then subtotal, delivery, tax and the total (the total now appears once, not three or four times).
+- Kitchen: status, accepted time, prep time, ready by (with "Ready in ~X min" or "Delayed by X min"), ready time, and items prepared (x of y).
+- Payment in one place: how and when it was paid, the invoice with a View invoice link, and Undo payment.
+- Notes: the customer's note and the staff note together ("Shown on the Kitchen screen and KOT").
+- Small footer: Cancel order / Restore order, and Undo hand over.
+- Plainer words: Pays at hand over, Items, Delivery, Customer, Staff note, Undo hand over.
+- Removed from the popup: the four-step tracker (Received / Paid / Ready / Handed over) and the green "Ready" banner, because the header chips and the Kitchen card now say the same thing.
+File: `src/routes/admin/orders.tsx`.
+Undo: copy `orders.tsx.before-details-popup-upgrade` over `orders.tsx` (same folder).

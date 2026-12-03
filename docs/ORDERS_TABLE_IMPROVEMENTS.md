@@ -194,3 +194,8 @@ The popup that opens when you click an order was rebuilt to read top to bottom: 
 - Removed from the popup: the four-step tracker (Received / Paid / Ready / Handed over) and the green "Ready" banner, because the header chips and the Kitchen card now say the same thing.
 File: `src/routes/admin/orders.tsx`.
 Undo: copy `orders.tsx.before-details-popup-upgrade` over `orders.tsx` (same folder).
+
+## Round 14: clearer first line for home-delivery orders in the details popup
+The line "Waiting for the kitchen" was too vague (it covered three different situations). It now says the real state: "Kitchen hasn't accepted this order yet", "Accepted · ready by 4:04 am", or "Being prepared · ready by 4:04 am". The lines for Ready ("Ready · waiting for a delivery person") and Out for delivery are unchanged.
+File: `src/routes/admin/orders.tsx`.
+Undo: copy `orders.tsx.before-delivery-line-upgrade` over `orders.tsx` (same folder).

@@ -13,6 +13,10 @@ import {
 } from "../../lib/invoice";
 
 export const Route = createFileRoute("/admin/invoices")({
+  // ?tab=cash|online picks the list; the sidebar (Invoices ▸ Cash / Online) links here.
+  validateSearch: (search: Record<string, unknown>): { tab?: "cash" | "online" } => ({
+    tab: search.tab === "cash" || search.tab === "online" ? search.tab : undefined,
+  }),
   head: () => ({ meta: [{ title: "Mithara Admin — Invoices" }] }),
   component: AdminInvoicesPage,
 });
@@ -64,7 +68,8 @@ function AdminInvoicesPage() {
   const [typeFilter, setTypeFilter] = useState<"all" | "tax_invoice" | "bill_of_supply">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "issued" | "void">("all");
   // "Cash" = collected at handover. "Online" = paid through the website at checkout.
-  const [tab, setTab] = useState<"cash" | "online">("cash");
+  const { tab: tabFromLink } = Route.useSearch();
+  const tab: "cash" | "online" = tabFromLink ?? "cash";
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [range, setRange] = useState<Range>("all");
@@ -207,26 +212,13 @@ function AdminInvoicesPage() {
           </div>
         </div>
 
-        {/* Cash / Online tabs */}
-        <div className="flex flex-wrap items-center gap-2">
-          {([
-            { id: "cash", label: "Cash", count: tabCounts.cash, Icon: Banknote },
-            { id: "online", label: "Online", count: tabCounts.online, Icon: CreditCard },
-          ] as const).map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
-                tab === t.id
-                  ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
-                  : "border-neutral-800 bg-neutral-900/60 text-neutral-400 hover:text-neutral-200"
-              }`}
-            >
-              <t.Icon className="h-3.5 w-3.5" />
-              {t.label}
-              <span className="rounded-full bg-neutral-800 px-2 py-0.5 text-[10px] text-neutral-300">{t.count}</span>
-            </button>
-          ))}
+        {/* Which list is showing. It is picked from the sidebar: Invoices ▸ Cash / Online */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-neutral-100">
+            {tab === "online" ? <CreditCard className="h-4 w-4 text-amber-400" /> : <Banknote className="h-4 w-4 text-amber-400" />}
+            {tab === "online" ? "Online invoices" : "Cash invoices"}
+          </h2>
+          <span className="rounded-full bg-neutral-800 px-2.5 py-0.5 text-xs font-semibold text-neutral-300">{tabCounts[tab]}</span>
         </div>
 
         {tab === "online" && (

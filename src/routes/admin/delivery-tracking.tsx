@@ -32,7 +32,7 @@ import { ReceiveAtStoreDialog } from "../../components/admin/ReceiveAtStoreDialo
 import type { Order } from "../../lib/types";
 
 export const Route = createFileRoute("/admin/delivery-tracking")({
-  head: () => ({ meta: [{ title: "Delivery tracking — Mithara Admin" }] }),
+  head: () => ({ meta: [{ title: "Delivery history — Mithara Admin" }] }),
   component: DeliveryTrackingPage,
 });
 
@@ -133,7 +133,7 @@ function DeliveryTrackingPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-serif text-3xl font-semibold text-foreground">Delivery tracking</h1>
+          <h1 className="font-serif text-3xl font-semibold text-foreground">Delivery history</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Who is out delivering, which orders, when they left and how long each delivery took.
           </p>
@@ -149,7 +149,7 @@ function DeliveryTrackingPage() {
 
       {failed && (
         <p className="rounded-2xl border border-border bg-muted/50 px-4 py-3 text-sm text-foreground">
-          Delivery tracking could not load. Check that the database updates 022, 023 and 024 have been run.
+          Delivery history could not load. Check that the database updates 022, 023 and 024 have been run.
         </p>
       )}
 

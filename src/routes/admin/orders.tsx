@@ -60,9 +60,10 @@ function customerNote(o: Order): string | null {
 }
 
 export const Route = createFileRoute("/admin/orders")({
-  // ?tab=ready opens the Ready tab (used by the "order ready" toast).
-  validateSearch: (search: Record<string, unknown>): { tab?: "ready" } => ({
-    tab: search.tab === "ready" ? "ready" : undefined,
+  // ?tab=... picks which list is shown. The sidebar (Orders ▸ Received / Ready / ...) and the "order ready"
+  // toast both link here, so the list always matches the address bar and the browser's Back button.
+  validateSearch: (search: Record<string, unknown>): { tab?: OrdersTab } => ({
+    tab: ORDERS_TABS.includes(search.tab as OrdersTab) ? (search.tab as OrdersTab) : undefined,
   }),
   head: () => ({
     meta: [{ title: "Mithara Admin — Orders" }],
@@ -70,13 +71,16 @@ export const Route = createFileRoute("/admin/orders")({
   component: AdminOrdersPage,
 });
 
-const STATUS_TABS: { label: string; value: string }[] = [
-  { label: "Order received", value: "new" },
+const ORDERS_TABS = ["new", "ready", "completed", "cancelled", "pending_payment", "all"] as const;
+type OrdersTab = (typeof ORDERS_TABS)[number];
+
+const STATUS_TABS: { label: string; value: OrdersTab }[] = [
+  { label: "Received", value: "new" },
   { label: "Ready", value: "ready" },
   { label: "Handed over", value: "completed" },
   { label: "Cancelled", value: "cancelled" },
-  { label: "Awaiting payment", value: "pending_payment" },
-  { label: "All orders", value: "all" },
+  { label: "Unpaid", value: "pending_payment" },
+  { label: "All", value: "all" },
 ];
 
 const STATUS_BADGE: Record<OrderStatus, string> = {
@@ -346,12 +350,9 @@ function AdminOrdersPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   // Matches found by searching the *whole* history on the server (beyond what is loaded).
   const [searchExtra, setSearchExtra] = useState<Order[]>([]);
+  // Which list is showing comes from the address (?tab=...), chosen in the sidebar under Orders.
   const { tab: tabFromLink } = Route.useSearch();
-  const [activeTab, setActiveTab] = useState(tabFromLink ?? "new");
-  // The "order ready" toast can point here while this page is already open.
-  useEffect(() => {
-    if (tabFromLink) setActiveTab(tabFromLink);
-  }, [tabFromLink]);
+  const activeTab: OrdersTab = tabFromLink ?? "new";
   // Re-evaluated every 30 s, and at the exact moment an order's ready time passes, so "ready in 12 min",
   // "Delayed by" and "waiting" stay current without a refresh.
   const now = useNow(orders.map((o) => (o.status === "new" ? o.ready_by : null)));
@@ -743,44 +744,28 @@ function AdminOrdersPage() {
           </div>
         </div>
 
-        {/* Status Tabs */}
-        <div className="no-scrollbar flex overflow-x-auto border-b border-neutral-800 pb-1 gap-2">
-          {STATUS_TABS.map((tab) => {
-            const count =
-              tab.value === "all"
-                ? orders.length
-                : tab.value === "ready"
-                  ? orders.filter(isReadyForDispatch).length
-                  : orders.filter((o) => o.status === tab.value).length;
-            const countLabel = hasMore && tab.value === "all" ? `${count}+` : count;
-            const active = activeTab === tab.value;
-            if (tab.value === "pending_payment" && count === 0 && !active) return null;
-            return (
-              <button
-                key={tab.value}
-                onClick={() => setActiveTab(tab.value)}
-                className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all ${
-                  active
-                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold"
-                    : "text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200"
+        {/* Which list is showing. It is picked from the sidebar: Orders ▸ Received / Ready / Handed over ... */}
+        {(() => {
+          const def = STATUS_TABS.find((t) => t.value === activeTab) ?? STATUS_TABS[0];
+          const count =
+            activeTab === "all"
+              ? orders.length
+              : activeTab === "ready"
+                ? orders.filter(isReadyForDispatch).length
+                : orders.filter((o) => o.status === activeTab).length;
+          return (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 pb-3">
+              <h2 className="font-serif text-lg font-semibold text-neutral-100">{def.label}</h2>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  activeTab === "ready" && count > 0 ? "bg-[#059669] text-white" : "bg-neutral-800 text-neutral-300"
                 }`}
               >
-                <span>{tab.label}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                    tab.value === "ready" && count > 0
-                      ? "bg-[#059669] text-white"
-                      : active
-                        ? "bg-amber-400/20 text-amber-300"
-                        : "bg-neutral-800 text-neutral-500"
-                  }`}
-                >
-                  {countLabel}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                {hasMore && activeTab === "all" ? `${count}+` : count} {count === 1 ? "order" : "orders"}
+              </span>
+            </div>
+          );
+        })()}
 
         {/* Search & Filter Bar */}
         <div className="flex flex-col gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:flex-row sm:items-center">
@@ -1099,9 +1084,14 @@ function AdminOrdersPage() {
           // The one thing to do next (or a short line saying what is happening).
           const nextStep = (() => {
             if (o.status === "new" && home) {
+              const readyBy = o.ready_by ? ` · ready by ${fmtClock(o.ready_by)}` : "";
               const where =
                 o.kitchen_status !== "ready"
-                  ? "Waiting for the kitchen"
+                  ? o.kitchen_status === "preparing"
+                    ? `Being prepared${readyBy}`
+                    : o.accepted_at
+                      ? `Accepted${readyBy}`
+                      : "Kitchen hasn't accepted this order yet"
                   : o.out_for_delivery_by
                     ? `Out for delivery${o.out_for_delivery_by_name ? ` · ${o.out_for_delivery_by_name}` : ""}`
                     : "Ready · waiting for a delivery person";

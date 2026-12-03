@@ -1,6 +1,6 @@
 import { useNow } from "../../hooks/useNow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, RefreshCw, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../lib/auth";
@@ -55,7 +55,14 @@ import {
 } from "../../lib/deliveryStats";
 import type { Order, PaidVia } from "../../lib/types";
 
+/** Which list of the Deliveries page is showing, chosen in the sidebar under Deliveries (?tab=...). */
+type DeliveryTab = "coming" | "ready" | "road" | "pickups" | "done";
+const DELIVERY_TABS: readonly DeliveryTab[] = ["coming", "ready", "road", "pickups", "done"];
+
 export const Route = createFileRoute("/admin/deliveries")({
+  validateSearch: (search: Record<string, unknown>): { tab?: DeliveryTab } => ({
+    tab: DELIVERY_TABS.includes(search.tab as DeliveryTab) ? (search.tab as DeliveryTab) : undefined,
+  }),
   head: () => ({ meta: [{ title: "Deliveries — Mithara Admin" }] }),
   component: DeliveriesPage,
 });
@@ -220,6 +227,46 @@ function DeliveriesPage() {
   // Only people with the Delivery role can take an order and hand it over; managers and the owner only watch.
   const isDeliveryPerson = roles.includes("delivery");
 
+  // The sidebar splits the work in the order a delivery person thinks about it:
+  //   Coming up  = the kitchen accepted it, it is not ready yet (soonest first, so you can plan)
+  //   Ready      = ready now and nobody has taken it
+  //   On the road = taken, on the way (a delivery person sees only their own; the owner / manager see everyone's)
+  const { tab: tabFromLink } = Route.useSearch();
+  const tab: DeliveryTab = tabFromLink ?? "ready";
+  const comingUp = useMemo(
+    () =>
+      open
+        .filter((o) => o.kitchen_status !== "ready")
+        .sort((a, b) => {
+          // Orders with a ready time first (soonest), then the ones without, oldest first.
+          const ar = a.ready_by ? new Date(a.ready_by).getTime() : Infinity;
+          const br = b.ready_by ? new Date(b.ready_by).getTime() : Infinity;
+          return ar - br || a.created_at.localeCompare(b.created_at);
+        }),
+    [open],
+  );
+  const readyNow = useMemo(() => open.filter((o) => o.kitchen_status === "ready" && !o.out_for_delivery_by), [open]);
+  const onRoad = useMemo(
+    () =>
+      open
+        .filter(
+          (o) =>
+            o.kitchen_status === "ready" && !!o.out_for_delivery_by && (!isDeliveryPerson || o.out_for_delivery_by === myId),
+        )
+        .sort((a, b) => (a.out_for_delivery_at ?? "").localeCompare(b.out_for_delivery_at ?? "")),
+    [open, isDeliveryPerson, myId],
+  );
+  const shown = tab === "coming" ? comingUp : tab === "ready" ? readyNow : tab === "road" ? onRoad : [];
+  const TAB_INFO: Record<DeliveryTab, { title: string; help: string }> = {
+    coming: { title: "Coming up", help: "Accepted by the kitchen, not ready yet. Soonest first, so you can get ready." },
+    ready: { title: "Ready", help: "Ready now. Tap “I’ll deliver this” to take one." },
+    road: { title: "On the road", help: "Taken and on the way. Mark each one when you hand it over." },
+    pickups: { title: "Pickups", help: "Old items to collect from customers." },
+    done: { title: "Done", help: "Handed over." },
+  };
+  const tabCount =
+    tab === "coming" ? comingUp.length : tab === "ready" ? readyNow.length : tab === "road" ? onRoad.length : tab === "pickups" ? pickups.tasks.length : null;
+
   const takeOrder = async (order: Order) => {
     if (!myId) return;
     setBusy(true);
@@ -302,9 +349,19 @@ function DeliveriesPage() {
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl font-semibold text-foreground">Deliveries</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Orders going out, and old items to collect. Mark each one when it is done.
-          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="font-serif text-lg font-semibold text-foreground">{TAB_INFO[tab].title}</h2>
+            {tabCount !== null && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  tab === "ready" && tabCount > 0 ? "bg-emerald-600 text-white" : "bg-muted text-foreground"
+                }`}
+              >
+                {tabCount}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">{TAB_INFO[tab].help}</p>
         </div>
         <button
           onClick={() => void load(false)}
@@ -315,7 +372,7 @@ function DeliveriesPage() {
         </button>
       </div>
 
-      {balance && (balance.owed > 0 || balance.cash_to_deduct > 0) && (
+      {(tab === "pickups" || tab === "done") && balance && (balance.owed > 0 || balance.cash_to_deduct > 0) && (
         <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
           <h2 className="text-sm font-semibold text-foreground">Your refunds at the door</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Not settled with the shop yet ({balance.count}).</p>
@@ -332,7 +389,15 @@ function DeliveriesPage() {
         </section>
       )}
 
-      {pickups.tasks.length > 0 && (
+      {tab === "pickups" && pickups.tasks.length === 0 && !loading && (
+        <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center">
+          <Undo2 className="mx-auto h-8 w-8 text-muted-foreground/60" />
+          <p className="mt-3 text-sm font-medium text-foreground">Nothing to collect</p>
+          <p className="mt-1 text-xs text-muted-foreground">Old items to pick up from customers appear here.</p>
+        </div>
+      )}
+
+      {tab === "pickups" && pickups.tasks.length > 0 && (
         <section>
           <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             <Undo2 className="h-4 w-4" /> Items to collect from customers
@@ -405,17 +470,38 @@ function DeliveriesPage() {
         </section>
       )}
 
-      {loading && orders.length === 0 ? (
+      {tab === "ready" && isDeliveryPerson && onRoad.length > 0 && (
+        <Link
+          to="/admin/deliveries"
+          search={{ tab: "road" } as never}
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-600/30 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700 hover:bg-emerald-500/15"
+        >
+          <span>
+            You have {onRoad.length} {onRoad.length === 1 ? "order" : "orders"} on the road
+          </span>
+          <span className="text-xs font-semibold underline underline-offset-2">Open</span>
+        </Link>
+      )}
+
+      {tab === "pickups" || tab === "done" ? null : loading && orders.length === 0 ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : open.length === 0 && pickups.tasks.length > 0 ? null : open.length === 0 ? (
+      ) : shown.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center">
           <Truck className="mx-auto h-8 w-8 text-muted-foreground/60" />
-          <p className="mt-3 text-sm font-medium text-foreground">No deliveries waiting</p>
-          <p className="mt-1 text-xs text-muted-foreground">New delivery orders appear here automatically.</p>
+          <p className="mt-3 text-sm font-medium text-foreground">
+            {tab === "coming" ? "Nothing coming up" : tab === "road" ? "Nothing on the road" : "Nothing ready right now"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {tab === "coming"
+              ? "Orders the kitchen accepts appear here, with the time they will be ready."
+              : tab === "road"
+                ? "Orders you take show up here until you hand them over."
+                : "Orders appear here the moment the kitchen marks them ready."}
+          </p>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {open.map((o) => {
+          {shown.map((o) => {
             const ready = o.kitchen_status === "ready";
             // The kitchen accepted the order (and gave a time) but may not have started yet: say exactly that, no more.
             const started = o.kitchen_status === "preparing";
@@ -635,8 +721,14 @@ function DeliveriesPage() {
         </div>
       )}
 
-      {isDeliveryPerson ? (
+      {tab !== "done" ? null : isDeliveryPerson ? (
         <MyDeliveries myId={myId} refreshKey={orders} now={now} />
+      ) : done.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center">
+          <PackageCheck className="mx-auto h-8 w-8 text-muted-foreground/60" />
+          <p className="mt-3 text-sm font-medium text-foreground">Nothing handed over yet</p>
+          <p className="mt-1 text-xs text-muted-foreground">Delivered orders from the last 24 hours appear here.</p>
+        </div>
       ) : (
       done.length > 0 && (
         <section>

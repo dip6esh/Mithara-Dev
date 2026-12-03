@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { FileText, Loader2, PackageCheck, RefreshCw, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
@@ -31,6 +31,12 @@ import { ReceiveAtStoreDialog } from "../../components/admin/ReceiveAtStoreDialo
 import { ReturnProgress } from "../../components/admin/ReturnProgress";
 
 export const Route = createFileRoute("/admin/returns")({
+  // ?tab=... picks the list; the sidebar (Returns ▸ Pending / Closed / ...) links here.
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab } => ({
+    tab: (["action", "completed", "cancelled", "all", "settle"] as const).includes(search.tab as Tab)
+      ? (search.tab as Tab)
+      : undefined,
+  }),
   head: () => ({ meta: [{ title: "Returns — Mithara Admin" }] }),
   component: ReturnsPage,
 });
@@ -56,7 +62,10 @@ function ReturnsPage() {
   const [cases, setCases] = useCachedState<ReturnCase[]>(RETURNS_CACHE_KEY, []);
   const [loading, setLoading] = useState(() => !hasCache(RETURNS_CACHE_KEY));
   const [notSetUp, setNotSetUp] = useState(false);
-  const [tab, setTab] = useState<Tab>("action");
+  const { tab: tabFromLink } = Route.useSearch();
+  const tab: Tab = tabFromLink ?? "action";
+  const navigate = useNavigate();
+  const setTab = (t: Tab) => void navigate({ to: "/admin/returns", search: { tab: t } as never });
   const [paying, setPaying] = useState<ReturnCase | null>(null);
   const [finishing, setFinishing] = useState<ReturnCase | null>(null);
   const [receiving, setReceiving] = useState<ReturnCase | null>(null);
@@ -156,11 +165,11 @@ function ReturnsPage() {
   };
 
   const tabs: Array<{ id: Tab; label: string; n: number }> = [
-    { id: "action", label: "Needs action", n: counts.action },
+    { id: "action", label: "Pending", n: counts.action },
     { id: "completed", label: "Closed", n: counts.completed },
     { id: "cancelled", label: "Cancelled", n: counts.cancelled },
     { id: "all", label: "All", n: counts.all },
-    { id: "settle", label: "Delivery settle-up", n: settleTotal },
+    { id: "settle", label: "Settle-up", n: settleTotal },
   ];
 
   return (
@@ -209,22 +218,16 @@ function ReturnsPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition ${
-              tab === t.id
-                ? "border-[#282345] bg-[#282345] text-white"
-                : "border-border bg-card text-muted-foreground hover:border-[#282345]/50"
-            }`}
-          >
-            {t.label}
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${tab === t.id ? "bg-white/20" : "bg-muted"}`}>{t.n}</span>
-          </button>
-        ))}
-      </div>
+      {/* Which list is showing. It is picked from the sidebar: Returns ▸ Pending / Closed / Cancelled ... */}
+      {(() => {
+        const cur = tabs.find((t) => t.id === tab) ?? tabs[0];
+        return (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
+            <h2 className="font-serif text-lg font-semibold text-foreground">{cur.label}</h2>
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">{cur.n}</span>
+          </div>
+        );
+      })()}
 
       {tab === "settle" ? (
         <section className="space-y-4">

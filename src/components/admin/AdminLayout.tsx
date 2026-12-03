@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Menu as MenuIcon,
   X,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Timer,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { useAuth, signOut, refreshStaffRoles } from "../../lib/auth";
 import { prefetchForRoles } from "../../lib/prefetch";
+import { fetchPickupData } from "../../lib/returns";
 import {
   canAccess,
   roleSummary,
@@ -46,10 +48,35 @@ import logoText from "../../assets/mithara-logo.png";
 import logoIcon from "../../assets/mithara-icon.png";
 import { useCardSpotlight } from "./useCardSpotlight";
 
-const NAV_GROUPS: Array<{
-  title: string;
-  items: Array<{ label: string; href: string; icon: typeof LayoutDashboard; section: AdminSection }>;
-}> = [
+/**
+ * A sub-menu line shown under a sidebar item while that item is open. `tab` is the ?tab= value the page opens on
+ * (the pages read it from the address, so the sidebar, the browser's Back button and shared links all agree).
+ */
+type NavChild = {
+  label: string;
+  href: string;
+  tab?: string;
+  /** The list the page shows when no ?tab= is given. */
+  isDefault?: boolean;
+  /** Live number shown on the line. `d_*` are the delivery lists. */
+  count?: "received" | "ready" | "awaiting" | "d_coming" | "d_ready" | "d_road" | "d_pickups";
+  /** Only listed while it has something in it (or while it is the open one). */
+  hideIfEmpty?: boolean;
+};
+
+type NavItem = {
+  label: string;
+  href: string;
+  icon: typeof LayoutDashboard;
+  section: AdminSection;
+  children?: NavChild[];
+  /** Sits under this sidebar item (by href) when the person can open both; stands alone otherwise. */
+  nestUnder?: string;
+  /** The shorter name used once it sits inside the parent's sub-menu. */
+  nestedLabel?: string;
+};
+
+const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   // Grouped the way an order actually travels, so things that belong together sit together:
   // order comes in -> kitchen cooks it -> delivery takes it out (and the delivery history sits right under it).
   // After the sale come returns and bills. Customers and sales figures, then shop setup, follow.
@@ -60,17 +87,71 @@ const NAV_GROUPS: Array<{
   {
     title: "Orders & delivery",
     items: [
-      { label: "Orders", href: "/admin/orders", icon: ShoppingBag, section: "orders" },
+      {
+        label: "Orders",
+        href: "/admin/orders",
+        icon: ShoppingBag,
+        section: "orders",
+        children: [
+          { label: "Received", href: "/admin/orders", tab: "new", isDefault: true, count: "received" },
+          { label: "Ready", href: "/admin/orders", tab: "ready", count: "ready" },
+          { label: "Handed over", href: "/admin/orders", tab: "completed" },
+          { label: "Cancelled", href: "/admin/orders", tab: "cancelled" },
+          { label: "Unpaid", href: "/admin/orders", tab: "pending_payment", count: "awaiting", hideIfEmpty: true },
+          { label: "All", href: "/admin/orders", tab: "all" },
+        ],
+      },
       { label: "Kitchen", href: "/admin/kitchen", icon: ChefHat, section: "kitchen" },
-      { label: "Deliveries", href: "/admin/deliveries", icon: Truck, section: "deliveries" },
-      { label: "Delivery tracking", href: "/admin/delivery-tracking", icon: Timer, section: "delivery-tracking" },
+      {
+        label: "Deliveries",
+        href: "/admin/deliveries",
+        icon: Truck,
+        section: "deliveries",
+        // In the order a delivery person thinks about the day: what is coming, what to take now, what is on the road.
+        children: [
+          { label: "Coming up", href: "/admin/deliveries", tab: "coming", count: "d_coming" },
+          { label: "Ready", href: "/admin/deliveries", tab: "ready", isDefault: true, count: "d_ready" },
+          { label: "On the road", href: "/admin/deliveries", tab: "road", count: "d_road" },
+          { label: "Pickups", href: "/admin/deliveries", tab: "pickups", count: "d_pickups" },
+          { label: "Done", href: "/admin/deliveries", tab: "done" },
+        ],
+      },
+      {
+        label: "Delivery history",
+        href: "/admin/delivery-tracking",
+        icon: Timer,
+        section: "delivery-tracking",
+        nestUnder: "/admin/deliveries",
+        nestedLabel: "History",
+      },
     ],
   },
   {
     title: "Returns & bills",
     items: [
-      { label: "Returns", href: "/admin/returns", icon: Undo2, section: "returns" },
-      { label: "Invoices", href: "/admin/invoices", icon: FileText, section: "invoices" },
+      {
+        label: "Returns",
+        href: "/admin/returns",
+        icon: Undo2,
+        section: "returns",
+        children: [
+          { label: "Pending", href: "/admin/returns", tab: "action", isDefault: true },
+          { label: "Closed", href: "/admin/returns", tab: "completed" },
+          { label: "Cancelled", href: "/admin/returns", tab: "cancelled" },
+          { label: "All", href: "/admin/returns", tab: "all" },
+          { label: "Settle-up", href: "/admin/returns", tab: "settle" },
+        ],
+      },
+      {
+        label: "Invoices",
+        href: "/admin/invoices",
+        icon: FileText,
+        section: "invoices",
+        children: [
+          { label: "Cash", href: "/admin/invoices", tab: "cash", isDefault: true },
+          { label: "Online", href: "/admin/invoices", tab: "online" },
+        ],
+      },
     ],
   },
   {
@@ -83,7 +164,7 @@ const NAV_GROUPS: Array<{
   {
     title: "Shop setup",
     items: [
-      { label: "Menu Control", href: "/admin/menu", icon: UtensilsCrossed, section: "menu" },
+      { label: "Menu", href: "/admin/menu", icon: UtensilsCrossed, section: "menu" },
       { label: "Staff", href: "/admin/staff", icon: UserCog, section: "staff" },
       { label: "Settings", href: "/admin/settings", icon: Sliders, section: "settings" },
     ],
@@ -95,18 +176,47 @@ const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, roles, isOwner, displayName } = useAuth();
   // Only the pages this person's roles allow.
-  const navGroups = useMemo(
-    () =>
-      NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => canAccess(roles, i.section)) })).filter(
-        (g) => g.items.length > 0,
-      ),
-    [roles],
-  );
+  const navGroups = useMemo(() => {
+    const allowed = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => canAccess(roles, i.section)) }));
+    const allowedHrefs = new Set(allowed.flatMap((g) => g.items.map((i) => i.href)));
+    return allowed
+      .map((g) => ({
+        ...g,
+        // A "nestUnder" item moves into its parent's sub-menu when this person can open the parent too.
+        items: g.items
+          .filter((i) => !(i.nestUnder && allowedHrefs.has(i.nestUnder)))
+          .map((i) => {
+            const nested = allowed
+              .flatMap((x) => x.items)
+              .filter((n) => n.nestUnder === i.href)
+              .map((n): NavChild => ({ label: n.nestedLabel ?? n.label, href: n.href }));
+            return nested.length ? { ...i, children: [...(i.children ?? []), ...nested] } : i;
+          }),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [roles]);
   const currentPath = useRouterState({ select: (s) => s.location.pathname });
+  // The list picked inside a page (?tab=...), so the matching sub-menu line can light up.
+  const currentTab = useRouterState({
+    select: (s) => {
+      const t = (s.location.search as Record<string, unknown> | undefined)?.tab;
+      return typeof t === "string" ? t : undefined;
+    },
+  });
   // The page on screen (changes only when the new page is ready), used to replay the entrance animation once.
   const shownPath = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [newOrdersCount, setNewOrdersCount] = useState<number>(0);
+  const [readyCount, setReadyCount] = useState<number>(0);
+  const [awaitingCount, setAwaitingCount] = useState<number>(0);
+  const [deliveryCounts, setDeliveryCounts] = useState({ coming: 0, ready: 0, road: 0, pickups: 0 });
+  // The counts effect below runs once; these refs let it see who is logged in and what they may open.
+  const deliveryAccessRef = useRef({ allowed: false, onlyMine: false, myId: null as string | null });
+  deliveryAccessRef.current = {
+    allowed: canAccess(roles, "deliveries"),
+    onlyMine: roles.includes("delivery"),
+    myId: user?.id ?? null,
+  };
   const [manualClosed, setManualClosed] = useState<boolean>(false);
   const [cutoffTime, setCutoffTime] = useState<string>("");
   const [reopenTime, setReopenTime] = useState<string>("");
@@ -147,22 +257,103 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   };
   const c = collapsed;
 
+  // Which menu items with a sub-menu are open (by href). The person can open / close each one with its arrow;
+  // the item you navigate into opens by itself. Remembered between visits.
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("mithara-admin-nav-open");
+      // First visit on this computer: start with Orders open, so its counts (Received, Ready) are in view.
+      if (raw === null) setOpenMap((prev) => ({ "/admin/orders": true, ...prev }));
+      else {
+        const saved = JSON.parse(raw);
+        if (saved && typeof saved === "object") setOpenMap((prev) => ({ ...saved, ...prev }));
+      }
+    } catch {
+      /* storage unavailable or unreadable: start with everything closed */
+    }
+  }, []);
+  const changeOpen = (fn: (prev: Record<string, boolean>) => Record<string, boolean>) =>
+    setOpenMap((prev) => {
+      const next = fn(prev);
+      try {
+        localStorage.setItem("mithara-admin-nav-open", JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  const toggleOpen = (href: string) => changeOpen((prev) => ({ ...prev, [href]: !prev[href] }));
+  // Going to a page opens the menu item it belongs to (so you always see where you are).
+  useEffect(() => {
+    const owner = navGroups
+      .flatMap((g) => g.items)
+      .find(
+        (i) =>
+          (i.children?.length ?? 0) > 1 &&
+          [i.href, ...(i.children ?? []).map((k) => k.href)].some((h) => currentPath === h || currentPath.startsWith(h + "/")),
+      );
+    if (owner) changeOpen((prev) => (prev[owner.href] ? prev : { ...prev, [owner.href]: true }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPath, navGroups]);
+
   // Cursor-follow glow on every .adm-card.
   useCardSpotlight();
 
   useEffect(() => {
     // The number on the Orders menu item: orders received and not yet handed over.
     const fetchCount = async () => {
-      const { count } = await supabase
-        .from("orders")
-        .select("*", { count: "exact", head: true })
-        .eq("status", "new");
-      if (count !== null) setNewOrdersCount(count);
+      const head = () => supabase.from("orders").select("*", { count: "exact", head: true });
+      const [received, ready, awaiting] = await Promise.all([
+        head().eq("status", "new"),
+        head().eq("status", "new").eq("kitchen_status", "ready"), // marked ready by the kitchen, not handed over yet
+        head().eq("status", "pending_payment"),
+      ]);
+      if (received.count !== null) setNewOrdersCount(received.count);
+      if (ready.count !== null) setReadyCount(ready.count);
+      if (awaiting.count !== null) setAwaitingCount(awaiting.count);
+
+      // Numbers for the Deliveries lists: one small lookup of the open home deliveries, counted here.
+      const acc = deliveryAccessRef.current;
+      if (acc.allowed) {
+        const { data } = await supabase
+          .from("orders")
+          .select("kitchen_status, accepted_at, out_for_delivery_by")
+          .eq("delivery_type", "delivery")
+          .eq("status", "new")
+          .limit(300);
+        if (data) {
+          let coming = 0;
+          let ready = 0;
+          let road = 0;
+          for (const r of data) {
+            const isReady = r.kitchen_status === "ready";
+            const accepted = !!r.accepted_at || r.kitchen_status === "preparing" || isReady;
+            if (!accepted) continue; // not accepted by the kitchen yet: delivery staff do not see it
+            if (!isReady) coming++;
+            else if (!r.out_for_delivery_by) ready++;
+            else if (!acc.onlyMine || r.out_for_delivery_by === acc.myId) road++;
+          }
+          setDeliveryCounts((prev) => ({ ...prev, coming, ready, road }));
+        }
+      }
+    };
+
+    // Items to collect from customers (a heavier lookup, so only on the 30-second refresh).
+    const fetchPickupCount = async () => {
+      if (!deliveryAccessRef.current.allowed) return;
+      try {
+        const pk = await fetchPickupData();
+        setDeliveryCounts((prev) => ({ ...prev, pickups: pk.tasks.length }));
+      } catch {
+        /* the Pickups line simply shows no number */
+      }
     };
 
     const fetchQuickStats = async () => {
       await fetchCount();
       await fetchHoliday();
+      void fetchPickupCount();
     };
 
     const fetchHoliday = async () => {
@@ -372,48 +563,133 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                 {c && <div className="mx-3 mb-3 hidden h-px bg-white/10 lg:block" aria-hidden />}
                 <div className="space-y-1">
                   {group.items.map((item) => {
-                    const active =
-                      currentPath === item.href || currentPath.startsWith(item.href + "/");
+                    const kids = item.children ?? [];
+                    const hasKids = kids.length > 1;
+                    const kidOnPage = (k: NavChild) => currentPath === k.href || currentPath.startsWith(k.href + "/");
+                    const ownPage = currentPath === item.href || currentPath.startsWith(item.href + "/");
+                    const open = hasKids && !!openMap[item.href];
+                    const defaultTab = kids.find((k) => k.isDefault)?.tab;
+                    const shownTab = currentTab ?? defaultTab;
+                    const kidActive = (k: NavChild) => kidOnPage(k) && (k.tab === undefined || k.tab === shownTab);
+                    const hasActiveKid = hasKids && kids.some(kidActive);
+                    // Own page without a highlighted sub-line (e.g. a single-line item), or a closed item that holds the open page.
+                    const highlight = (ownPage && !hasActiveKid) || (hasActiveKid && !open);
                     const Icon = item.icon;
+                    const subId = `nav-sub-${item.href.replace(/\W+/g, "-")}`;
+                    const countFor = (k: NavChild) =>
+                      k.count === "received"
+                        ? newOrdersCount
+                        : k.count === "ready"
+                          ? readyCount
+                          : k.count === "awaiting"
+                            ? awaitingCount
+                            : k.count === "d_coming"
+                              ? deliveryCounts.coming
+                              : k.count === "d_ready"
+                                ? deliveryCounts.ready
+                                : k.count === "d_road"
+                                  ? deliveryCounts.road
+                                  : k.count === "d_pickups"
+                                    ? deliveryCounts.pickups
+                                    : 0;
                     return (
-                      <Link
-                        key={item.href}
-                        to={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        title={c ? item.label : undefined}
-                        aria-label={item.label}
-                        className={`group relative flex items-center justify-between overflow-hidden rounded-xl py-2.5 pr-3 pl-[17px] text-sm font-medium transition-colors duration-200 ${
-                          active
-                            ? "bg-white/10 text-white"
-                            : "text-white/65 hover:bg-white/5 hover:text-white"
-                        }`}
-                      >
-                        {active && (
-                          <span className="adm-fill absolute top-2 bottom-2 -left-3 w-1 rounded-r-full bg-[#d39c54] shadow-[0_0_12px_2px_rgba(211,156,84,.7)]" />
-                        )}
-                        <span className="flex items-center gap-3">
-                          <Icon
-                            className={`h-[18px] w-[18px] shrink-0 transition-colors duration-200 ${
-                              active ? "text-[#ebb976]" : "text-white/50 group-hover:text-[#ebb976]"
+                      <div key={item.href}>
+                        <div className="relative">
+                          <Link
+                            to={item.href}
+                            onClick={() => setMobileOpen(false)}
+                            title={c ? item.label : undefined}
+                            aria-label={item.label}
+                            className={`group relative flex items-center justify-between overflow-hidden rounded-xl py-2.5 pl-[17px] text-sm font-medium transition-colors duration-200 ${
+                              hasKids ? "pr-11" : "pr-3"
+                            } ${
+                              highlight
+                                ? "bg-white/10 text-white"
+                                : open || hasActiveKid
+                                  ? "text-white"
+                                  : "text-white/65 hover:bg-white/5 hover:text-white"
                             }`}
-                          />
-                          <span className={`whitespace-nowrap ${c ? "lg:hidden" : ""}`}>{item.label}</span>
-                        </span>
-                        {item.href === "/admin/orders" && newOrdersCount > 0 && (
-                          <>
-                            <span
-                              className={`adm-urgent flex h-5 min-w-5 items-center justify-center rounded-full bg-[#d39c54] px-1.5 text-[10px] font-bold text-[#1c1733] ${
+                          >
+                            {(highlight || hasActiveKid) && (
+                              <span className="adm-fill absolute top-2 bottom-2 -left-3 w-1 rounded-r-full bg-[#d39c54] shadow-[0_0_12px_2px_rgba(211,156,84,.7)]" />
+                            )}
+                            <span className="flex items-center gap-3">
+                              <Icon
+                                className={`h-[18px] w-[18px] shrink-0 transition-colors duration-200 ${
+                                  highlight || open || hasActiveKid ? "text-[#ebb976]" : "text-white/50 group-hover:text-[#ebb976]"
+                                }`}
+                              />
+                              <span className={`whitespace-nowrap ${c ? "lg:hidden" : ""}`}>{item.label}</span>
+                            </span>
+                            {/* No number on the Orders line itself: a bare number there does not say what it counts.
+                                The counts sit on the lines inside the menu (Received, Ready), and new orders also
+                                arrive as the pop-up with sound. */}
+                            {/* Narrow icon-only sidebar: no sub-menu there, so keep the dot. */}
+                            {item.href === "/admin/orders" && newOrdersCount > 0 && c && (
+                              <span className="absolute top-1.5 right-2 hidden h-2.5 w-2.5 rounded-full bg-[#d39c54] ring-2 ring-[#282345] lg:block" />
+                            )}
+                          </Link>
+
+                          {hasKids && (
+                            <button
+                              type="button"
+                              onClick={() => toggleOpen(item.href)}
+                              aria-label={`${open ? "Close" : "Open"} ${item.label} menu`}
+                              aria-expanded={open}
+                              aria-controls={subId}
+                              className={`absolute top-1/2 right-1.5 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/10 hover:text-white ${
                                 c ? "lg:hidden" : ""
                               }`}
                             >
-                              {newOrdersCount}
-                            </span>
-                            {c && (
-                              <span className="absolute top-1.5 right-2 hidden h-2.5 w-2.5 rounded-full bg-[#d39c54] ring-2 ring-[#282345] lg:block" />
-                            )}
-                          </>
+                              <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+                            </button>
+                          )}
+
+                        </div>
+
+                        {hasKids && (
+                          <div
+                            id={subId}
+                            inert={!open}
+                            className={`grid transition-[grid-template-rows] duration-200 ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"} ${
+                              c ? "lg:hidden" : ""
+                            }`}
+                          >
+                            <div className="overflow-hidden">
+                              <div className="mt-1 mb-1 ml-[26px] space-y-0.5 border-l border-white/10 pl-2">
+                                {kids.map((k) => {
+                                  const n = countFor(k);
+                                  const on = kidActive(k);
+                                  if (k.hideIfEmpty && n === 0 && !on) return null;
+                                  return (
+                                    <Link
+                                      key={`${k.href}:${k.tab ?? ""}`}
+                                      to={k.href}
+                                      search={(k.tab ? { tab: k.tab } : undefined) as never}
+                                      onClick={() => setMobileOpen(false)}
+                                      aria-current={on ? "page" : undefined}
+                                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[13px] transition-colors duration-200 ${
+                                        on ? "bg-white/10 font-semibold text-white" : "text-white/60 hover:bg-white/5 hover:text-white"
+                                      }`}
+                                    >
+                                      <span className="truncate">{k.label}</span>
+                                      {k.count && n > 0 && (
+                                        <span
+                                          className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                                            k.count === "ready" || k.count === "d_ready" ? "bg-[#059669] text-white" : "bg-[#d39c54] text-[#1c1733]"
+                                          }`}
+                                        >
+                                          {n}
+                                        </span>
+                                      )}
+                                    </Link>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
                         )}
-                      </Link>
+                      </div>
                     );
                   })}
                 </div>

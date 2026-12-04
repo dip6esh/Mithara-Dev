@@ -7,6 +7,9 @@
  * Each variant can have its own photo: pack_images lists one photo per variant in the same order, and an empty
  * slot means "use the item's main photo", e.g.  6pc.jpg||18pc.jpg  (the 9 pc and 12 pc show the main photo).
  * "variants", "variant_images" and "prices" are accepted as alternative column names.
+ * A variant can also have its own details, again one slot per variant in the same order (empty = use the item's):
+ *   pack_quantities "6 pieces||12 pieces"   pack_weights "250 g||500 g"   pack_allergen_details "may contain nuts"
+ *   pack_ingredients and pack_allergens use ";" between values inside one variant, e.g.  pistachio;butter||pistachio;honey
  * The same file can be exported from the admin page, edited in Excel / Google Sheets and uploaded again.
  */
 
@@ -30,6 +33,11 @@ export const MENU_CSV_COLUMNS = [
   "pack_sizes",
   "prices_inr",
   "pack_images",
+  "pack_quantities",
+  "pack_weights",
+  "pack_ingredients",
+  "pack_allergens",
+  "pack_allergen_details",
   "image_file",
   "image_alt",
 ] as const;
@@ -104,7 +112,17 @@ export type MenuCsvItem = {
   shelf_life: string;
   storage: string;
   /** Pack-size options. A single-price item has one option with variantId "std". */
-  options: { variantId: string; label: string; priceInr: number; image_file: string }[];
+  options: {
+    variantId: string;
+    label: string;
+    priceInr: number;
+    image_file: string;
+    quantity: string;
+    weight: string;
+    ingredients: string[];
+    allergens: string[];
+    allergen_details: string;
+  }[];
   image_file: string;
   image_alt: string;
 };
@@ -208,11 +226,37 @@ export function parseMenuCsv(text: string): ParsedMenuCsv {
       return fail(`${pics.length} variant photo slots but only ${sizes.length || 1} variant(s). Use one slot per variant, in the same order.`);
     }
     if (sizes.length === 0 && pics.some(Boolean)) warn("This item has a single price, so pack_images is ignored. Use image_file for its photo.");
+    // Per-variant details: one slot per variant, same order as the sizes (an empty slot = use the item's own).
+    const detailSlots = (c: MenuCsvColumn, label: string) => {
+      const v = slots(get(c));
+      if (v.length > (sizes.length || 1)) {
+        fail(`${v.length} ${label} slots but only ${sizes.length || 1} variant(s). Use one slot per variant, in the same order.`);
+        return null;
+      }
+      if (sizes.length === 0 && v.some(Boolean)) warn(`This item has a single price, so ${c} is ignored. Use the item's own columns.`);
+      return v;
+    };
+    const qtySlots = detailSlots("pack_quantities", "quantity");
+    const weightSlots = detailSlots("pack_weights", "weight");
+    const ingSlots = detailSlots("pack_ingredients", "ingredients");
+    const allergySlots = detailSlots("pack_allergens", "allergen");
+    const allergyNoteSlots = detailSlots("pack_allergen_details", "allergen details");
+    if (!qtySlots || !weightSlots || !ingSlots || !allergySlots || !allergyNoteSlots) return;
+    const inner = (v: string | undefined) =>
+      (v ?? "")
+        .split(";")
+        .map((x) => x.trim())
+        .filter(Boolean);
     const options = (sizes.length ? sizes : ["std"]).map((label, i) => ({
       variantId: sizes.length ? variantIdOf(label) : "std",
       label: sizes.length ? label : "",
       priceInr: amounts[i],
       image_file: sizes.length ? (pics[i] ?? "") : "",
+      quantity: sizes.length ? (qtySlots[i] ?? "") : "",
+      weight: sizes.length ? (weightSlots[i] ?? "") : "",
+      ingredients: sizes.length ? inner(ingSlots[i]) : [],
+      allergens: sizes.length ? inner(allergySlots[i]).map((a) => a.toLowerCase()) : [],
+      allergen_details: sizes.length ? (allergyNoteSlots[i] ?? "") : "",
     }));
     if (new Set(options.map((o) => o.variantId)).size !== options.length) {
       return fail("The same pack size appears twice.");
@@ -373,6 +417,11 @@ export type ExportVariant = {
   price_inr: number;
   sort_order: number;
   image_url?: string | null;
+  quantity_label?: string | null;
+  weight?: string | null;
+  ingredients?: string[] | null;
+  allergens?: string[] | null;
+  allergen_notes?: string | null;
 };
 
 export function exportMenuCsv(products: ExportProduct[], variants: ExportVariant[]): string {
@@ -402,6 +451,11 @@ export function exportMenuCsv(products: ExportProduct[], variants: ExportVariant
       tiered ? vs.map((v) => v.label || v.variant_id).join("|") : "",
       vs.map((v) => String(v.price_inr)).join("|"),
       tiered && vs.some((v) => v.image_url) ? vs.map((v) => v.image_url ?? "").join("|") : "",
+      tiered && vs.some((v) => v.quantity_label) ? vs.map((v) => v.quantity_label ?? "").join("|") : "",
+      tiered && vs.some((v) => v.weight) ? vs.map((v) => v.weight ?? "").join("|") : "",
+      tiered && vs.some((v) => v.ingredients?.length) ? vs.map((v) => (v.ingredients ?? []).join(";")).join("|") : "",
+      tiered && vs.some((v) => v.allergens?.length) ? vs.map((v) => (v.allergens ?? []).join(";")).join("|") : "",
+      tiered && vs.some((v) => v.allergen_notes) ? vs.map((v) => v.allergen_notes ?? "").join("|") : "",
       p.image_url ?? "",
       p.image_alt ?? "",
     ]);

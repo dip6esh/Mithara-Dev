@@ -29,3 +29,33 @@ export async function uploadMenuImage(file: File, folder: string, baseName: stri
   }
   return supabase.storage.from(MENU_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
 }
+
+const PUBLIC_PREFIX = `/storage/v1/object/public/${MENU_IMAGE_BUCKET}/`;
+
+/** The storage path of a photo in our bucket, or null for anything else (other websites, built-in images). */
+export function menuImagePath(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const i = url.indexOf(PUBLIC_PREFIX);
+  if (i < 0) return null;
+  try {
+    return decodeURIComponent(url.slice(i + PUBLIC_PREFIX.length).split("?")[0]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Removes photo files from storage, but only ones in our bucket that no item or variant still uses.
+ * If it cannot check what is in use, it removes nothing. Returns how many files were removed.
+ */
+export async function removeUnusedMenuImages(urls: (string | null | undefined)[]): Promise<number> {
+  const unique = [...new Set(urls.filter((u): u is string => !!u))].filter((u) => menuImagePath(u));
+  if (unique.length === 0) return 0;
+  const { data, error } = await supabase.rpc("menu_photos_in_use", { p_urls: unique });
+  if (error) return 0;
+  const inUse = new Set((data as string[] | null) ?? []);
+  const paths = unique.filter((u) => !inUse.has(u)).map((u) => menuImagePath(u)!);
+  if (paths.length === 0) return 0;
+  const { error: rmErr } = await supabase.storage.from(MENU_IMAGE_BUCKET).remove(paths);
+  return rmErr ? 0 : paths.length;
+}

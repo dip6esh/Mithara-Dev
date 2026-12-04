@@ -47,6 +47,12 @@ export type ProductVariant = {
   /** Optional photo for this variant (migration 031). Empty = show the item's main photo. */
   image_url?: string | null;
   image_alt?: string | null;
+  /** Variant details (migration 034). Empty = use the item's own value. */
+  quantity_label?: string | null;
+  weight?: string | null;
+  ingredients?: string[] | null;
+  allergens?: string[] | null;
+  allergen_notes?: string | null;
   created_at: string;
   updated_at: string;
 };

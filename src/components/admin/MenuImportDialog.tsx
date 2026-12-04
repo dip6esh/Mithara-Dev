@@ -16,7 +16,7 @@ import {
   type PlannedItem,
   variantKey,
 } from "../../lib/menuCsv";
-import { isImageFile, uploadMenuImage } from "../../lib/menuImages";
+import { isImageFile, removeUnusedMenuImages, uploadMenuImage } from "../../lib/menuImages";
 
 type Props = { onClose: () => void; onDone: () => void };
 type Result = { created: number; updated: number; hidden: number; failed: { name: string; message: string }[] };
@@ -114,7 +114,7 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
     try {
       const [{ data: products, error }, { data: variants, error: vErr }] = await Promise.all([
         supabase.from("products").select("*").neq("status", "deleted").order("category").order("sort_order"),
-        supabase.from("product_variants").select("category, item_name, variant_id, label, price_inr, sort_order"),
+        supabase.from("product_variants").select("*"),
       ]);
       if (error) throw error;
       if (vErr) throw vErr;
@@ -130,9 +130,15 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
   };
 
   const runImport = async () => {
-    if (!parsed || !canImport) return;
+    // One import per file: after it has run, choose the file again to run another. This is what stops a double click
+    // (or a second upload of the same file) from creating the same items twice.
+    if (!parsed || !canImport || result) return;
     setBusy("importing");
     const res: Result = { created: 0, updated: 0, hidden: 0, failed: [] };
+    // Photos that this import replaces or drops: removed from storage afterwards (never one another item still uses).
+    const oldPhotos: string[] = [];
+    let detailsSkipped = false;
+    const missingCol = (e: { message?: string } | null) => /column .* does not exist|could not find the .* column|schema cache/i.test(e?.message ?? "");
     try {
       const { data: vdata, error: vErr } = await supabase
         .from("product_variants")
@@ -146,8 +152,10 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
         setProgress(`Saving ${i + 1} of ${plan.length}: ${item.name}`);
         try {
           let imageUrl: string | null = found?.image_url ?? null;
-          if (image.kind === "upload") imageUrl = await uploadMenuImage(images.get(image.file.toLowerCase())!, item.category, item.slug);
-          else if (image.kind === "keep") imageUrl = image.url;
+          if (image.kind === "upload") {
+            imageUrl = await uploadMenuImage(images.get(image.file.toLowerCase())!, item.category, item.slug);
+            if (found?.image_url && found.image_url !== imageUrl) oldPhotos.push(found.image_url);
+          } else if (image.kind === "keep") imageUrl = image.url;
 
           // Variant photos: new uploads, or the address already saved.
           const optionUrls: (string | null)[] = [];
@@ -155,7 +163,11 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
             const src = plan[i].optionImages[k];
             if (src.kind === "upload") {
               if (!variantPhotosSupported) optionUrls.push(null);
-              else optionUrls.push(await uploadMenuImage(images.get(src.file.toLowerCase())!, item.category, `${item.slug}-${item.options[k].variantId}`));
+              else {
+                optionUrls.push(await uploadMenuImage(images.get(src.file.toLowerCase())!, item.category, `${item.slug}-${item.options[k].variantId}`));
+                const was = variantImages.get(variantKey(item.category, item.name, item.options[k].variantId));
+                if (was) oldPhotos.push(was);
+              }
             } else if (src.kind === "keep") optionUrls.push(variantPhotosSupported ? src.url : null);
             else optionUrls.push(null);
           }
@@ -212,15 +224,34 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
               updated_at: now,
             };
             if (variantPhotosSupported) vBody.image_url = optionUrls[k];
-            const { error } = row
-              ? await supabase.from("product_variants").update(vBody).eq("id", row.id)
-              : await supabase
-                  .from("product_variants")
-                  .insert({ ...vBody, category: cap(item.category), item_name: item.name, variant_id: o.variantId });
+            // This variant's own details (empty = the item's). Sent every time so a cleared slot clears the value.
+            const details = {
+              quantity_label: o.quantity || null,
+              weight: o.weight || null,
+              ingredients: o.ingredients.length ? o.ingredients : null,
+              allergens: o.allergens.length ? o.allergens : null,
+              allergen_notes: o.allergen_details || null,
+            };
+            const hasDetails = Object.values(details).some((v) => v !== null);
+            const write = (b: Record<string, unknown>) =>
+              row
+                ? supabase.from("product_variants").update(b).eq("id", row.id)
+                : supabase.from("product_variants").insert({ ...b, category: cap(item.category), item_name: item.name, variant_id: o.variantId });
+            let { error } = await write({ ...vBody, ...details });
+            if (error && missingCol(error)) {
+              // Migration 034 is not applied yet: save the price and photo, skip the details.
+              detailsSkipped = detailsSkipped || hasDetails;
+              ({ error } = await write(vBody));
+            }
             if (error) throw error;
           }
           // A variant that is no longer in the file is removed, so it can no longer be ordered.
-          const gone = mine.filter((m) => !keep.has(m.variant_id)).map((m) => m.id);
+          const goneRows = mine.filter((m) => !keep.has(m.variant_id));
+          for (const m of goneRows) {
+            const was = variantImages.get(variantKey(item.category, item.name, m.variant_id));
+            if (was) oldPhotos.push(was);
+          }
+          const gone = goneRows.map((m) => m.id);
           if (gone.length > 0) {
             const { error } = await supabase.from("product_variants").delete().in("id", gone);
             if (error) throw error;
@@ -244,6 +275,15 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
     } catch (e: any) {
       res.failed.push({ name: "Import", message: e?.message || "Import failed" });
     }
+    if (oldPhotos.length > 0) {
+      setProgress("Removing photos that were replaced…");
+      try {
+        await removeUnusedMenuImages(oldPhotos);
+      } catch {
+        /* a leftover file is harmless; the menu clean-up can remove it later */
+      }
+    }
+    if (detailsSkipped) toast.warning("Saved, but variant details (quantity, weight, ingredients, allergens) were skipped. Run migration 034 in Supabase first.");
     setResult(res);
     setBusy("");
     setProgress("");

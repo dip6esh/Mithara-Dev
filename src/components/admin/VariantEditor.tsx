@@ -17,6 +17,12 @@ export type EditVariant = {
   price: string;
   image_url: string;
   is_available: boolean;
+  /** This variant's own details (migration 034). Empty = the item's own value is used. Lists are typed with commas. */
+  quantity_label: string;
+  weight: string;
+  ingredients: string;
+  allergens: string;
+  allergen_notes: string;
 };
 
 let counter = 0;
@@ -27,6 +33,11 @@ export const blankVariant = (over: Partial<EditVariant> = {}): EditVariant => ({
   price: "",
   image_url: "",
   is_available: true,
+  quantity_label: "",
+  weight: "",
+  ingredients: "",
+  allergens: "",
+  allergen_notes: "",
   ...over,
 });
 
@@ -71,7 +82,16 @@ export function VariantEditor({
   loading?: boolean;
 }) {
   const [uploading, setUploading] = useState<string | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const single = rows.length === 1;
+  const hasDetails = (r: EditVariant) => !!(r.quantity_label || r.weight || r.ingredients || r.allergens || r.allergen_notes);
+  const toggle = (key: string) =>
+    setOpen((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const patch = (key: string, over: Partial<EditVariant>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...over } : r)));
 
@@ -187,6 +207,49 @@ export function VariantEditor({
                   />
                   Available to order
                 </label>
+                <button
+                  type="button"
+                  onClick={() => toggle(r.key)}
+                  aria-expanded={open.has(r.key)}
+                  className="text-[11px] font-medium text-neutral-300 hover:text-amber-300"
+                >
+                  {open.has(r.key) ? "Hide details" : hasDetails(r) ? "Details ●" : "Details"}
+                </button>
+              </div>
+            )}
+
+            {!single && open.has(r.key) && (
+              <div className="mt-2 grid grid-cols-1 gap-2 pl-[3.625rem] sm:grid-cols-2">
+                {(
+                  [
+                    ["quantity_label", "Quantity", "e.g. 6 pieces"],
+                    ["weight", "Weight", "e.g. 250 g"],
+                    ["ingredients", "Ingredients", "comma separated"],
+                    ["allergens", "Allergens", "e.g. nuts, dairy"],
+                  ] as const
+                ).map(([field, label, hint]) => (
+                  <label key={field} className="block text-[11px] text-neutral-400">
+                    {label}
+                    <input
+                      type="text"
+                      value={r[field]}
+                      onChange={(e) => patch(r.key, { [field]: e.target.value } as Partial<EditVariant>)}
+                      placeholder={hint}
+                      className="mt-0.5 w-full rounded-lg border border-neutral-800 bg-neutral-900 p-2 text-base text-neutral-200 sm:text-xs focus:border-amber-500 focus:outline-none"
+                    />
+                  </label>
+                ))}
+                <label className="block text-[11px] text-neutral-400 sm:col-span-2">
+                  Allergen notes
+                  <input
+                    type="text"
+                    value={r.allergen_notes}
+                    onChange={(e) => patch(r.key, { allergen_notes: e.target.value })}
+                    placeholder="e.g. may contain traces of peanuts"
+                    className="mt-0.5 w-full rounded-lg border border-neutral-800 bg-neutral-900 p-2 text-base text-neutral-200 sm:text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                </label>
+                <p className="text-[11px] text-neutral-500 sm:col-span-2">Leave a field empty to use the item&apos;s own value.</p>
               </div>
             )}
           </li>
@@ -195,7 +258,7 @@ export function VariantEditor({
 
       <p className="text-[11px] text-neutral-500">
         {single
-          ? "One price for the whole item. Use Add variant for pack sizes, sizes or flavours, each with its own price and photo."
+          ? "One price for the whole item. Use Add variant for pack sizes, sizes or flavours, each with its own price, photo and details."
           : "Customers see each variant with its price. A variant without a photo shows the item's main photo. These prices are what checkout charges."}
       </p>
     </div>

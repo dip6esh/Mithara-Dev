@@ -39,8 +39,10 @@ import { toast } from "sonner";
 import { CountUp } from "../../components/admin/CountUp";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { MenuImportDialog } from "../../components/admin/MenuImportDialog";
+import { DeleteMenuItemDialog } from "../../components/admin/DeleteMenuItemDialog";
+import { MenuCleanupDialog } from "../../components/admin/MenuCleanupDialog";
 import { MenuSourceSwitch } from "../../components/admin/MenuSourceSwitch";
-import { uploadMenuImage } from "../../lib/menuImages";
+import { removeUnusedMenuImages, uploadMenuImage } from "../../lib/menuImages";
 import { parsePricing } from "../../lib/enquiry";
 import { priceLabelOf, variantIdOf } from "../../lib/menuCsv";
 import { VariantEditor, blankVariant, checkVariants, newVariantKey, type EditVariant } from "../../components/admin/VariantEditor";
@@ -215,6 +217,14 @@ function StatusMenu({
 const DIETARY_SUGGESTIONS = ["Vegetarian", "Eggless", "Vegan", "Gluten-free", "Contains alcohol"];
 const INGREDIENT_SUGGESTIONS = ["Flour", "Sugar", "Milk", "Cream", "Butter", "Pistachios", "Saffron", "Lemon"];
 
+/** "nuts, dairy" -> ["nuts", "dairy"]; nothing typed -> null. */
+const csvList = (v: string): string[] | null => {
+  const a = v
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return a.length ? a : null;
+};
 const cleanList = (list?: string[] | null) =>
   Array.from(new Set((list ?? []).map((x) => x.trim()).filter(Boolean)));
 const cleanText = (v?: string | null) => (v && v.trim() ? v.trim() : null);
@@ -406,6 +416,10 @@ function AdminMenuPage() {
 
   // Structured price list (source of truth for checkout totals)
   const [showImport, setShowImport] = useState(false);
+  const [showCleanup, setShowCleanup] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  // Photos the item had when the form was opened. After saving, any that are no longer used are removed from storage.
+  const [originalPhotos, setOriginalPhotos] = useState<string[]>([]);
   // Variants (pack sizes etc.) of the item being edited: each with its own price and photo.
   const [editVariants, setEditVariants] = useState<EditVariant[]>([]);
   const [editVariantsLoading, setEditVariantsLoading] = useState(false);
@@ -525,6 +539,7 @@ function AdminMenuPage() {
     });
     setEditVariants([blankVariant({ price: "550" })]);
     setOriginalVariantIds([]);
+    setOriginalPhotos([]);
     setIsModalOpen(true);
   };
 
@@ -533,6 +548,7 @@ function AdminMenuPage() {
     setEditingProduct({ ...p });
     setEditVariants([]);
     setOriginalVariantIds([]);
+    setOriginalPhotos(p.image_url ? [p.image_url] : []);
     setIsModalOpen(true);
     void loadEditVariants(p);
   };
@@ -548,6 +564,7 @@ function AdminMenuPage() {
         .sort((a, b) => a.sort_order - b.sort_order);
       if (mine.length > 0) {
         setOriginalVariantIds(mine.map((v) => v.id));
+        setOriginalPhotos((cur) => [...cur, ...(mine.map((v) => v.image_url).filter(Boolean) as string[])]);
         setEditVariants(
           mine.map((v) => ({
             key: newVariantKey(),
@@ -557,6 +574,11 @@ function AdminMenuPage() {
             price: String(v.price_inr),
             image_url: v.image_url ?? "",
             is_available: v.is_available,
+            quantity_label: v.quantity_label ?? "",
+            weight: v.weight ?? "",
+            ingredients: (v.ingredients ?? []).join(", "),
+            allergens: (v.allergens ?? []).join(", "),
+            allergen_notes: v.allergen_notes ?? "",
           })),
         );
       } else {
@@ -578,12 +600,16 @@ function AdminMenuPage() {
   const handleDuplicate = async (p: Product) => {
     try {
       const newSlug = `${p.slug}-copy-${Date.now().toString().slice(-4)}`;
+      // Two items never share a name, and never share a photo file: the copy starts without a photo.
+      const taken = new Set(products.filter((x) => x.category === p.category).map((x) => x.name.trim().toLowerCase()));
+      let copyName = `${p.name} (Copy)`;
+      for (let n = 2; taken.has(copyName.toLowerCase()); n++) copyName = `${p.name} (Copy ${n})`;
       const core = {
         slug: newSlug,
         category: p.category,
-        name: `${p.name} (Copy)`,
+        name: copyName,
         description: p.description,
-        image_url: p.image_url,
+        image_url: null,
         price_label: p.price_label,
         is_available: p.is_available,
         is_featured: false,
@@ -602,7 +628,7 @@ function AdminMenuPage() {
         temperature: p.temperature ?? null,
         shelf_life: p.shelf_life ?? null,
         storage: p.storage ?? null,
-        image_alt: p.image_alt ?? null,
+        image_alt: null,
       };
       let { error } = await supabase.from("products").insert({ ...core, ...details });
       if (error && isMissingColumnError(error)) {
@@ -616,46 +642,36 @@ function AdminMenuPage() {
         .filter((v) => v.item_name.toLowerCase() === p.name.toLowerCase())
         .map((v) => ({
           category: v.category,
-          item_name: `${p.name} (Copy)`,
+          item_name: copyName,
           variant_id: v.variant_id,
           label: v.label,
           price_inr: v.price_inr,
           is_available: v.is_available,
           sort_order: v.sort_order,
-          image_url: v.image_url ?? null,
-          image_alt: v.image_alt ?? null,
+          image_url: null,
+          image_alt: null,
+          quantity_label: v.quantity_label ?? null,
+          weight: v.weight ?? null,
+          ingredients: v.ingredients ?? null,
+          allergens: v.allergens ?? null,
+          allergen_notes: v.allergen_notes ?? null,
         }));
       if (copies.length > 0) {
         let { error: cErr } = await supabase.from("product_variants").insert(copies);
         if (cErr && isMissingColumnError(cErr)) {
-          ({ error: cErr } = await supabase.from("product_variants").insert(copies.map(({ image_url, image_alt, ...rest }) => rest)));
+          ({ error: cErr } = await supabase.from("product_variants").insert(copies.map(({ image_url, image_alt, quantity_label, weight, ingredients, allergens, allergen_notes, ...rest }) => rest)));
         }
         if (cErr) toast.warning("Copied, but its prices could not be copied: " + cErr.message);
       }
-      toast.success(`Duplicated "${p.name}" as draft`);
+      toast.success(`Duplicated "${p.name}" as "${copyName}" (draft). Add its own photo.`);
       fetchProducts();
     } catch (err: any) {
       toast.error(err.message || "Failed to duplicate item");
     }
   };
 
-  const handleSoftDelete = async (p: Product) => {
-    if (!confirm(`Are you sure you want to remove "${p.name}" from the menu? Past orders will remain preserved.`)) {
-      return;
-    }
-    try {
-      const { error } = await supabase
-        .from("products")
-        .update({ status: "deleted", updated_at: new Date().toISOString() })
-        .eq("id", p.id);
-
-      if (error) throw error;
-      toast.success(`"${p.name}" marked as deleted`);
-      fetchProducts();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete item");
-    }
-  };
+  /** Delete opens a confirm box that shows what will go; the delete itself removes the item and its photos for good. */
+  const handleSoftDelete = (p: Product) => setDeleteTarget(p);
 
   const handleQuickStatusChange = async (p: Product, newStatus: ProductStatus) => {
     try {
@@ -680,6 +696,15 @@ function AdminMenuPage() {
     e.preventDefault();
     if (!editingProduct?.name || !editingProduct?.category) {
       toast.error("Please enter item name and category");
+      return;
+    }
+
+    const nameKey = editingProduct.name.trim().toLowerCase();
+    const clash = products.find(
+      (p) => p.id !== editingProduct.id && p.category === editingProduct.category && p.name.trim().toLowerCase() === nameKey,
+    );
+    if (clash) {
+      toast.error(`There is already an item called "${clash.name}" in ${clash.category}. Edit that one, or choose a different name.`);
       return;
     }
 
@@ -803,6 +828,16 @@ function AdminMenuPage() {
             updated_at: now,
           } as Record<string, unknown>,
           image_url: r.image_url.trim() || null,
+          // This variant's own details (only for items with several variants; empty = the item's own value).
+          details: single
+            ? { quantity_label: null, weight: null, ingredients: null, allergens: null, allergen_notes: null }
+            : {
+                quantity_label: r.quantity_label.trim() || null,
+                weight: r.weight.trim() || null,
+                ingredients: csvList(r.ingredients),
+                allergens: csvList(r.allergens)?.map((a) => a.toLowerCase()) ?? null,
+                allergen_notes: r.allergen_notes.trim() || null,
+              },
         }));
         const keptIds = new Set(rows.map((r) => r.id).filter(Boolean) as string[]);
         const removed = originalVariantIds.filter((id) => !keptIds.has(id));
@@ -811,11 +846,17 @@ function AdminMenuPage() {
           if (dErr) throw dErr;
         }
         let imagesSkipped = false;
+        let detailsSkipped = false;
         for (const r of rows) {
           const withImage = { ...r.body, image_url: r.image_url };
           const run = (body: Record<string, unknown>) =>
             r.id ? supabase.from("product_variants").update(body).eq("id", r.id) : supabase.from("product_variants").insert(body);
-          let { error: vErr } = await run(withImage);
+          let { error: vErr } = await run({ ...withImage, ...r.details });
+          if (vErr && isMissingColumnError(vErr)) {
+            // Migration 034 is not applied yet: keep the price and photo, skip the details.
+            detailsSkipped = detailsSkipped || Object.values(r.details).some((v) => v !== null);
+            ({ error: vErr } = await run(withImage));
+          }
           if (vErr && isMissingColumnError(vErr)) {
             imagesSkipped = imagesSkipped || !!r.image_url;
             ({ error: vErr } = await run(r.body)); // migration 031 is not applied yet: keep the price, skip the photo
@@ -823,6 +864,11 @@ function AdminMenuPage() {
           if (vErr) throw vErr;
         }
         if (imagesSkipped) toast.warning("Saved, but variant photos were skipped. Run migration 031 in Supabase first.");
+        if (detailsSkipped) toast.warning("Saved, but variant details were skipped. Run migration 034 in Supabase first.");
+        // Photos this item no longer uses (replaced, removed, or belonging to a removed variant) leave storage too.
+        const keepUrls = new Set<string>([payload.image_url, ...rows.map((r) => r.image_url)].filter((u): u is string => !!u));
+        const orphaned = originalPhotos.filter((u) => !keepUrls.has(u));
+        if (orphaned.length > 0) void removeUnusedMenuImages(orphaned).catch(() => undefined);
       }
       toast.success(`${editingProduct.id ? "Updated" : "Created"} "${payload.name}"`);
       if (alertSkipped && alertAt !== null) {
@@ -833,7 +879,7 @@ function AdminMenuPage() {
       setEditingProduct(null);
       fetchProducts();
     } catch (err: any) {
-      toast.error(err.message || "Failed to save product");
+      toast.error(/products_one_per_name_idx/.test(err?.message ?? "") ? "An item with this name already exists in this category." : err.message || "Failed to save product");
     } finally {
       setIsSaving(false);
     }
@@ -1174,6 +1220,13 @@ function AdminMenuPage() {
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               <span>Import / Export</span>
+            </button>
+            <button
+              onClick={() => setShowCleanup(true)}
+              className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-4 py-2 text-xs font-medium text-neutral-300 shadow-sm hover:border-amber-500/40 hover:text-amber-300"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Clean up</span>
             </button>
             <button
               onClick={openPrices}
@@ -1626,6 +1679,19 @@ function AdminMenuPage() {
 
         {showImport && (
           <MenuImportDialog onClose={() => setShowImport(false)} onDone={() => fetchProducts(true)} />
+        )}
+
+        {showCleanup && <MenuCleanupDialog onClose={() => setShowCleanup(false)} onDone={() => fetchProducts(true)} />}
+
+        {deleteTarget && (
+          <DeleteMenuItemDialog
+            product={deleteTarget}
+            onClose={() => setDeleteTarget(null)}
+            onDone={() => {
+              setDeleteTarget(null);
+              fetchProducts(true);
+            }}
+          />
         )}
 
         {/* Add/Edit Modal */}

@@ -1,22 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import type { MenuDefaults, MenuItem } from "../components/ProductDetail";
-import { unwrapSetting } from "./settings";
 
 /**
- * The menu a website page shows.
- *
- *  - Setting menu_source = "builtin" (the default): the menu written in the page code, exactly as before.
- *  - Setting menu_source = "database": the live menu managed in Admin > Menu (items, photos, pack sizes, prices).
- *
- * If the live menu cannot be LOADED (network, database down), the built-in menu is shown instead so the page is
- * not blank during an outage. An empty live menu is NOT an error: if every item was deleted or hidden in
- * Admin > Menu, the website shows no items (it never falls back to the built-in menu).
+ * The menu a website page shows: always the live menu managed in Admin > Menu (items, photos, pack sizes, prices).
+ * There is no built-in copy of the menu. If an item is deleted or hidden in Admin > Menu it disappears from the
+ * website; if nothing is left the page shows a short "being refreshed" notice. If the menu cannot be loaded
+ * (network, database down) the last menu loaded in this visit stays on screen, otherwise the notice shows.
  */
 
 type Category = "kunafa" | "baklava" | "gelato";
-type Fallback = { menu: MenuItem[]; defaults: MenuDefaults };
-export type WebsiteMenu = { menu: MenuItem[]; defaults: MenuDefaults; loading: boolean; live: boolean };
+export type WebsiteMenu = { menu: MenuItem[]; defaults: MenuDefaults; loading: boolean };
 
 type ProductRow = {
   name: string;
@@ -88,8 +82,8 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
       .select("item_name, variant_id, label, price_inr, sort_order, is_available, category, image_url, image_alt")
       .ilike("category", category),
   ]);
-  // Only a failed load falls back to the built-in menu. A successful load with zero rows means the owner
-  // deleted/hid everything: show an empty menu, do not bring the old built-in items back.
+  // A failed load returns null (the caller keeps what it already has). A successful load with zero rows means the
+  // owner deleted/hid everything: that is a real, empty menu.
   if (error || vErr || !products) return null;
 
   const rows = products as ProductRow[];
@@ -136,39 +130,31 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
   return { menu, defaults };
 }
 
-async function loadSource(): Promise<"builtin" | "database"> {
-  const { data, error } = await supabase.from("site_settings").select("value").eq("key", "menu_source").maybeSingle();
-  if (error || !data) return "builtin";
-  return unwrapSetting(data.value) === "database" ? "database" : "builtin";
-}
-
 // Remembered for the visit, so moving between the Kunafa and Baklava pages does not flash or wait again.
 const memo = new Map<Category, WebsiteMenu>();
 
-export function useWebsiteMenu(category: Category, fallback: Fallback): WebsiteMenu {
-  const fb = useRef(fallback);
-  const [state, setState] = useState<WebsiteMenu>(
-    () => memo.get(category) ?? { menu: fallback.menu, defaults: fallback.defaults, loading: true, live: false },
-  );
+export function useWebsiteMenu(category: Category): WebsiteMenu {
+  const [state, setState] = useState<WebsiteMenu>(() => memo.get(category) ?? { menu: [], defaults: {}, loading: true });
 
   useEffect(() => {
     let alive = true;
     const refresh = async () => {
-      let next: WebsiteMenu = { menu: fb.current.menu, defaults: fb.current.defaults, loading: false, live: false };
+      let next: WebsiteMenu | null = null;
       try {
-        if ((await loadSource()) === "database") {
-          const live = await loadLive(category);
-          if (live) next = { ...live, loading: false, live: true };
-        }
+        const live = await loadLive(category);
+        if (live) next = { ...live, loading: false };
       } catch {
-        /* keep the built-in menu */
+        /* handled below */
       }
+      // Could not load: keep the last good menu of this visit, or show an empty one (never made-up items).
+      if (!next) next = memo.get(category) ?? { menu: [], defaults: {}, loading: false };
+      next = { ...next, loading: false };
       memo.set(category, next);
       if (alive) setState(next);
     };
     void refresh();
 
-    // A menu edit, a price change or the website switch shows up without a refresh.
+    // A menu edit, a delete or a price change shows up without a refresh.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => {
       if (timer) clearTimeout(timer);
@@ -180,7 +166,6 @@ export function useWebsiteMenu(category: Category, fallback: Fallback): WebsiteM
         .channel(`site-menu-${category}-${Math.random().toString(36).slice(2)}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "products" }, soon)
         .on("postgres_changes", { event: "*", schema: "public", table: "product_variants" }, soon)
-        .on("postgres_changes", { event: "*", schema: "public", table: "site_settings" }, soon)
         .subscribe();
     } catch {
       /* the menu still loads once per visit */

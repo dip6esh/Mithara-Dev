@@ -41,7 +41,6 @@ import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { MenuImportDialog } from "../../components/admin/MenuImportDialog";
 import { DeleteMenuItemDialog } from "../../components/admin/DeleteMenuItemDialog";
 import { MenuCleanupDialog } from "../../components/admin/MenuCleanupDialog";
-import { MenuSourceSwitch } from "../../components/admin/MenuSourceSwitch";
 import { removeUnusedMenuImages, uploadMenuImage } from "../../lib/menuImages";
 import { parsePricing } from "../../lib/enquiry";
 import { priceLabelOf, variantIdOf } from "../../lib/menuCsv";
@@ -1244,13 +1243,6 @@ function AdminMenuPage() {
             </button>
           </div>
         </div>
-
-        <MenuSourceSwitch
-          liveCounts={{
-            kunafa: count((p) => p.category === "kunafa" && (p.status === "active" || p.status === "sold_out")),
-            baklava: count((p) => p.category === "baklava" && (p.status === "active" || p.status === "sold_out")),
-          }}
-        />
 
         {/* Summary */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

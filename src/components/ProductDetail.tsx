@@ -370,6 +370,7 @@ export function ProductDetail({
   menuDefaults,
   menuNotes,
   menuLoading = false,
+  menuEmpty = false,
 }: {
   title: string;
   image: string;
@@ -385,6 +386,8 @@ export function ProductDetail({
   menuNotes?: string[];
   /** The live menu is still being fetched: show placeholders in the menu section. */
   menuLoading?: boolean;
+  /** The live menu loaded fine but has no items (all deleted or hidden): show a short notice instead of a menu. */
+  menuEmpty?: boolean;
 }) {
   return (
     <article className="overflow-hidden">
@@ -472,6 +475,19 @@ export function ProductDetail({
                 <div key={i} className="h-64 animate-pulse rounded-3xl border border-border/60 bg-[#302844]/70" />
               ))}
             </div>
+          </div>
+        </section>
+      )}
+
+      {!menuLoading && menuEmpty && (!menu || menu.length === 0) && (
+        <section className="bg-[#282345] py-12 md:py-20" aria-labelledby="menu-heading">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <h2 id="menu-heading" className="scroll-mt-24 font-serif text-4xl font-light text-foreground sm:text-6xl">
+              Menu
+            </h2>
+            <p className="mt-4 text-sm sm:text-base text-muted-foreground">
+              Our {title} menu is being refreshed. Please check back soon.
+            </p>
           </div>
         </section>
       )}

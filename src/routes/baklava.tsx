@@ -256,6 +256,7 @@ function BaklavaPage() {
       menu={live.menu}
       menuDefaults={live.defaults}
       menuLoading={live.loading}
+      menuEmpty={live.live && live.menu.length === 0}
       menuNotes={[
         "All Baklava variations contain sugar syrup and saffron strains.",
         "Customers with specific dietary restrictions or allergies should inform the chef or the outlet manager. While we take great care, our kitchen handles nuts, dairy, and gluten.",

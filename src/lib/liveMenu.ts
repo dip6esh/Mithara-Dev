@@ -9,8 +9,9 @@ import { unwrapSetting } from "./settings";
  *  - Setting menu_source = "builtin" (the default): the menu written in the page code, exactly as before.
  *  - Setting menu_source = "database": the live menu managed in Admin > Menu (items, photos, pack sizes, prices).
  *
- * If the live menu cannot be loaded (network, database down) or is empty, the built-in menu is shown instead,
- * so the page never ends up with a blank menu.
+ * If the live menu cannot be LOADED (network, database down), the built-in menu is shown instead so the page is
+ * not blank during an outage. An empty live menu is NOT an error: if every item was deleted or hidden in
+ * Admin > Menu, the website shows no items (it never falls back to the built-in menu).
  */
 
 type Category = "kunafa" | "baklava" | "gelato";
@@ -87,7 +88,9 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
       .select("item_name, variant_id, label, price_inr, sort_order, is_available, category, image_url, image_alt")
       .ilike("category", category),
   ]);
-  if (error || vErr || !products || products.length === 0) return null;
+  // Only a failed load falls back to the built-in menu. A successful load with zero rows means the owner
+  // deleted/hid everything: show an empty menu, do not bring the old built-in items back.
+  if (error || vErr || !products) return null;
 
   const rows = products as ProductRow[];
   const vs = (variants ?? []) as VariantRow[];

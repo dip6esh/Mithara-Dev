@@ -3,7 +3,7 @@ import { supabase } from "../lib/supabase";
 
 /** Tables whose changes mean "an order, or something about an order, changed". Returns, refunds and credit
  *  notes live in their own tables and do NOT touch the orders row, so they have to be watched directly. */
-const ORDER_RELATED_TABLES = ["orders", "order_returns", "order_refunds", "credit_notes"] as const;
+const ORDER_RELATED_TABLES = ["orders", "order_returns", "order_refunds", "credit_notes", "cod_collections", "cod_settlements"] as const;
 
 /**
  * Shared live-refresh plumbing: refetches (debounced) when any of `tables` changes, when the tab or window

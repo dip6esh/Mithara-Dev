@@ -16,6 +16,9 @@ export const STAFF_SETUP_CACHE_KEY = "admin:staff:needs-key";
 export const DELIVERY_PICKUPS_CACHE_KEY = "admin:deliveries:pickups";
 export const DELIVERY_BALANCE_CACHE_KEY = "admin:deliveries:balance";
 export const DELIVERY_WAITING_CACHE_KEY = "admin:delivery-tracking:waiting";
+export const DELIVERY_CASH_CACHE_KEY = "admin:deliveries:cash-balance";
+export const CASH_ACCOUNTS_CACHE_KEY = "admin:returns:cash-accounts";
+export const CASH_HISTORY_CACHE_KEY = "admin:returns:cash-history";
 export const RETURN_BALANCES_CACHE_KEY = "admin:returns:balances";
 export const RETURN_HISTORY_CACHE_KEY = "admin:returns:settle-history";
 /** Delivery-tracking records and "My deliveries" are cached per date range ("today" | "7d" | "30d"). */

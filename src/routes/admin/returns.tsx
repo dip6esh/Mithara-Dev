@@ -5,7 +5,9 @@ import { FileText, Loader2, PackageCheck, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { useReturnsRealtime } from "../../hooks/useAdminOrders";
-import { RETURNS_CACHE_KEY, RETURN_BALANCES_CACHE_KEY, RETURN_HISTORY_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
+import { CASH_ACCOUNTS_CACHE_KEY, CASH_HISTORY_CACHE_KEY, RETURNS_CACHE_KEY, RETURN_BALANCES_CACHE_KEY, RETURN_HISTORY_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
+import { fetchCashSettlements, fetchRiderAccounts, type CashSettlementRow, type RiderAccount } from "../../lib/cashSettlement";
+import { CashSettleSection } from "../../components/admin/CashSettleSection";
 import { formatINR } from "../../lib/enquiry";
 import {
   METHOD_LABEL,
@@ -74,10 +76,16 @@ function ReturnsPage() {
   const [busy, setBusy] = useState(false);
   const [balances, setBalances] = useCachedState<DeliveryBalance[]>(RETURN_BALANCES_CACHE_KEY, []);
   const [history, setHistory] = useCachedState<SettleRow[]>(RETURN_HISTORY_CACHE_KEY, []);
+  // Cash on delivery + door refunds, per rider (database update 035). null = not installed: the refund-only view below is used.
+  const [accounts, setAccounts] = useCachedState<RiderAccount[] | null>(CASH_ACCOUNTS_CACHE_KEY, null);
+  const [cashHistory, setCashHistory] = useCachedState<CashSettlementRow[]>(CASH_HISTORY_CACHE_KEY, []);
   const [settling, setSettling] = useState<DeliveryBalance | null>(null);
   const [settleNote, setSettleNote] = useState("");
 
   const loadBalances = useCallback(async () => {
+    const [acc, cashHist] = await Promise.all([fetchRiderAccounts(), fetchCashSettlements(10)]);
+    setAccounts(acc);
+    setCashHistory(cashHist);
     setBalances(await fetchDeliveryBalances());
     const { data } = await supabase
       .from("refund_settlements")
@@ -85,7 +93,7 @@ function ReturnsPage() {
       .order("settled_at", { ascending: false })
       .limit(10);
     setHistory((data as SettleRow[]) ?? []);
-  }, [setBalances, setHistory]);
+  }, [setBalances, setHistory, setAccounts, setCashHistory]);
 
   const load = useCallback(
     async (silent = true) => {
@@ -126,7 +134,7 @@ function ReturnsPage() {
     return { action, completed, cancelled, all: cases.length, refundsOwed };
   }, [cases]);
 
-  const settleTotal = balances.length;
+  const settleTotal = accounts ? accounts.length : balances.length;
 
   const shown = useMemo(() => {
     if (tab === "all") return cases;
@@ -218,7 +226,9 @@ function ReturnsPage() {
         );
       })()}
 
-      {tab === "settle" ? (
+      {tab === "settle" && accounts ? (
+        <CashSettleSection accounts={accounts} history={cashHistory} onChanged={loadBalances} />
+      ) : tab === "settle" ? (
         <section className="space-y-4">
           <p className="text-xs text-muted-foreground">
             <b className="text-foreground">Shop owes</b> = paid from the rider’s own money.{" "}
@@ -522,7 +532,7 @@ function ReturnsPage() {
         />
       )}
 
-      {settling && (
+      {settling && !accounts && (
         <ModalBackdrop onClose={() => setSettling(null)}>
           <div className="admin-theme relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl">
             <h2 className="font-serif text-2xl font-semibold text-foreground">Settle up with {settling.name ?? "this rider"}?</h2>

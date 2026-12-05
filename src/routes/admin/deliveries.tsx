@@ -10,6 +10,7 @@ import { supabase } from "../../lib/supabase";
 import {
   DELIVERIES_CACHE_KEY,
   DELIVERY_BALANCE_CACHE_KEY,
+  DELIVERY_CASH_CACHE_KEY,
   DELIVERY_PICKUPS_CACHE_KEY,
   cacheGet,
   cacheSet,
@@ -27,6 +28,7 @@ import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { withSortedItems } from "../../lib/orderItems";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
+import { EMPTY_CASH_BALANCE, fetchMyCashBalance, setUpiDestination, type MyCashBalance } from "../../lib/cashSettlement";
 import {
   DOOR_REFUND_OPTIONS,
   REASON_LABEL,
@@ -90,6 +92,10 @@ function DeliveriesPage() {
   const [pickups, setPickups] = useCachedState<PickupData>(DELIVERY_PICKUPS_CACHE_KEY, { tasks: [], replacement_pickups: [], exchanges: [] });
   const [exFinish, setExFinish] = useState<{ order: Order; job: ExchangeJob } | null>(null);
   const [balance, setBalance] = useCachedState<RefundBalance | null>(DELIVERY_BALANCE_CACHE_KEY, null);
+  const [cashBalance, setCashBalance] = useCachedState<MyCashBalance>(DELIVERY_CASH_CACHE_KEY, EMPTY_CASH_BALANCE);
+  // A UPI payment at the door: asks first whether it went to the shop QR or to the rider's own UPI.
+  const [upiAsk, setUpiAsk] = useState<Order | null>(null);
+  const [upiInto, setUpiInto] = useState<"shop_upi" | "personal_upi">("shop_upi");
   const [pickupDlg, setPickupDlg] = useState<PickupTask | null>(null);
   const [repConfirm, setRepConfirm] = useState<Order | null>(null);
   const [collectOld, setCollectOld] = useState<Record<string, boolean>>({});
@@ -116,10 +122,11 @@ function DeliveriesPage() {
 
   // Pickup jobs and refund balance (quietly empty if refunds step 2 is not installed yet).
   const loadPickups = useCallback(async () => {
-    const [pk, bal] = await Promise.all([fetchPickupData(), fetchMyRefundBalance()]);
+    const [pk, bal, cash] = await Promise.all([fetchPickupData(), fetchMyRefundBalance(), fetchMyCashBalance()]);
     setPickups(pk);
     setBalance(bal);
-  }, [setPickups, setBalance]);
+    setCashBalance(cash);
+  }, [setPickups, setBalance, setCashBalance]);
 
   // Both run at once, so the orders never wait for the pickup / refund lookups.
   const load = useCallback(
@@ -210,7 +217,7 @@ function DeliveriesPage() {
       void loadPickups();
       if (Date.now() - lastOrdersLoad.current > 40_000) void loadOrders(true);
     },
-    ["order_returns", "order_refunds", "credit_notes"],
+    ["order_returns", "order_refunds", "credit_notes", "cod_collections", "cod_settlements"],
     45_000,
   );
   // Only orders the kitchen has ACCEPTED are shown here (Preparing or Ready). A new order nobody has accepted yet
@@ -342,11 +349,22 @@ function DeliveriesPage() {
       }
       const { error } = await supabase.from("orders").update(update).eq("id", order.id);
       if (error) throw error;
+      // The database has already noted the door payment (UPI starts as "shop UPI"); say so if it went to the rider's own UPI.
+      let upiNote = "";
+      if (order.payment_status !== "paid" && via === "upi" && upiInto === "personal_upi") {
+        try {
+          await setUpiDestination(order.id, "personal_upi");
+        } catch (e) {
+          upiNote = " (could not mark it as your own UPI. Tell the shop.)";
+          console.error(e);
+        }
+      }
       toast.success(
         order.payment_status === "paid"
           ? "Order handed over"
-          : `Handed over · ${PAID_VIA_LABEL[via ?? "cash"]} received`,
+          : `Handed over · ${PAID_VIA_LABEL[via ?? "cash"]} received${via === "upi" && upiInto === "personal_upi" ? " on your UPI" : ""}${upiNote}`,
       );
+      setUpiInto("shop_upi");
       setPending(null);
       setRepConfirm(null);
       void load(true);
@@ -357,7 +375,22 @@ function DeliveriesPage() {
     }
   };
 
-  const copy = pending ? describeAction(pending, undefined) : null;
+  const cashActive = cashBalance.orders > 0 || cashBalance.refund_cash_deduct > 0 || cashBalance.refund_owed > 0;
+  const baseCopy = pending ? describeAction(pending, undefined) : null;
+  const copy =
+    baseCopy && pending?.kind === "collect"
+      ? {
+          ...baseCopy,
+          effects: [
+            ...baseCopy.effects,
+            pending.via === "cash"
+              ? "The cash is added to what you hand in to the shop."
+              : upiInto === "personal_upi"
+                ? "This went to your own UPI, so you hand that amount to the shop when you settle up."
+                : "This went to the shop’s UPI, so you owe nothing for it.",
+          ],
+        }
+      : baseCopy;
 
   return (
     <div className="space-y-6">
@@ -372,7 +405,47 @@ function DeliveriesPage() {
         )}
       </div>
 
-      {(tab === "pickups" || tab === "done") && balance && (balance.owed > 0 || balance.cash_to_deduct > 0) && (
+      {(tab === "road" || tab === "pickups" || tab === "done") && cashActive && (
+        <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-foreground">Cash to hand in</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            From {cashBalance.orders} order{cashBalance.orders === 1 ? "" : "s"} paid at the door. Not settled with the shop yet.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-2xl bg-muted/60 px-4 py-3">
+              <p className="text-xs text-muted-foreground">Cash collected</p>
+              <p className="font-serif text-xl font-bold text-foreground">{formatINR(cashBalance.cash)}</p>
+            </div>
+            <div className="rounded-2xl bg-muted/60 px-4 py-3">
+              <p className="text-xs text-muted-foreground">UPI on your own number</p>
+              <p className="font-serif text-xl font-bold text-foreground">{formatINR(cashBalance.personal_upi)}</p>
+            </div>
+            {cashBalance.refund_cash_deduct > 0 && (
+              <div className="rounded-2xl bg-muted/60 px-4 py-3">
+                <p className="text-xs text-muted-foreground">Refunds paid from that cash</p>
+                <p className="font-serif text-xl font-bold text-foreground">− {formatINR(cashBalance.refund_cash_deduct)}</p>
+              </div>
+            )}
+            {cashBalance.refund_owed > 0 && (
+              <div className="rounded-2xl bg-muted/60 px-4 py-3">
+                <p className="text-xs text-muted-foreground">Refunds you paid from your own money</p>
+                <p className="font-serif text-xl font-bold text-foreground">− {formatINR(cashBalance.refund_owed)}</p>
+              </div>
+            )}
+            <div className={`rounded-2xl px-4 py-3 sm:col-span-2 ${cashBalance.net_to_hand_in < 0 ? "bg-emerald-500/10" : "bg-[#d39c54]/15"}`}>
+              <p className="text-xs text-muted-foreground">
+                {cashBalance.net_to_hand_in < 0 ? "The shop owes you" : "You hand in"}
+              </p>
+              <p className="font-serif text-2xl font-bold text-foreground">{formatINR(Math.abs(cashBalance.net_to_hand_in))}</p>
+            </div>
+          </div>
+          {cashBalance.shop_upi > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">{formatINR(cashBalance.shop_upi)} more came straight to the shop’s UPI, so you owe nothing for it.</p>
+          )}
+        </section>
+      )}
+
+      {(tab === "pickups" || tab === "done") && !cashActive && balance && (balance.owed > 0 || balance.cash_to_deduct > 0) && (
         <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
           <h2 className="text-sm font-semibold text-foreground">Your refunds at the door</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Not settled with the shop yet ({balance.count}).</p>
@@ -684,14 +757,20 @@ function DeliveriesPage() {
                           <div className="grid grid-cols-2 gap-2">
                             <button
                               disabled={busy}
-                              onClick={() => setPending({ kind: "collect", order: o, via: "cash" })}
+                              onClick={() => {
+                                setUpiInto("shop_upi");
+                                setPending({ kind: "collect", order: o, via: "cash" });
+                              }}
                               className={btn.primaryLg}
                             >
                               Cash received
                             </button>
                             <button
                               disabled={busy}
-                              onClick={() => setPending({ kind: "collect", order: o, via: "upi" })}
+                              onClick={() => {
+                                setUpiInto("shop_upi");
+                                setUpiAsk(o);
+                              }}
                               className={btn.secondaryLg}
                             >
                               UPI received
@@ -783,6 +862,44 @@ function DeliveriesPage() {
             void load(true);
           }}
         />
+      )}
+
+      {upiAsk && (
+        <ModalBackdrop onClose={() => setUpiAsk(null)}>
+          <div className="admin-theme relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl">
+            <h2 className="font-serif text-2xl font-semibold text-foreground">Where did the UPI payment go?</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Order {upiAsk.order_number} · {formatINR(upiAsk.total_inr)}
+            </p>
+            <div className="mt-4 grid gap-2">
+              <button
+                onClick={() => {
+                  setUpiInto("shop_upi");
+                  setPending({ kind: "collect", order: upiAsk, via: "upi" });
+                  setUpiAsk(null);
+                }}
+                className="rounded-2xl border border-border bg-background px-4 py-3 text-left hover:border-[#d39c54]"
+              >
+                <span className="block text-sm font-semibold text-foreground">The shop’s UPI / QR code</span>
+                <span className="block text-xs text-muted-foreground">The money is already in the shop’s account. You owe nothing.</span>
+              </button>
+              <button
+                onClick={() => {
+                  setUpiInto("personal_upi");
+                  setPending({ kind: "collect", order: upiAsk, via: "upi" });
+                  setUpiAsk(null);
+                }}
+                className="rounded-2xl border border-border bg-background px-4 py-3 text-left hover:border-[#d39c54]"
+              >
+                <span className="block text-sm font-semibold text-foreground">My own UPI</span>
+                <span className="block text-xs text-muted-foreground">Use this only if the shop QR did not work. You hand this amount to the shop when you settle up.</span>
+              </button>
+            </div>
+            <button onClick={() => setUpiAsk(null)} className={`${btn.ghostLg} mt-3 w-full`}>
+              Go back
+            </button>
+          </div>
+        </ModalBackdrop>
       )}
 
       {pending && copy && (

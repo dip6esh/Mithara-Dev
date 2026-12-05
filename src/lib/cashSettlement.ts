@@ -99,10 +99,10 @@ export function friendlyCashError(err: unknown): string {
   return msg || "Something went wrong. Please try again.";
 }
 
-/** The signed-in rider's balance. */
-export async function fetchMyCashBalance(): Promise<MyCashBalance> {
+/** The signed-in rider's balance. `null` = update 035 is not installed (or this login has no access). */
+export async function fetchMyCashBalance(): Promise<MyCashBalance | null> {
   const { data, error } = await supabase.rpc("my_cod_balance");
-  if (error) return EMPTY_CASH_BALANCE;
+  if (error) return null;
   return toBalance(data as Partial<MyCashBalance>);
 }
 

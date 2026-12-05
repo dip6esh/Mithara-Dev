@@ -230,6 +230,12 @@ function ReturnsPage() {
         <CashSettleSection accounts={accounts} history={cashHistory} onChanged={loadBalances} />
       ) : tab === "settle" ? (
         <section className="space-y-4">
+          <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">
+            <p className="font-semibold">Cash on delivery settle-up is not switched on yet</p>
+            <p className="mt-1 text-muted-foreground">
+              In Supabase open <b>SQL Editor</b>, paste <code className="rounded bg-muted px-1 py-0.5 text-xs">supabase/migrations/035_cod_cash_settlement.sql</code> and press <b>Run</b>, then refresh this page. Until then only door refunds are listed here.
+            </p>
+          </div>
           <p className="text-xs text-muted-foreground">
             <b className="text-foreground">Shop owes</b> = paid from the rider’s own money.{" "}
             <b className="text-foreground">Deduct from cash</b> = paid from cash they collected.

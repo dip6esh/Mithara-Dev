@@ -2,7 +2,7 @@
 -- Mithara: reset orders, invoices and notifications (fresh start for testing)
 --
 -- WARNING: this permanently deletes all orders, order items (including the kitchen
--- tick-offs), invoices, returns / refunds / credit notes and admin notifications. Export anything you need first
+-- tick-offs), invoices, returns / refunds / credit notes, cash settle-ups and admin notifications. Export anything you need first
 -- (Supabase > Table Editor > Export to CSV).
 --
 -- Untouched: products, menu, settings, customer accounts, saved addresses, enquiries,
@@ -26,6 +26,16 @@ begin
     delete from public.order_refunds;
     delete from public.order_returns;   -- their items go with them
     alter sequence public.return_case_seq restart with 1;
+  end if;
+end $$;
+
+-- 0b. Cash-on-delivery settle-ups (only if update 035 is installed; skipped otherwise).
+--     The per-order collection records disappear with the orders; the settle-up history does not,
+--     so it is cleared here too. (To clear only settle-ups and keep the orders, use reset_settleups_fresh_start.sql.)
+do $$
+begin
+  if to_regclass('public.cod_settlements') is not null then
+    delete from public.cod_settlements;
   end if;
 end $$;
 

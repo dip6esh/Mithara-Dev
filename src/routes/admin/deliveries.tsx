@@ -28,7 +28,7 @@ import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { withSortedItems } from "../../lib/orderItems";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
-import { EMPTY_CASH_BALANCE, fetchMyCashBalance, setUpiDestination, type MyCashBalance } from "../../lib/cashSettlement";
+import { fetchMyCashBalance, setUpiDestination, type MyCashBalance } from "../../lib/cashSettlement";
 import {
   DOOR_REFUND_OPTIONS,
   REASON_LABEL,
@@ -92,7 +92,7 @@ function DeliveriesPage() {
   const [pickups, setPickups] = useCachedState<PickupData>(DELIVERY_PICKUPS_CACHE_KEY, { tasks: [], replacement_pickups: [], exchanges: [] });
   const [exFinish, setExFinish] = useState<{ order: Order; job: ExchangeJob } | null>(null);
   const [balance, setBalance] = useCachedState<RefundBalance | null>(DELIVERY_BALANCE_CACHE_KEY, null);
-  const [cashBalance, setCashBalance] = useCachedState<MyCashBalance>(DELIVERY_CASH_CACHE_KEY, EMPTY_CASH_BALANCE);
+  const [cashBalance, setCashBalance] = useCachedState<MyCashBalance | null>(DELIVERY_CASH_CACHE_KEY, null);
   // A UPI payment at the door: asks first whether it went to the shop QR or to the rider's own UPI.
   const [upiAsk, setUpiAsk] = useState<Order | null>(null);
   const [upiInto, setUpiInto] = useState<"shop_upi" | "personal_upi">("shop_upi");
@@ -375,7 +375,7 @@ function DeliveriesPage() {
     }
   };
 
-  const cashActive = cashBalance.orders > 0 || cashBalance.refund_cash_deduct > 0 || cashBalance.refund_owed > 0;
+  const cashActive = !!cashBalance && (cashBalance.orders > 0 || cashBalance.refund_cash_deduct > 0 || cashBalance.refund_owed > 0);
   const baseCopy = pending ? describeAction(pending, undefined) : null;
   const copy =
     baseCopy && pending?.kind === "collect"
@@ -405,11 +405,22 @@ function DeliveriesPage() {
         )}
       </div>
 
-      {(tab === "road" || tab === "pickups" || tab === "done") && cashActive && (
+      {!cashBalance && (roles.includes("owner") || roles.includes("manager")) && (
+        <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">
+          <p className="font-semibold">Cash settle-up is not switched on yet</p>
+          <p className="mt-1 text-muted-foreground">
+            In Supabase open <b>SQL Editor</b>, paste <code className="rounded bg-muted px-1 py-0.5 text-xs">supabase/migrations/035_cod_cash_settlement.sql</code> and press <b>Run</b>.
+          </p>
+        </div>
+      )}
+
+      {(tab === "ready" || tab === "road" || tab === "pickups" || tab === "done") && cashBalance && (
         <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
           <h2 className="text-sm font-semibold text-foreground">Cash to hand in</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            From {cashBalance.orders} order{cashBalance.orders === 1 ? "" : "s"} paid at the door. Not settled with the shop yet.
+            {cashBalance.orders > 0 || cashActive
+              ? `From ${cashBalance.orders} order${cashBalance.orders === 1 ? "" : "s"} paid at the door. Not settled with the shop yet.`
+              : "Nothing to hand in right now. Cash and UPI you take at the door will add up here until you settle with the shop."}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <div className="rounded-2xl bg-muted/60 px-4 py-3">

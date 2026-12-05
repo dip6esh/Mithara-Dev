@@ -20,7 +20,6 @@ import {
   XCircle,
   Eye,
   Plus,
-  RefreshCw,
   Phone,
   MapPin,
   FileText,
@@ -30,6 +29,7 @@ import {
   PackageCheck,
 } from "lucide-react";
 import { WhatsAppButton } from "../../components/admin/WhatsAppButton";
+import { btn, PageHeader, RefreshButton } from "../../components/admin/ui";
 import { toast } from "sonner";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
@@ -723,7 +723,7 @@ function AdminOrdersPage() {
       setNewTotal("");
       fetchOrders();
     } catch (err: any) {
-      toast.error(err.message || "Failed to create manual order");
+      toast.error(err.message || "Couldn’t create the order");
     }
   };
 
@@ -752,34 +752,13 @@ function AdminOrdersPage() {
     <>
       <div className="adm-stagger space-y-6">
         {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">
-              Order Management
-            </h1>
-            <p className="mt-1 text-xs text-neutral-400">
-              Track lifecycle, delivery fulfillment, and WhatsApp communication
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => fetchOrders()}
-              disabled={isLoading}
-              className="flex items-center gap-1.5 rounded-xl border border-neutral-800 bg-neutral-900/80 px-3.5 py-2 text-xs font-medium text-neutral-300 hover:border-amber-500/30 hover:text-amber-300 transition-colors"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              <span>Refresh</span>
-            </button>
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-gold-foreground hover:bg-amber-400 transition-colors shadow-sm"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Create Manual Order</span>
-            </button>
-          </div>
-        </div>
+        <PageHeader title="Orders">
+          <RefreshButton onClick={() => fetchOrders()} loading={isLoading} />
+          <button onClick={() => setShowCreateModal(true)} className={btn.primary}>
+            <Plus className="h-4 w-4" />
+            <span>New order</span>
+          </button>
+        </PageHeader>
 
         {/* Which list is showing. It is picked from the sidebar: Orders ▸ Received / Ready / Handed over ... */}
         {(() => {
@@ -805,14 +784,14 @@ function AdminOrdersPage() {
         })()}
 
         {/* Search & Filter Bar */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 rounded-3xl border border-neutral-800 bg-neutral-900/60 p-4 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <Search className="absolute top-2.5 left-3 h-4 w-4 text-neutral-500" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by order # (e.g. MTH-1001), customer name, or phone..."
+              placeholder="Search order number, name or phone"
               className="w-full rounded-xl border border-neutral-800 bg-neutral-950/80 py-2 pr-4 pl-9 text-xs text-neutral-200 placeholder-neutral-600 focus:border-amber-500/50 focus:outline-none"
             />
           </div>
@@ -823,7 +802,7 @@ function AdminOrdersPage() {
               onChange={(e) => setPaymentFilter(e.target.value)}
               className="rounded-xl border border-neutral-800 bg-neutral-950/80 px-3 py-2 text-xs text-neutral-300 focus:outline-none"
             >
-              <option value="all">All Payments</option>
+              <option value="all">All payments</option>
               <option value="unpaid">To collect</option>
               <option value="paid">Paid</option>
             </select>
@@ -833,7 +812,7 @@ function AdminOrdersPage() {
               onChange={(e) => setDeliveryFilter(e.target.value)}
               className="rounded-xl border border-neutral-800 bg-neutral-950/80 px-3 py-2 text-xs text-neutral-300 focus:outline-none"
             >
-              <option value="all">All Deliveries</option>
+              <option value="all">All deliveries</option>
               <option value="delivery">Delivery</option>
               <option value="pickup">Pickup</option>
             </select>
@@ -841,7 +820,7 @@ function AdminOrdersPage() {
         </div>
 
         {/* Orders Table */}
-        <div className="adm-panel overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-900/50 backdrop-blur">
+        <div className="adm-panel overflow-hidden rounded-3xl border border-neutral-800/80 bg-neutral-900/50 backdrop-blur">
           <div className="overflow-x-auto">
             <table className="w-full min-w-max text-left text-xs">
               <thead className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] uppercase tracking-wider text-neutral-400">
@@ -866,13 +845,13 @@ function AdminOrdersPage() {
                 {isLoading ? (
                   <tr>
                     <td colSpan={14} className="py-12 text-center text-neutral-500">
-                      Loading orders...
+                      Loading…
                     </td>
                   </tr>
                 ) : filteredOrders.length === 0 ? (
                   <tr>
                     <td colSpan={14} className="py-12 text-center text-neutral-500">
-                      No matching orders found.
+                      No orders found
                     </td>
                   </tr>
                 ) : (
@@ -1132,7 +1111,7 @@ function AdminOrdersPage() {
                     <button
                       disabled={isUpdatingOrder}
                       onClick={() => (o.is_exchange ? void openExchangeFinish(o) : ask({ kind: "handover_paid", order: o }))}
-                      className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-gold-foreground shadow-md shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
+                      className={`${btn.primary} w-full`}
                     >
                       {o.is_exchange ? "Complete exchange" : "Mark handed over"}
                     </button>
@@ -1157,14 +1136,14 @@ function AdminOrdersPage() {
                     <button
                       disabled={isUpdatingOrder}
                       onClick={() => ask({ kind, order: o, via: "cash" })}
-                      className="rounded-xl bg-amber-500 px-3 py-2.5 text-sm font-bold text-gold-foreground shadow-md shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
+                      className={btn.primary}
                     >
                       {readyNow ? "Cash & hand over" : "Record cash"}
                     </button>
                     <button
                       disabled={isUpdatingOrder}
                       onClick={() => ask({ kind, order: o, via: "upi" })}
-                      className="rounded-xl bg-amber-500 px-3 py-2.5 text-sm font-bold text-gold-foreground shadow-md shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
+                      className={btn.primary}
                     >
                       {readyNow ? "UPI & hand over" : "Record UPI"}
                     </button>
@@ -1240,7 +1219,7 @@ function AdminOrdersPage() {
                           <button
                             disabled={isUpdatingOrder}
                             onClick={() => setRefundTarget(o)}
-                            className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-gold-foreground hover:bg-amber-400 disabled:opacity-60"
+                            className={btn.primarySm}
                           >
                             Record refund
                           </button>
@@ -1506,7 +1485,7 @@ function AdminOrdersPage() {
                     />
                     <button
                       onClick={handleSaveAdminNote}
-                      className="rounded-xl border border-amber-500/30 bg-amber-500/20 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/30"
+                      className={btn.secondary}
                     >
                       Save
                     </button>
@@ -1664,7 +1643,7 @@ function AdminOrdersPage() {
 
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-amber-500 py-3 text-xs font-bold text-gold-foreground hover:bg-amber-400 transition-colors shadow"
+                  className={`${btn.primary} w-full`}
                 >
                   Confirm & Save Order
                 </button>

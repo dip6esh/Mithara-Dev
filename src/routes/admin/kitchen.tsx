@@ -1,4 +1,5 @@
 import { useNow } from "../../hooks/useNow";
+import { PageHeader, RefreshButton } from "../../components/admin/ui";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
@@ -9,7 +10,6 @@ import {
   Clock,
   PackageCheck,
   Printer,
-  RefreshCw,
   Store,
   Timer,
   Truck,
@@ -56,7 +56,6 @@ export const Route = createFileRoute("/admin/kitchen")({
 const STAGE: Record<
   KitchenStatus,
   {
-    hint: string;
     empty: string;
     column: string; // column background + border (kept neutral: the colour lives on the tickets)
     head: string; // column title colour
@@ -70,8 +69,7 @@ const STAGE: Record<
   }
 > = {
   new: {
-    hint: "Accept, then start when you begin",
-    empty: "No new orders. Nice and quiet.",
+    empty: "No new orders",
     column: "border-border bg-muted/40",
     head: "text-[#8a5517]",
     dot: "bg-[#d39c54]",
@@ -83,8 +81,7 @@ const STAGE: Record<
     qty: "text-[#a8691d]",
   },
   preparing: {
-    hint: "On the counter",
-    empty: "Nothing being prepared right now.",
+    empty: "Nothing preparing",
     column: "border-border bg-muted/40",
     head: "text-[#4a3f8f]",
     dot: "bg-[#6d5fb3]",
@@ -96,8 +93,7 @@ const STAGE: Record<
     qty: "text-[#5c4fa0]",
   },
   ready: {
-    hint: "Waiting for handover",
-    empty: "No orders waiting to be handed over.",
+    empty: "No orders ready",
     column: "border-border bg-muted/40",
     head: "text-emerald-800",
     dot: "bg-emerald-500",
@@ -146,26 +142,9 @@ function KitchenPage() {
     // one stage never pushes the other stages out of view. Phones/tablets keep the one-stage-at-a-time tabs.
     <div className="adm-stagger space-y-4 lg:flex lg:h-[calc(100dvh-8rem)] lg:min-h-[34rem] lg:flex-col">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between lg:shrink-0">
-        <div>
-          <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">
-            Kitchen Display
-          </h1>
-          <p className="mt-1 text-xs text-neutral-400">
-            Live board to start, prepare and hand over orders as they come in
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => void refresh()}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-card px-4 py-2.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:border-[#d39c54] disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
-        </div>
-      </div>
+      <PageHeader title="Kitchen">
+        <RefreshButton onClick={() => void refresh()} loading={loading} />
+      </PageHeader>
 
       {/* Orders the kitchen had started that were then cancelled: shown until someone taps OK, so nobody keeps cooking them */}
       {cancelled.length > 0 && (
@@ -253,7 +232,6 @@ function KitchenPage() {
                 <header className={`hidden items-center justify-between gap-2 px-4 py-3 lg:flex ${st.band}`}>
                   <div className="min-w-0">
                     <h2 className="font-serif text-lg font-semibold leading-tight">{KITCHEN_LABEL[s]}</h2>
-                    <p className="text-xs opacity-80">{st.hint}</p>
                   </div>
                   <div className="flex items-center gap-1.5">
                     {lateCount[s] > 0 && (
@@ -447,7 +425,7 @@ function Ticket({
         >
           {band}
           <p className="truncate px-4 pt-3 text-xs text-muted-foreground">
-            {items.length === 0 ? "Loading items…" : items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
+            {items.length === 0 ? "Loading…" : items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
           </p>
         </button>
         <div className="px-4 pt-2">{payPill}</div>
@@ -496,7 +474,7 @@ function Ticket({
         )}
         <ul className="space-y-2.5">
           {items.length === 0 ? (
-            <li className="text-sm text-muted-foreground italic">Loading items…</li>
+            <li className="text-sm text-muted-foreground italic">Loading…</li>
           ) : (
             items.map((i) => {
               const done = !!i.prepared_at;

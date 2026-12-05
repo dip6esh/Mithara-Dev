@@ -24,6 +24,7 @@ import { StatCard } from "../../components/admin/StatCard";
 import { refreshDailyStock } from "../../lib/dailyStock";
 import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isAccepted, isHomeDelivery, kitchenStatusOf } from "../../lib/kitchen";
 import { fetchRefundsSince } from "../../lib/returns";
+import { RefreshButton, StatusChip } from "../../components/admin/ui";
 import { refreshStockAlerts } from "../../components/admin/LowStockAlert";
 
 export const Route = createFileRoute("/admin/dashboard")({
@@ -189,17 +190,9 @@ function AdminDashboardPage() {
           <p className="text-xs font-medium text-muted-foreground">
             {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
           </p>
-          <h1 className="mt-1 font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">{greeting}</h1>
+          <h1 className="mt-1 font-serif text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{greeting}</h1>
         </div>
-        <button
-          onClick={() => fetchData()}
-          disabled={isLoading}
-          aria-label="Refresh"
-          title="Refresh"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:border-[#d39c54] disabled:opacity-60"
-        >
-          <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-        </button>
+        <RefreshButton onClick={() => fetchData()} loading={isLoading} />
       </div>
 
       {/* Four numbers */}
@@ -253,11 +246,11 @@ function AdminDashboardPage() {
           </div>
           <p className="mt-3 text-xs font-medium text-muted-foreground sm:mt-4">Kitchen</p>
           {actionOrders.length === 0 ? (
-            <p className="mt-1 text-sm font-semibold text-foreground">Nothing cooking</p>
+            <p className="mt-1 text-sm font-semibold text-foreground">Nothing preparing</p>
           ) : (
             <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-semibold">
               <span className="rounded-full bg-[#d39c54]/15 px-2 py-0.5 text-[#9a6420]">{kitchenCount("new")} new</span>
-              <span className="rounded-full bg-[#282345]/10 px-2 py-0.5 text-[#282345]">{kitchenCount("preparing")} cooking</span>
+              <span className="rounded-full bg-[#282345]/10 px-2 py-0.5 text-[#282345]">{kitchenCount("preparing")} preparing</span>
               <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-emerald-700">{kitchenCount("ready")} ready</span>
             </div>
           )}
@@ -270,9 +263,7 @@ function AdminDashboardPage() {
           <h2 className="font-serif text-xl font-semibold text-foreground">
             Orders to hand over
             {actionOrders.length > 0 && (
-              <span className="ml-2 rounded-full bg-[#d39c54]/15 px-2.5 py-0.5 align-middle font-sans text-xs font-bold text-[#9a6420]">
-                {actionOrders.length}
-              </span>
+              <span className="ml-2 align-middle font-sans"><StatusChip tone="attention">{actionOrders.length}</StatusChip></span>
             )}
           </h2>
           <Link
@@ -339,7 +330,7 @@ function AdminDashboardPage() {
                           </span>
                         ) : !canHandOver(order) ? (
                           <span className={quiet}>
-                            {order.kitchen_status === "preparing" ? "Cooking" : isAccepted(order) ? "Accepted" : "Kitchen"}
+                            {order.kitchen_status === "preparing" ? "Preparing" : isAccepted(order) ? "Accepted" : "Kitchen"}
                           </span>
                         ) : order.payment_status === "paid" ? (
                           <button onClick={() => handleHandover(order)} className={actionBtn}>
@@ -396,12 +387,8 @@ function AdminDashboardPage() {
           <h2 className="font-serif text-xl font-semibold text-foreground">
             Restock
             {stockIssues.length > 0 && (
-              <span
-                className={`ml-2 rounded-full px-2.5 py-0.5 align-middle font-sans text-xs font-bold ${
-                  soldOutCount > 0 ? "bg-rose-500/10 text-rose-600" : "bg-secondary text-muted-foreground"
-                }`}
-              >
-                {stockIssues.length}
+              <span className="ml-2 align-middle font-sans">
+                <StatusChip tone={soldOutCount > 0 ? "problem" : "neutral"}>{stockIssues.length}</StatusChip>
               </span>
             )}
           </h2>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { fetchInvoiceMap, invoiceHref, issueMissingInvoices, type InvoiceSummary } from "../../lib/invoice";
@@ -29,7 +29,7 @@ import {
   PackageCheck,
 } from "lucide-react";
 import { WhatsAppButton } from "../../components/admin/WhatsAppButton";
-import { btn, PageHeader, RefreshButton } from "../../components/admin/ui";
+import { btn, IconTile, PageHeader, RefreshButton } from "../../components/admin/ui";
 import { toast } from "sonner";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
@@ -121,9 +121,9 @@ const fmtDateTime = (iso: string) =>
 /** A card in the order details popup: a small title, then its content. */
 function DetailCard({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-neutral-950/40 p-4">
+    <section className="rounded-2xl border border-border bg-secondary/40 p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">{title}</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
         {right}
       </div>
       {children}
@@ -213,7 +213,7 @@ function PrepTimeCell({ order, now }: { order: Order; now: number }) {
   return (
     <div className="space-y-0.5">
       {lines.map((l) => (
-        <div key={l.text} className={`text-[11px] ${TIMING_CLASS[l.tone]}`}>
+        <div key={l.text} className={`text-xs ${TIMING_CLASS[l.tone]}`}>
           {l.text}
         </div>
       ))}
@@ -302,7 +302,7 @@ function ItemsCell({ order }: { order: Order }) {
         {shown || "—"}
       </div>
       {items.length > 1 && (
-        <div className="text-[10px] text-neutral-500">
+        <div className="mt-0.5 text-xs text-muted-foreground">
           {more > 0 ? `+${more} more · ` : ""}
           {totalQty} in total
         </div>
@@ -341,17 +341,17 @@ function KitchenProgressCell({ order }: { order: Order }) {
     const pct = Math.round((p.done / p.total) * 100);
     return (
       <div className="w-32">
-        <div className="text-[10px] font-semibold text-neutral-300">
+        <div className="text-xs font-semibold text-foreground">
           {p.done}/{p.total} items prepared
         </div>
-        <div className="mt-1 h-1 overflow-hidden rounded-full bg-neutral-800">
-          <div className="h-full rounded-full bg-neutral-100" style={{ width: `${pct}%` }} />
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary">
+          <div className="h-full rounded-full bg-[#282345]" style={{ width: `${pct}%` }} />
         </div>
       </div>
     );
   }
   if (order.kitchen_status === "preparing") {
-    return <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-300">In the kitchen</div>;
+    return <div className="text-xs font-semibold text-foreground">In the kitchen</div>;
   }
   return dash;
 }
@@ -750,7 +750,7 @@ function AdminOrdersPage() {
 
   return (
     <>
-      <div className="adm-stagger space-y-6">
+      <div className="adm-stagger space-y-5">
         {/* Header */}
         <PageHeader title="Orders">
           <RefreshButton onClick={() => fetchOrders()} loading={isLoading} />
@@ -760,57 +760,70 @@ function AdminOrdersPage() {
           </button>
         </PageHeader>
 
-        {/* Which list is showing. It is picked from the sidebar: Orders ▸ Received / Ready / Handed over ... */}
-        {(() => {
-          const def = STATUS_TABS.find((t) => t.value === activeTab) ?? STATUS_TABS[0];
-          const count =
-            activeTab === "all"
-              ? orders.length
-              : activeTab === "ready"
-                ? orders.filter(isReadyForDispatch).length
-                : orders.filter((o) => o.status === activeTab).length;
-          return (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 pb-3">
-              <h2 className="font-serif text-lg font-semibold text-neutral-100">{def.label}</h2>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  activeTab === "ready" && count > 0 ? "bg-[#059669] text-white" : "bg-neutral-800 text-neutral-300"
-                }`}
-              >
-                {hasMore && activeTab === "all" ? `${count}+` : count} {count === 1 ? "order" : "orders"}
-              </span>
+        {/* Lists (the sidebar's Orders menu opens the same ones) and search, on one row */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <nav aria-label="Order lists" className="adm-scroll flex max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-card p-1">
+            {STATUS_TABS.map((t) => {
+              const n =
+                t.value === "all"
+                  ? orders.length
+                  : t.value === "ready"
+                    ? orders.filter(isReadyForDispatch).length
+                    : orders.filter((o) => o.status === t.value).length;
+              const on = activeTab === t.value;
+              return (
+                <Link
+                  key={t.value}
+                  to="/admin/orders"
+                  search={{ tab: t.value } as never}
+                  aria-current={on ? "page" : undefined}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                    on ? "bg-[#282345] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
+                >
+                  {t.label}
+                  <span
+                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
+                      t.value === "ready" && n > 0
+                        ? "bg-[#059669] text-white"
+                        : on
+                          ? "bg-white/15 text-white"
+                          : "bg-secondary text-foreground"
+                    }`}
+                  >
+                    {hasMore && t.value === "all" ? `${n}+` : n}
+                  </span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+            <div className="relative min-w-[14rem] flex-1 sm:max-w-sm">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search order number, name or phone"
+                className="h-10 w-full rounded-full border border-border bg-card pr-4 pl-10 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
             </div>
-          );
-        })()}
-
-        {/* Search & Filter Bar */}
-        <div className="flex flex-col gap-3 rounded-3xl border border-neutral-800 bg-neutral-900/60 p-4 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="absolute top-2.5 left-3 h-4 w-4 text-neutral-500" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search order number, name or phone"
-              className="w-full rounded-xl border border-neutral-800 bg-neutral-950/80 py-2 pr-4 pl-9 text-xs text-neutral-200 placeholder-neutral-600 focus:border-amber-500/50 focus:outline-none"
-            />
-          </div>
-
-          <div className="flex items-center gap-2">
             <select
               value={paymentFilter}
               onChange={(e) => setPaymentFilter(e.target.value)}
-              className="rounded-xl border border-neutral-800 bg-neutral-950/80 px-3 py-2 text-xs text-neutral-300 focus:outline-none"
+              aria-label="Filter by payment"
+              className="h-10 rounded-full border border-border bg-card px-4 text-[13px] font-medium text-foreground focus:outline-none"
             >
               <option value="all">All payments</option>
               <option value="unpaid">To collect</option>
               <option value="paid">Paid</option>
             </select>
-
             <select
               value={deliveryFilter}
               onChange={(e) => setDeliveryFilter(e.target.value)}
-              className="rounded-xl border border-neutral-800 bg-neutral-950/80 px-3 py-2 text-xs text-neutral-300 focus:outline-none"
+              aria-label="Filter by delivery type"
+              className="h-10 rounded-full border border-border bg-card px-4 text-[13px] font-medium text-foreground focus:outline-none"
             >
               <option value="all">All deliveries</option>
               <option value="delivery">Delivery</option>
@@ -820,38 +833,42 @@ function AdminOrdersPage() {
         </div>
 
         {/* Orders Table */}
-        <div className="adm-panel overflow-hidden rounded-3xl border border-neutral-800/80 bg-neutral-900/50 backdrop-blur">
+        <div className="adm-panel overflow-hidden rounded-2xl border border-border bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-max text-left text-xs">
-              <thead className="border-b border-neutral-800 bg-neutral-900/80 text-[11px] uppercase tracking-wider text-neutral-400">
+            <table className="w-full min-w-max text-left text-[13px]">
+              <thead className="border-b border-border bg-secondary/70 text-xs text-muted-foreground">
                 <tr>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Order</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Customer</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Contact</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Items</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Kitchen notes</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Fulfilment</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Prep time</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Total</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Payment status</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Payment mode</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Food status</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold">Items prepared</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold text-center">WhatsApp</th>
-                  <th className="whitespace-nowrap py-2.5 px-3 font-semibold text-center">Details</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Order</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Customer</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Contact</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Items</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Kitchen notes</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Fulfilment</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Prep time</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Total</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Payment status</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Payment mode</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Food status</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Items prepared</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold text-center">WhatsApp</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold text-center">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-neutral-800/60">
+              <tbody className="divide-y divide-border">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={14} className="py-12 text-center text-neutral-500">
+                    <td colSpan={14} className="py-16 text-center text-muted-foreground">
                       Loading…
                     </td>
                   </tr>
                 ) : filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={14} className="py-12 text-center text-neutral-500">
-                      No orders found
+                    <td colSpan={14} className="py-16 text-center">
+                      <div className="flex flex-col items-center gap-3">
+                        <IconTile icon={ShoppingBag} size="lg" />
+                        <p className="text-sm font-semibold text-foreground">No orders found</p>
+                        <p className="text-[13px] text-muted-foreground">Try another list, or clear the search and filters.</p>
+                      </div>
                     </td>
                   </tr>
                 ) : (
@@ -867,16 +884,16 @@ function AdminOrdersPage() {
                       <tr
                         key={order.id}
                         className={`cursor-pointer transition-colors ${
-                          ready ? "bg-[#10b981]/10 hover:bg-[#10b981]/15" : "hover:bg-neutral-800/30"
+                          ready ? "bg-emerald-500/[0.07] hover:bg-emerald-500/10" : "hover:bg-secondary/60"
                         }`}
                         onClick={() => setSelectedOrder(order)}
                       >
-                        <td className="relative whitespace-nowrap py-3 px-3">
-                          {ready && <span className="absolute inset-y-0 left-0 w-1 bg-[#10b981]" aria-hidden="true" />}
-                          <div className="font-mono font-bold text-amber-300">
+                        <td className="relative whitespace-nowrap py-4 px-4">
+                          {ready && <span className="absolute inset-y-0 left-0 w-1 bg-[#059669]" aria-hidden="true" />}
+                          <div className="font-semibold text-[#282345]">
                             {order.order_number}
                           </div>
-                          <div className="text-[10px] text-neutral-500">
+                          <div className="mt-0.5 text-xs text-muted-foreground">
                             {new Date(order.created_at).toLocaleDateString("en-IN", {
                               day: "numeric",
                               month: "short",
@@ -886,53 +903,53 @@ function AdminOrdersPage() {
                           </div>
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3">
-                          <div className="font-medium text-neutral-200">
+                        <td className="whitespace-nowrap py-4 px-4">
+                          <div className="font-semibold text-foreground">
                             {order.customer_name}
                           </div>
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3 text-neutral-300">
+                        <td className="whitespace-nowrap py-4 px-4 text-neutral-300">
                           {order.customer_phone || <span className="text-neutral-600">—</span>}
                         </td>
 
-                        <td className="py-3 px-3 text-neutral-300">
+                        <td className="py-4 px-4 text-neutral-300">
                           <div className="w-64">
                             <ItemsCell order={order} />
                           </div>
                         </td>
 
-                        <td className="py-3 px-3">
+                        <td className="py-4 px-4">
                           <div className="w-56">
                             <NotesCell order={order} />
                           </div>
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3 min-w-[9rem]">
+                        <td className="whitespace-nowrap py-4 px-4 min-w-[9rem]">
                           <FulfilmentCell order={order} />
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3 min-w-[9rem]">
+                        <td className="whitespace-nowrap py-4 px-4 min-w-[9rem]">
                           <PrepTimeCell order={order} now={now} />
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3">
+                        <td className="whitespace-nowrap py-4 px-4">
                           {(() => {
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
                             return (
                               <>
-                                <span className={`font-serif font-bold ${outcome ? "text-neutral-500 line-through decoration-neutral-600" : "text-neutral-100"}`}>
+                                <span className={`font-bold tabular-nums ${outcome ? "text-muted-foreground line-through" : "text-foreground"}`}>
                                   {formatINR(order.total_inr)}
                                 </span>
                                 {outcome && (
-                                  <div className="font-serif text-xs font-bold text-neutral-100">Net {formatINR(outcome.netInr)}</div>
+                                  <div className="text-xs font-bold text-foreground tabular-nums">Net {formatINR(outcome.netInr)}</div>
                                 )}
                               </>
                             );
                           })()}
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3">
+                        <td className="whitespace-nowrap py-4 px-4">
                           {(() => {
                             const pay = paymentSummary(order);
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
@@ -942,23 +959,23 @@ function AdminOrdersPage() {
                             return (
                               <>
                                 <span
-                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${cx ? (cx.tone === "danger" ? TONE.danger : TONE.neutral) : outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]}`}
+                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${cx ? (cx.tone === "danger" ? TONE.danger : TONE.neutral) : outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]}`}
                                 >
                                   {label}
                                 </span>
-                                {outcome && <div className="mt-1 text-[10px] text-neutral-500">{outcome.paymentDetail}</div>}
+                                {outcome && <div className="mt-1 text-xs text-muted-foreground">{outcome.paymentDetail}</div>}
                               </>
                             );
                           })()}
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3">
+                        <td className="whitespace-nowrap py-4 px-4">
                           {(() => {
                             const mode = paymentModeOf(order);
                             return (
                               <>
-                                <div className="font-medium text-neutral-200">{mode.label}</div>
-                                <div className="flex items-center gap-1.5 text-[11px] text-neutral-500">
+                                <div className="font-semibold text-foreground">{mode.label}</div>
+                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                   <span>{mode.detail}</span>
                                   {order.payment_mode === "demo" && order.payment_method !== "cash" && <DemoBadge />}
                                 </div>
@@ -967,15 +984,15 @@ function AdminOrdersPage() {
                           })()}
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3">
+                        <td className="whitespace-nowrap py-4 px-4">
                           {(() => {
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
                             const food = foodStatusOf(order, now);
                             return (
                               <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${outcome ? OUTCOME_CLASS[outcome.tone] : food.className}`}
+                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${outcome ? OUTCOME_CLASS[outcome.tone] : food.className}`}
                               >
-                                {!outcome && ready && <PackageCheck className="h-3 w-3" aria-hidden="true" />}
+                                {!outcome && ready && <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />}
                                 {outcome ? outcome.statusLabel : food.label}
                               </span>
                             );
@@ -985,7 +1002,7 @@ function AdminOrdersPage() {
                               {returnBadgesOf(returnMap[order.id]).map((b) => (
                                 <span
                                   key={b.label}
-                                  className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${RETURN_BADGE_CLASS[b.tone]}`}
+                                  className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${RETURN_BADGE_CLASS[b.tone]}`}
                                 >
                                   {b.label}
                                 </span>
@@ -994,24 +1011,24 @@ function AdminOrdersPage() {
                           )}
                         </td>
 
-                        <td className="whitespace-nowrap py-3 px-3 min-w-[9rem]">
+                        <td className="whitespace-nowrap py-4 px-4 min-w-[9rem]">
                           <KitchenProgressCell order={order} />
                         </td>
 
-                        <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                        <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-center">
                             <WhatsAppButton href={waUrl} size="sm" />
                           </div>
                         </td>
 
-                        <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                        <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                           <button
                             onClick={() => setSelectedOrder(order)}
                             title="View complete order details"
                             aria-label="View complete order details"
-                            className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-amber-300"
+                            className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-[#282345]"
                           >
-                            <Eye className="h-4 w-4" />
+                            <Eye className="h-[18px] w-[18px]" />
                           </button>
                         </td>
                       </tr>
@@ -1022,7 +1039,7 @@ function AdminOrdersPage() {
             </table>
           </div>
           {!isLoading && (
-            <div className="flex flex-col items-center gap-2 border-t border-neutral-800 px-4 py-4 text-xs text-neutral-400 sm:flex-row sm:justify-between">
+            <div className="flex flex-col items-center gap-2 border-t border-border px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:justify-between">
               <span>
                 {hasMore
                   ? `Showing the ${orders.length} most recent orders. Older orders are kept — load them below, or search to find any order.`
@@ -1032,7 +1049,7 @@ function AdminOrdersPage() {
                 <button
                   onClick={loadOlder}
                   disabled={loadingMore}
-                  className="rounded-xl border border-neutral-700 px-4 py-2 font-semibold text-neutral-200 transition-colors hover:bg-neutral-800 disabled:opacity-50"
+                  className="rounded-full border border-border bg-card px-4 py-2 font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-50"
                 >
                   {loadingMore ? "Loading…" : `Load ${PAGE_SIZE} older orders`}
                 </button>

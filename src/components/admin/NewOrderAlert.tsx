@@ -149,7 +149,7 @@ export function OrderSoundToggle({ tone = "light" }: { tone?: "light" | "dark" }
       }}
       aria-pressed={on}
       title={on ? "New-order sound is on (click to mute)" : "New-order sound is muted (click to turn on)"}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition-colors sm:text-xs ${
+      className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-colors sm:px-3.5 sm:text-[13px] ${
         tone === "dark"
           ? "border-white/15 bg-white/10 text-white hover:bg-white/15"
           : "border-border bg-card text-foreground hover:border-[#d39c54]"

@@ -1,31 +1,22 @@
 import { useState, useEffect, useMemo } from "react";
-import { useGreeting } from "@/hooks/useGreeting";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { Order, Product } from "../../lib/types";
 import { countsAsSale, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime, useProductsRealtime } from "../../hooks/useAdminOrders";
-import {
-  TrendingUp,
-  TrendingDown,
-  ShoppingBag,
-  Wallet,
-  ArrowRight,
-  CheckCircle2,
-  RefreshCw,
-  ChefHat,
-  ChevronDown,
-} from "lucide-react";
+import { CheckCircle2, ChevronDown, ChefHat, IndianRupee, ShoppingBag, Wallet, TrendingUp, Truck, Crown, UtensilsCrossed, ClipboardList } from "lucide-react";
+
 import { WhatsAppButton } from "../../components/admin/WhatsAppButton";
 import { toast } from "sonner";
-import { CountUp } from "../../components/admin/CountUp";
 import { StatCard } from "../../components/admin/StatCard";
 import { refreshDailyStock } from "../../lib/dailyStock";
 import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isAccepted, isHomeDelivery, kitchenStatusOf } from "../../lib/kitchen";
 import { fetchRefundsSince } from "../../lib/returns";
-import { RefreshButton, StatusChip } from "../../components/admin/ui";
+import { PageHeader, Panel, RefreshButton, StatusChip, type Tone } from "../../components/admin/ui";
 import { refreshStockAlerts } from "../../components/admin/LowStockAlert";
+import { useGreeting } from "../../hooks/useGreeting";
+import { useAuth } from "../../lib/auth";
 
 export const Route = createFileRoute("/admin/dashboard")({
   head: () => ({
@@ -39,6 +30,34 @@ const localKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const formatINR = (n: number) => "₹" + n.toLocaleString("en-IN");
+
+/** Short money for chart axes: ₹850, ₹2.4k, ₹1.2L. */
+const compactINR = (n: number) =>
+  n >= 100_000
+    ? `₹${(n / 100_000).toFixed(1).replace(/\.0$/, "")}L`
+    : n >= 1_000
+      ? `₹${(n / 1_000).toFixed(1).replace(/\.0$/, "")}k`
+      : `₹${Math.round(n)}`;
+
+/** One plain-words status for the Recent orders list. */
+function orderChip(o: Order): { tone: Tone; label: string } {
+  if (o.status === "completed") return { tone: "done", label: "Handed over" };
+  if (o.status === "cancelled") return { tone: "neutral", label: "Cancelled" };
+  const k = kitchenStatusOf(o);
+  if (k === "ready") return { tone: "done", label: "Ready" };
+  if (k === "preparing") return { tone: "progress", label: "Preparing" };
+  return { tone: "attention", label: "New" };
+}
+
+const itemsLine = (o: Order) =>
+  o.order_items?.map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ""} × ${i.qty}`).join(", ") || "No items recorded";
+
+/** Time for today's orders, "5 Dec, 4:10 pm" for older ones. */
+const whenLabel = (iso: string) => {
+  const d = new Date(iso);
+  const t = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  return localKey(d) === localKey(new Date()) ? t : `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${t}`;
+};
 
 const CATEGORY_LABEL: Record<string, string> = { kunafa: "Kunafa", baklava: "Baklava", gelato: "Gelato" };
 
@@ -56,6 +75,10 @@ function stockLevel(p: Product): { level: StockLevel; pct: number } {
 }
 
 function AdminDashboardPage() {
+  const greeting = useGreeting();
+  const { displayName } = useAuth();
+  // "Good evening, Dipesh": first name only; just the greeting when no name is set.
+  const firstName = displayName?.trim().split(/\s+/)[0];
   const [orders, setOrders] = useCachedState<Order[]>("admin:dashboard:orders", []);
   const [products, setProducts] = useCachedState<Product[]>("admin:dashboard:products", []);
   // Refunds paid in the last days (credit notes): they come off the sales figures on the day they were paid.
@@ -134,10 +157,26 @@ function AdminDashboardPage() {
   const yesterday = week[5].total;
   const delta = yesterday > 0 ? Math.round(((todayRevenue - yesterday) / yesterday) * 100) : null;
 
+  // Most ordered items over the same 7 days as the chart (cancelled and abandoned orders excluded).
+  const topItems = useMemo(() => {
+    const sold = new Map<string, number>();
+    for (const o of orders) {
+      if (!countsAsSale(o) || localKey(new Date(o.created_at)) < week[0].key) continue;
+      for (const it of o.order_items ?? []) sold.set(it.name, (sold.get(it.name) ?? 0) + it.qty);
+    }
+    return [...sold.entries()]
+      .map(([name, qty]) => ({ name, qty }))
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5);
+  }, [orders, week]);
+  const ordersYesterday = orders.filter((o) => countsAsSale(o) && localKey(new Date(o.created_at)) === week[5].key).length;
+  const pickupCount = todayOrders.filter((o) => !isHomeDelivery(o)).length;
+  const deliveryCount = todayOrders.length - pickupCount;
+  const recentOrders = orders.filter((o) => o.status !== "pending_payment").slice(0, 8);
+
   const actionOrders = orders.filter((o) => o.status === "new");
-  const toCollect = actionOrders
-    .filter((o) => o.payment_status !== "paid")
-    .reduce((sum, o) => sum + (o.total_inr || 0), 0);
+  const unpaidOrders = actionOrders.filter((o) => o.payment_status !== "paid");
+  const toCollect = unpaidOrders.reduce((sum, o) => sum + (o.total_inr || 0), 0);
   // Kitchen progress of the orders still waiting to be handed over (live: this page refetches on every order change).
   const kitchenCount = (k: "new" | "preparing" | "ready") =>
     actionOrders.filter((o) => kitchenStatusOf(o) === k).length;
@@ -152,6 +191,11 @@ function AdminDashboardPage() {
     })
     .sort((a, b) => urgency[stockLevel(a).level] - urgency[stockLevel(b).level]);
   const soldOutCount = stockIssues.filter((p) => stockLevel(p).level === "out").length;
+  // Short menu list: what needs restocking first, then everything else that is on sale.
+  const menuList = products
+    .filter((p) => p.status === "active" || p.status === "sold_out")
+    .sort((a, b) => urgency[stockLevel(a).level] - urgency[stockLevel(b).level] || a.sort_order - b.sort_order);
+  const MENU_ROWS = 7;
 
   const ORDER_ROWS = 6;
   const STOCK_ROWS = 6;
@@ -180,262 +224,432 @@ function AdminDashboardPage() {
     }
   };
 
-  const greeting = useGreeting();
+  const weekTotal = week.reduce((sum, d) => sum + d.total, 0);
+  const todayLabel = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+  const typesTotal = pickupCount + deliveryCount;
+  const pct = (n: number) => (typesTotal > 0 ? Math.round((n / typesTotal) * 100) : 0);
+  const DONUT = 2 * Math.PI * 40;
+  const pickupArc = typesTotal > 0 ? (pickupCount / typesTotal) * DONUT : 0;
+  const viewAllLink = "text-xs font-semibold text-[#282345] hover:underline";
 
   return (
-    <div className="adm-stagger space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">
-            {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
-          </p>
-          <h1 className="mt-1 font-serif text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{greeting}</h1>
-        </div>
+    <div className="space-y-4 sm:space-y-5">
+      <PageHeader title={firstName ? `${greeting}, ${firstName}` : greeting} subtitle={`${todayLabel}. Here is how the shop is doing today.`}>
         <RefreshButton onClick={() => fetchData()} loading={isLoading} />
-      </div>
+      </PageHeader>
 
-      {/* Four numbers */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {/* Revenue */}
-        <div className="adm-hero relative col-span-2 overflow-hidden rounded-2xl bg-gradient-to-br from-[#2f2952] via-[#282345] to-[#1c1733] p-4 text-white shadow-lg shadow-[#282345]/20 sm:p-5 lg:col-span-1">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-medium text-white/60">Today's revenue</p>
-            {delta !== null && (
-              <span
-                title="Compared with yesterday"
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                  delta >= 0 ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"
-                }`}
-              >
-                {delta >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                {delta >= 0 ? "+" : ""}
-                {delta}%
-              </span>
-            )}
-          </div>
-          <p className="mt-3 font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
-            <CountUp value={todayRevenue} prefix="₹" />
-          </p>
-          {/* Last 7 days, hover a bar for the amount */}
-          <div className="mt-4 flex h-8 items-end gap-1" aria-hidden="true">
-            {week.map((d, i) => (
-              <div
-                key={d.key}
-                title={`${d.label}: ${formatINR(d.total)}`}
-                style={{ height: `${Math.max((d.total / weekMax) * 100, d.total > 0 ? 12 : 6)}%` }}
-                className={`flex-1 rounded-sm ${i === 6 ? "bg-[#ebb976]" : "bg-white/20"}`}
-              />
-            ))}
-          </div>
-        </div>
-
-        <StatCard icon={ShoppingBag} label="Orders today" value={todayOrders.length} sub={null} tone="indigo" to="/admin/orders" />
-        <StatCard icon={Wallet} label="To collect" value={toCollect} prefix="₹" sub={null} tone="gold" to="/admin/orders" />
-
-        {/* Kitchen */}
-        <Link
+      {/* The four numbers to look at first */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+        <StatCard
+          rich
+          icon={ChefHat}
+          label="Active orders"
+          value={actionOrders.length}
+          sub={
+            actionOrders.length === 0
+              ? "Nothing waiting right now"
+              : `${kitchenCount("new")} new, ${kitchenCount("preparing")} preparing, ${kitchenCount("ready")} ready`
+          }
           to="/admin/kitchen"
-          className="adm-card col-span-2 block rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5 lg:col-span-1"
-        >
-          <div className="flex items-center justify-between">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d39c54]/15 text-[#a8691d]">
-              <ChefHat className="h-[18px] w-[18px]" aria-hidden="true" />
-            </span>
-            <ArrowRight className="h-4 w-4 text-muted-foreground/40" aria-hidden="true" />
-          </div>
-          <p className="mt-3 text-xs font-medium text-muted-foreground sm:mt-4">Kitchen</p>
-          {actionOrders.length === 0 ? (
-            <p className="mt-1 text-sm font-semibold text-foreground">Nothing preparing</p>
-          ) : (
-            <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-semibold">
-              <span className="rounded-full bg-[#d39c54]/15 px-2 py-0.5 text-[#9a6420]">{kitchenCount("new")} new</span>
-              <span className="rounded-full bg-[#282345]/10 px-2 py-0.5 text-[#282345]">{kitchenCount("preparing")} preparing</span>
-              <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-emerald-700">{kitchenCount("ready")} ready</span>
-            </div>
-          )}
-        </Link>
+        />
+        <StatCard
+          rich
+          featured
+          icon={IndianRupee}
+          label="Today's revenue"
+          to="/admin/revenue"
+          value={todayRevenue}
+          prefix="₹"
+          sub={
+            delta !== null ? (
+              <span className={`font-medium ${delta >= 0 ? "text-[#8ee8b2]" : "text-[#ffb3c1]"}`}>
+                {delta >= 0 ? "Up " : "Down "}
+                {Math.abs(delta)}% from yesterday
+              </span>
+            ) : (
+              "No sales yesterday to compare"
+            )
+          }
+        />
+        <StatCard
+          rich
+          icon={ShoppingBag}
+          label="Orders today"
+          value={todayOrders.length}
+          sub={ordersYesterday > 0 ? `${ordersYesterday} yesterday` : "No orders yesterday"}
+          to="/admin/orders"
+        />
+        <StatCard
+          rich
+          icon={Wallet}
+          label="Payment pending"
+          value={toCollect}
+          prefix="₹"
+          sub={unpaidOrders.length === 0 ? "Every active order is paid" : `${unpaidOrders.length} ${unpaidOrders.length === 1 ? "order" : "orders"} not paid yet`}
+          to="/admin/orders"
+        />
       </div>
 
-      {/* Orders to hand over */}
-      <section className="adm-panel rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-6">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-serif text-xl font-semibold text-foreground">
-            Orders to hand over
-            {actionOrders.length > 0 && (
-              <span className="ml-2 align-middle font-sans"><StatusChip tone="attention">{actionOrders.length}</StatusChip></span>
-            )}
-          </h2>
-          <Link
-            to="/admin/orders"
-            className="group/link inline-flex items-center gap-1 text-xs font-semibold text-[#a8691d] hover:text-[#8f5a17]"
-          >
-            View all <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover/link:translate-x-1" />
-          </Link>
-        </div>
+      {/* Money over the week, and pickup vs delivery today */}
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
+        <Panel
+          icon={TrendingUp}
+          title="Revenue this week"
+          subtitle={`${formatINR(weekTotal)} in the last 7 days`}
+          className="h-full lg:col-span-7"
+        >
+          <div className="flex h-56 gap-3">
+            <div className="flex flex-col justify-between pb-6 text-xs text-muted-foreground tabular-nums" aria-hidden="true">
+              <span>{compactINR(weekMax)}</span>
+              <span>{compactINR(weekMax / 2)}</span>
+              <span>₹0</span>
+            </div>
+            <div className="relative flex min-w-0 flex-1 gap-2 sm:gap-4">
+              <div className="pointer-events-none absolute inset-x-0 top-2 bottom-6 flex flex-col justify-between" aria-hidden="true">
+                <div className="border-t border-dashed border-border" />
+                <div className="border-t border-dashed border-border" />
+                <div className="border-t border-border" />
+              </div>
+              {week.map((d, i) => {
+                const today = i === week.length - 1;
+                const barPct = Math.max((d.total / weekMax) * 100, d.total > 0 ? 3 : 0);
+                return (
+                  <div key={d.key} className="relative flex h-full min-w-0 flex-1 flex-col">
+                    <div className="flex flex-1 items-end justify-center pt-2">
+                      <div
+                        title={`${d.label}: ${formatINR(d.total)}`}
+                        style={{ height: `${barPct}%` }}
+                        className={`w-full max-w-12 rounded-t-md ${today ? "bg-[#282345]" : "bg-[#282345]/10"}`}
+                      />
+                    </div>
+                    <span
+                      className={`flex h-6 items-center justify-center text-xs ${today ? "font-semibold text-foreground" : "text-muted-foreground"}`}
+                    >
+                      {today ? "Today" : d.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </Panel>
 
-        {actionOrders.length === 0 ? (
-          <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-            No orders waiting
-          </p>
+        <Panel
+          icon={Truck}
+          title="Pickup or delivery"
+          subtitle="How today's orders are going out"
+          className="h-full lg:col-span-5"
+        >
+          <div className="flex h-full flex-col items-center justify-center gap-6 sm:flex-row sm:gap-8">
+            <div className="relative h-40 w-40 shrink-0">
+              <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="40"
+                  fill="none"
+                  strokeWidth="14"
+                  className={typesTotal > 0 ? "stroke-[#282345]/20" : "stroke-secondary"}
+                />
+                {pickupArc > 0 && (
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="40"
+                    fill="none"
+                    strokeWidth="14"
+                    strokeDasharray={`${pickupArc} ${DONUT}`}
+                    className="stroke-[#282345]"
+                    strokeLinecap="butt"
+                  />
+                )}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-3xl font-bold text-foreground tabular-nums">{typesTotal}</span>
+                <span className="text-sm text-muted-foreground">{typesTotal === 1 ? "order" : "orders"}</span>
+              </div>
+            </div>
+            <ul className="w-full max-w-[17rem] divide-y divide-border">
+              {[
+                { label: "Pickup", n: pickupCount, dot: "bg-[#282345]" },
+                { label: "Delivery", n: deliveryCount, dot: "bg-[#282345]/20" },
+              ].map((r) => (
+                <li key={r.label} className="flex items-center justify-between gap-6 py-2.5 text-sm">
+                  <span className="flex items-center gap-2.5 font-semibold text-foreground">
+                    <span className={`h-2.5 w-2.5 rounded-full ${r.dot}`} aria-hidden="true" />
+                    {r.label}
+                  </span>
+                  <span className="tabular-nums">
+                    <span className="font-semibold text-foreground">{r.n}</span>
+                    <span className="ml-3 text-xs text-muted-foreground">{pct(r.n)}%</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Panel>
+      </div>
+
+      {/* Act on orders, what sells, what is on the menu */}
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
+        <Panel
+          icon={ShoppingBag}
+          title="Orders to hand over"
+          subtitle="Received orders waiting for the customer"
+          badge={actionOrders.length > 0 ? <StatusChip tone="attention">{actionOrders.length}</StatusChip> : null}
+          action={{ to: "/admin/orders", label: "View all" }}
+          className="h-full lg:col-span-6 xl:col-span-4"
+        >
+          {actionOrders.length === 0 ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+              No orders waiting
+            </p>
+          ) : (
+            <>
+              <ul className="-mt-2 divide-y divide-border">
+                {actionOrders.slice(0, ORDER_ROWS).map((order) => {
+                  const pay = paymentSummary(order);
+                  const open = openId === order.id;
+                  const cleanPhone = order.customer_phone?.replace(/[^0-9]/g, "");
+                  const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                    `Hello ${order.customer_name}, this is Mithara regarding order ${order.order_number}. We have received your order and it is being taken care of.`,
+                  )}`;
+                  const actionBtn =
+                    "rounded-full bg-[#282345] px-4 py-2 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-[#1c1733]";
+                  const quiet = "inline-flex items-center rounded-full bg-[#d39c54]/20 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-[#8f5a17]";
+                  const quietDone = "inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-emerald-700";
+
+                  return (
+                    <li key={order.id} className="py-3">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+                        <button
+                          type="button"
+                          onClick={() => setOpenId(open ? null : order.id)}
+                          aria-expanded={open}
+                          className="flex min-w-0 items-center gap-2 text-left"
+                        >
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-foreground">
+                              <span>{order.order_number}</span>
+                              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                {new Date(order.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                              </span>
+                            </span>
+                            <span className="block truncate text-xs text-muted-foreground">{order.customer_name}</span>
+                          </span>
+                        </button>
+
+                        <div className="flex flex-col items-end gap-1.5">
+                        <p className="rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-foreground tabular-nums">
+                          {formatINR(order.total_inr)}
+                        </p>
+
+                        <div className="flex items-center justify-end gap-2">
+                          {isHomeDelivery(order) ? (
+                            <span className={order.kitchen_status === "ready" && order.out_for_delivery_by ? quietDone : quiet}>
+                              {order.kitchen_status !== "ready"
+                                ? "Kitchen"
+                                : order.out_for_delivery_by
+                                  ? "On the road"
+                                  : "Waiting for rider"}
+                            </span>
+                          ) : !canHandOver(order) ? (
+                            <span className={isAccepted(order) && order.kitchen_status !== "preparing" ? quietDone : quiet}>
+                              {order.kitchen_status === "preparing" ? "Preparing" : isAccepted(order) ? "Accepted" : "Kitchen"}
+                            </span>
+                          ) : order.payment_status === "paid" ? (
+                            <button onClick={() => handleHandover(order)} className={actionBtn}>
+                              Hand over
+                            </button>
+                          ) : (
+                            <Link to="/admin/orders" className={actionBtn}>
+                              Collect &amp; hand over
+                            </Link>
+                          )}
+                        </div>
+                        </div>
+                      </div>
+
+                      {open && (
+                        <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-xl bg-background px-3 py-3 text-xs">
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-sm font-medium text-foreground">
+                              {order.customer_name}
+                              {order.customer_phone && (
+                                <a href={`tel:${order.customer_phone}`} className="ml-2 font-normal text-muted-foreground hover:underline">
+                                  {order.customer_phone}
+                                </a>
+                              )}
+                            </p>
+                            <p className="text-muted-foreground">
+                              {order.order_items
+                                ?.map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ""} × ${i.qty}`)
+                                .join(", ") || "No items recorded"}
+                            </p>
+                            <p className={`font-semibold ${pay.tone === "paid" ? "text-emerald-600" : "text-muted-foreground"}`}>
+                              {pay.label}
+                              <span className="font-normal text-muted-foreground"> · {String(order.delivery_type ?? "").replace(/_/g, " ")}</span>
+                            </p>
+                          </div>
+                          <WhatsAppButton href={waUrl} label="Message customer on WhatsApp" />
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {actionOrders.length > ORDER_ROWS && (
+                <Link to="/admin/orders" className={`mt-3 inline-block ${viewAllLink}`}>
+                  + {actionOrders.length - ORDER_ROWS} more
+                </Link>
+              )}
+            </>
+          )}
+        </Panel>
+
+        <Panel
+          icon={Crown}
+          title="Top selling items"
+          subtitle="Most ordered items in last 7 days"
+          className="h-full lg:col-span-6 xl:col-span-4"
+        >
+          {topItems.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No sales in the last 7 days yet</p>
+          ) : (
+            <ul className="space-y-4">
+              {topItems.map((it, i) => (
+                <li key={it.name}>
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-foreground tabular-nums">{i + 1}</span>
+                      <span className="truncate text-sm font-semibold text-foreground">{it.name}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      <span className="font-semibold text-foreground">{it.qty}</span> sold
+                    </span>
+                  </div>
+                  <div className="mt-1.5 ml-10 h-1.5 rounded-full bg-secondary">
+                    <div
+                      className="h-full rounded-full bg-[#282345]"
+                      style={{ width: `${(it.qty / topItems[0].qty) * 100}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel
+          icon={UtensilsCrossed}
+          title="Menu"
+          subtitle="Items to restock come first"
+          badge={
+            stockIssues.length > 0 ? (
+              <StatusChip tone={soldOutCount > 0 ? "problem" : "neutral"}>{stockIssues.length} to restock</StatusChip>
+            ) : null
+          }
+          action={{ to: "/admin/menu", label: "Manage" }}
+          className="h-full lg:col-span-12 xl:col-span-4"
+        >
+          {menuList.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No items on the menu yet</p>
+          ) : (
+            <>
+              <ul className="-mt-2 divide-y divide-border">
+                {menuList.slice(0, MENU_ROWS).map((p) => {
+                  const { level } = stockLevel(p);
+                  return (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <Link to="/admin/menu" className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-foreground">{p.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {CATEGORY_LABEL[p.category] ?? p.category}
+                          {p.price_label ? `, ${p.price_label}` : ""}
+                        </span>
+                      </Link>
+                      {level === "out" ? (
+                        <StatusChip tone="problem">Sold out</StatusChip>
+                      ) : level === "low" ? (
+                        <StatusChip tone="attention">{p.stock_remaining} left</StatusChip>
+                      ) : (
+                        <StatusChip tone="done">{level === "ok" ? `${p.stock_remaining} left` : "In stock"}</StatusChip>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {menuList.length > MENU_ROWS && (
+                <Link to="/admin/menu" className={`mt-3 inline-block ${viewAllLink}`}>
+                  + {menuList.length - MENU_ROWS} more items
+                </Link>
+              )}
+            </>
+          )}
+        </Panel>
+      </div>
+
+      {/* Latest orders, newest first */}
+      <Panel icon={ClipboardList} title="Recent orders" subtitle="The latest orders, newest first" action={{ to: "/admin/orders", label: "View all" }}>
+        {recentOrders.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No orders yet</p>
         ) : (
           <>
-            <ul className="mt-3 divide-y divide-border">
-              {actionOrders.slice(0, ORDER_ROWS).map((order) => {
-                const pay = paymentSummary(order);
-                const open = openId === order.id;
-                const cleanPhone = order.customer_phone?.replace(/[^0-9]/g, "");
-                const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                  `Hello ${order.customer_name}, this is Mithara regarding order ${order.order_number}. We have received your order and it is being taken care of.`,
-                )}`;
-                const actionBtn =
-                  "rounded-full bg-[#282345] px-4 py-2 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-[#1c1733]";
-                const quiet = "text-xs font-medium whitespace-nowrap text-muted-foreground";
-
+            <div className="hidden grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,2fr)_5.5rem_8rem_6rem_7.5rem] gap-x-4 border-b border-border pb-2 text-xs font-medium text-muted-foreground xl:grid">
+              <span>Order</span>
+              <span>Customer</span>
+              <span>Items</span>
+              <span>Type</span>
+              <span>Placed</span>
+              <span className="text-right">Total</span>
+              <span>Status</span>
+            </div>
+            <ul className="divide-y divide-border">
+              {recentOrders.map((o) => {
+                const chip = orderChip(o);
                 return (
-                  <li key={order.id} className="py-3">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                      <button
-                        type="button"
-                        onClick={() => setOpenId(open ? null : order.id)}
-                        aria-expanded={open}
-                        className="flex min-w-[9rem] flex-1 items-center gap-2 text-left"
-                      >
-                        <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
-                          aria-hidden="true"
-                        />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-foreground">
-                            <span className="font-mono">{order.order_number}</span>
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">
-                              {new Date(order.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-                            </span>
-                          </span>
-                          <span className="block truncate text-xs text-muted-foreground">{order.customer_name}</span>
+                  <li key={o.id} className="py-3">
+                    {/* Wide screens: one table row */}
+                    <div className="hidden grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,2fr)_5.5rem_8rem_6rem_7.5rem] items-center gap-x-4 text-sm xl:grid">
+                      <span className="font-mono text-xs font-semibold text-foreground">{o.order_number}</span>
+                      <span className="truncate text-foreground">{o.customer_name}</span>
+                      <span className="truncate text-muted-foreground">{itemsLine(o)}</span>
+                      <span className="text-muted-foreground">{isHomeDelivery(o) ? "Delivery" : "Pickup"}</span>
+                      <span className="text-muted-foreground tabular-nums">{whenLabel(o.created_at)}</span>
+                      <span className="text-right font-semibold text-foreground tabular-nums">{formatINR(o.total_inr)}</span>
+                      <span>
+                        <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
+                      </span>
+                    </div>
+                    {/* Phones and tablets: a small card */}
+                    <div className="space-y-1 xl:hidden">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 truncate text-sm font-semibold text-foreground">
+                          <span className="font-mono text-xs">{o.order_number}</span>
+                          <span className="ml-2 font-normal text-muted-foreground">{o.customer_name}</span>
                         </span>
-                      </button>
-
-                      <p className="font-serif text-lg font-semibold text-foreground">{formatINR(order.total_inr)}</p>
-
-                      <div className="ml-auto flex items-center gap-2">
-                        {isHomeDelivery(order) ? (
-                          <span className={quiet}>
-                            {order.kitchen_status !== "ready"
-                              ? "Kitchen"
-                              : order.out_for_delivery_by
-                                ? "On the road"
-                                : "Waiting for rider"}
-                          </span>
-                        ) : !canHandOver(order) ? (
-                          <span className={quiet}>
-                            {order.kitchen_status === "preparing" ? "Preparing" : isAccepted(order) ? "Accepted" : "Kitchen"}
-                          </span>
-                        ) : order.payment_status === "paid" ? (
-                          <button onClick={() => handleHandover(order)} className={actionBtn}>
-                            Hand over
-                          </button>
-                        ) : (
-                          <Link to="/admin/orders" className={actionBtn}>
-                            Collect &amp; hand over
-                          </Link>
-                        )}
+                        <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">{itemsLine(o)}</p>
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span>
+                          {isHomeDelivery(o) ? "Delivery" : "Pickup"}, {whenLabel(o.created_at)}
+                        </span>
+                        <span className="text-sm font-semibold text-foreground tabular-nums">{formatINR(o.total_inr)}</span>
                       </div>
                     </div>
-
-                    {open && (
-                      <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-xl bg-background px-3 py-3 text-xs">
-                        <div className="min-w-0 space-y-1">
-                          <p className="text-sm font-medium text-foreground">
-                            {order.customer_name}
-                            {order.customer_phone && (
-                              <a href={`tel:${order.customer_phone}`} className="ml-2 font-normal text-muted-foreground hover:underline">
-                                {order.customer_phone}
-                              </a>
-                            )}
-                          </p>
-                          <p className="text-muted-foreground">
-                            {order.order_items
-                              ?.map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ""} × ${i.qty}`)
-                              .join(", ") || "No items recorded"}
-                          </p>
-                          <p className={`font-semibold ${pay.tone === "paid" ? "text-emerald-600" : "text-muted-foreground"}`}>
-                            {pay.label}
-                            <span className="font-normal text-muted-foreground"> · {String(order.delivery_type ?? "").replace(/_/g, " ")}</span>
-                          </p>
-                        </div>
-                        <WhatsAppButton href={waUrl} label="Message customer on WhatsApp" />
-                      </div>
-                    )}
                   </li>
                 );
               })}
             </ul>
-            {actionOrders.length > ORDER_ROWS && (
-              <Link to="/admin/orders" className="mt-3 inline-block text-xs font-semibold text-[#a8691d] hover:text-[#8f5a17]">
-                + {actionOrders.length - ORDER_ROWS} more
-              </Link>
-            )}
           </>
         )}
-      </section>
-
-      {/* Stock: only what needs restocking */}
-      <section className="adm-panel rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-6">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-serif text-xl font-semibold text-foreground">
-            Restock
-            {stockIssues.length > 0 && (
-              <span className="ml-2 align-middle font-sans">
-                <StatusChip tone={soldOutCount > 0 ? "problem" : "neutral"}>{stockIssues.length}</StatusChip>
-              </span>
-            )}
-          </h2>
-          <Link
-            to="/admin/menu"
-            className="group/link inline-flex items-center gap-1 text-xs font-semibold text-[#a8691d] hover:text-[#8f5a17]"
-          >
-            Menu <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover/link:translate-x-1" />
-          </Link>
-        </div>
-
-        {stockIssues.length === 0 ? (
-          <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-            All items in stock
-          </p>
-        ) : (
-          <>
-            <ul className="mt-3 divide-y divide-border">
-              {stockIssues.slice(0, STOCK_ROWS).map((p) => {
-                const { level } = stockLevel(p);
-                const out = level === "out";
-                return (
-                  <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <Link to="/admin/menu" className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-foreground">{p.name}</span>
-                      <span className="block text-[11px] text-muted-foreground">{CATEGORY_LABEL[p.category] ?? p.category}</span>
-                    </Link>
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
-                        out ? "bg-rose-500/10 text-rose-600" : "bg-secondary text-muted-foreground"
-                      }`}
-                    >
-                      {out ? "Sold out" : `${p.stock_remaining} of ${p.daily_stock} left`}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            {stockIssues.length > STOCK_ROWS && (
-              <Link to="/admin/menu" className="mt-3 inline-block text-xs font-semibold text-[#a8691d] hover:text-[#8f5a17]">
-                + {stockIssues.length - STOCK_ROWS} more
-              </Link>
-            )}
-          </>
-        )}
-      </section>
+      </Panel>
     </div>
   );
 }

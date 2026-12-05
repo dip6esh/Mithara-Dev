@@ -141,7 +141,7 @@ export function NotificationBell({ tone = "light" }: { tone?: "light" | "dark" }
         aria-expanded={open}
         aria-haspopup="dialog"
         title="Notifications"
-        className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors sm:h-9 sm:w-9 ${
+        className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
           tone === "dark"
             ? "border-white/15 bg-white/10 text-white hover:bg-white/15"
             : "border-border bg-card text-foreground hover:border-[#d39c54]"

@@ -1,22 +1,44 @@
 import type { ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, RefreshCw } from "lucide-react";
+
+/** Round cream tile that holds a line icon, as on the dashboard cards. */
+export function IconTile({ icon: Icon, size = "md" }: { icon: React.ComponentType<{ className?: string }>; size?: "md" | "lg" }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[#d39c54]/15 text-[#a8691d] [&>svg]:[stroke-width:1.75] ${
+        size === "lg" ? "h-12 w-12" : "h-11 w-11"
+      }`}
+      aria-hidden="true"
+    >
+      <Icon className="h-5 w-5" />
+    </span>
+  );
+}
 
 /**
  * Shared building blocks for every admin page, so all tabs look and read like one family.
  *
  *   - Page title  = the sidebar label, same size on every page.
+ *   - Colour      = one accent (indigo) for actions, the active item and "needs action". Everything else is
+ *                   neutral. Red means a problem, green means done. Gold is kept for the brand, not for UI.
+ *   - Surfaces    = white card, soft purple shadow, 20px radius. Use <Panel> for a titled block.
  *   - Buttons     = indigo pill (main action), outlined pill (everything else), rose outline (destructive).
- *   - Status      = gold needs action, indigo in progress, emerald done / paid, rose problem, grey neutral.
+ *   - Status      = solid indigo needs action, grey in progress / neutral, emerald done / paid, rose problem.
  *   - Copy        = sentence case, plain words. Empty: "No X yet". Loading: "Loading…".
  *   - Words       = rider, handed over, preparing.
  */
 
-export const PAGE_TITLE = "font-serif text-2xl font-bold tracking-tight text-foreground sm:text-3xl";
+export const PAGE_TITLE = "text-2xl font-bold tracking-tight text-foreground sm:text-[30px]";
+
+/** Title of a panel / card, and the small grey line under it. */
+export const PANEL_TITLE = "text-base font-semibold tracking-tight text-foreground sm:text-[17px]";
+export const PANEL_SUBTITLE = "mt-0.5 text-[13px] text-muted-foreground";
 
 export const LOADING_TEXT = "Loading…";
 
 const BTN_BASE =
-  "inline-flex items-center justify-center gap-1.5 rounded-full text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-1.5 rounded-full text-[13px] whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60";
 
 export const btn = {
   /** The one main action on a page or dialog. */
@@ -24,8 +46,8 @@ export const btn = {
   /** Same, for tight spots such as table rows. */
   primarySm: `${BTN_BASE} bg-[#282345] px-3 py-1.5 font-semibold text-white hover:bg-[#1c1733]`,
   /** Everything else: refresh, export, cancel, open. */
-  secondary: `${BTN_BASE} border border-border bg-card px-4 py-2.5 font-medium text-foreground shadow-sm hover:border-[#d39c54]`,
-  secondarySm: `${BTN_BASE} border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:border-[#d39c54]`,
+  secondary: `${BTN_BASE} border border-border bg-card px-4 py-2.5 font-medium text-foreground hover:bg-secondary`,
+  secondarySm: `${BTN_BASE} border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-secondary`,
   /** Big tap targets for riders using the Deliveries screen on a phone. */
   primaryLg: `${BTN_BASE} h-11 bg-[#282345] px-4 text-sm font-semibold text-white hover:bg-[#1c1733]`,
   secondaryLg: `${BTN_BASE} h-11 border border-[#282345] bg-card px-4 text-sm font-semibold text-[#282345] hover:bg-[#282345]/5`,
@@ -48,7 +70,8 @@ export function PageHeader({
     <div className="flex items-start justify-between gap-4 lg:shrink-0">
       <div className="min-w-0">
         <h1 className={PAGE_TITLE}>{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
+        <span className="mt-2 block h-[3px] w-10 rounded-full bg-[#d39c54]" aria-hidden="true" />
+        {subtitle ? <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p> : null}
       </div>
       {children ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{children}</div> : null}
     </div>
@@ -64,7 +87,7 @@ export function RefreshButton({ onClick, loading }: { onClick: () => void; loadi
       disabled={loading}
       aria-label="Refresh"
       title="Refresh"
-      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:border-[#d39c54] disabled:opacity-60"
+      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-secondary disabled:opacity-60"
     >
       <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
     </button>
@@ -74,8 +97,8 @@ export function RefreshButton({ onClick, loading }: { onClick: () => void; loadi
 export type Tone = "attention" | "progress" | "done" | "problem" | "neutral";
 
 const TONE: Record<Tone, string> = {
-  attention: "bg-[#d39c54]/15 text-[#9a6420]",
-  progress: "bg-[#282345]/10 text-[#282345]",
+  attention: "bg-[#d39c54]/20 text-[#8f5a17]",
+  progress: "bg-secondary text-foreground",
   done: "bg-emerald-500/10 text-emerald-700",
   problem: "bg-rose-500/10 text-rose-600",
   neutral: "bg-secondary text-muted-foreground",
@@ -87,6 +110,54 @@ export function StatusChip({ tone = "neutral", children }: { tone?: Tone; childr
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[tone]}`}>
       {children}
     </span>
+  );
+}
+
+/**
+ * A titled block: title, one grey line under it, an optional link on the right, then the content.
+ * Every dashboard-style section uses this so they all share one anatomy.
+ */
+export function Panel({
+  icon,
+  title,
+  subtitle,
+  badge,
+  action,
+  className = "",
+  children,
+}: {
+  icon?: React.ComponentType<{ className?: string }>;
+  title: string;
+  subtitle?: ReactNode;
+  badge?: ReactNode;
+  action?: { to: string; label: string };
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={`adm-panel flex flex-col rounded-2xl border border-border bg-card p-4 sm:p-5 ${className}`}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {icon ? <IconTile icon={icon} /> : null}
+          <div className="min-w-0">
+          <h2 className={`${PANEL_TITLE} flex items-center gap-2`}>
+            {title}
+            {badge}
+          </h2>
+          {subtitle ? <p className={PANEL_SUBTITLE}>{subtitle}</p> : null}
+          </div>
+        </div>
+        {action ? (
+          <Link
+            to={action.to}
+            className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold whitespace-nowrap text-[#282345] hover:underline"
+          >
+            {action.label} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        ) : null}
+      </div>
+      <div className="mt-4 flex-1">{children}</div>
+    </section>
   );
 }
 

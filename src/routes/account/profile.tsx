@@ -35,7 +35,6 @@ import {
 import { toast } from "sonner";
 import { CountUp } from "../../components/admin/CountUp";
 import { StatCard } from "../../components/admin/StatCard";
-import { useCardSpotlight } from "../../components/admin/useCardSpotlight";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 
 export const Route = createFileRoute("/account/profile")({
@@ -163,7 +162,6 @@ function CustomerProfilePage() {
   const [isDefault, setIsDefault] = useState(false);
   const [savingAddr, setSavingAddr] = useState(false);
 
-  useCardSpotlight();
 
   useEffect(() => {
     if (!authLoading && !user) {

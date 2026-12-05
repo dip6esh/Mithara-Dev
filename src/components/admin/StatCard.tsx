@@ -1,16 +1,24 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { CountUp } from "./CountUp";
+import { IconTile } from "./ui";
 
-/** Metric tile shared by the admin dashboard and the customer dashboard. */
+/**
+ * Metric tile shared by the admin dashboard and the customer dashboard.
+ * Default: flat white card, small label with a plain icon, big number, one grey line.
+ * `rich` (admin dashboard): round cream icon tile on the left, bold label, extra-bold number, arrow when it links.
+ * `featured` (with `rich`): the deep-indigo highlight card used for the one number to look at first.
+ * `tone` is still accepted so existing callers keep compiling.
+ */
 export function StatCard({
   icon: Icon,
   label,
   value,
   prefix,
   sub,
-  tone = "indigo",
   to,
+  rich,
+  featured,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
@@ -19,26 +27,44 @@ export function StatCard({
   sub?: React.ReactNode;
   tone?: "indigo" | "gold" | "green" | "rose";
   to?: string;
+  rich?: boolean;
+  featured?: boolean;
 }) {
-  const tones = {
-    indigo: "bg-[#282345]/8 text-[#282345]",
-    gold: "bg-[#d39c54]/15 text-[#a8691d]",
-    green: "bg-emerald-500/10 text-emerald-600",
-    rose: "bg-rose-500/10 text-rose-500",
-  } as const;
-  const body = (
-    <div className="adm-card group h-full overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-      <div className="flex items-start justify-between">
-        <div className={`adm-icon flex h-10 w-10 items-center justify-center rounded-xl ${tones[tone]}`}>
-          <Icon className="h-[18px] w-[18px]" />
-        </div>
-        {to && (
-          <ArrowUpRight className="h-4 w-4 text-muted-foreground/40 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#b9772a]" />
+  const body = rich ? (
+    <div
+      className={`${to ? "adm-card" : ""} relative flex h-full items-center gap-4 rounded-2xl border p-4 sm:p-5 ${
+        featured ? "border-[#282345] bg-[#282345] text-white" : "border-border bg-card"
+      }`}
+    >
+      <span
+        className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
+          featured ? "bg-white/10 text-[#ebb976]" : "bg-[#d39c54]/15 text-[#a8691d]"
+        } [&>svg]:[stroke-width:1.75]`}
+        aria-hidden="true"
+      >
+        <Icon className="h-5 w-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className={`text-[13px] font-medium ${featured ? "text-white/75" : "text-muted-foreground"}`}>{label}</p>
+        <p className={`mt-0.5 text-2xl font-bold tracking-tight tabular-nums sm:text-[28px] ${featured ? "text-white" : "text-foreground"}`}>
+          <CountUp value={value} prefix={prefix} />
+        </p>
+        {sub != null && sub !== false && (
+          <p className={`mt-0.5 text-[13px] ${featured ? "text-white/70" : "text-muted-foreground"}`}>{sub}</p>
         )}
       </div>
-      <p className="mt-3 font-serif text-2xl font-semibold sm:mt-4 sm:text-3xl tracking-tight text-foreground"><CountUp value={value} prefix={prefix} /></p>
-      <p className="mt-0.5 text-xs font-medium text-muted-foreground">{label}</p>
-      {sub != null && sub !== false && <p className="mt-2 text-xs text-muted-foreground/80">{sub}</p>}
+      {to && <ChevronRight className={`h-4 w-4 shrink-0 ${featured ? "text-white/60" : "text-muted-foreground"}`} aria-hidden="true" />}
+    </div>
+  ) : (
+    <div className={`${to ? "adm-card" : ""} h-full rounded-2xl border border-border bg-card p-4 sm:p-5`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        <Icon className="h-4 w-4 shrink-0 text-muted-foreground/70" />
+      </div>
+      <p className="mt-3 text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-[28px]">
+        <CountUp value={value} prefix={prefix} />
+      </p>
+      {sub != null && sub !== false && <p className="mt-1.5 text-xs text-muted-foreground">{sub}</p>}
     </div>
   );
   return to ? (
@@ -49,3 +75,6 @@ export function StatCard({
     body
   );
 }
+
+// Re-exported so pages can import the tile next to the card.
+export { IconTile };

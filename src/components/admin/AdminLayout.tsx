@@ -46,7 +46,6 @@ import { NotificationBell, NotificationsWatcher } from "./NotificationCenter";
 import { toast } from "sonner";
 import logoText from "../../assets/mithara-logo.png";
 import logoIcon from "../../assets/mithara-icon.png";
-import { useCardSpotlight } from "./useCardSpotlight";
 
 /**
  * A sub-menu line shown under a sidebar item while that item is open. `tab` is the ?tab= value the page opens on
@@ -298,7 +297,6 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   }, [currentPath, navGroups]);
 
   // Cursor-follow glow on every .adm-card.
-  useCardSpotlight();
 
   useEffect(() => {
     // The number on the Orders menu item: orders received and not yet handed over.
@@ -454,17 +452,14 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const shownName = displayName || user?.email || "Administrator";
   const initial = (shownName[0] ?? "A").toUpperCase();
 
-  const pillClass = `inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors sm:gap-2 sm:px-3 sm:text-xs ${
+  const pillClass = `inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors sm:px-3.5 sm:text-[13px] ${
         holidayMode
-          ? "border-rose-500/25 bg-rose-500/10 text-rose-400 hover:bg-rose-500/15"
-          : "border-emerald-500/25 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15"
+          ? "border-rose-500/25 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15"
+          : "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15"
       }`;
   const pillInner = (
     <>
       <span className="relative flex h-2 w-2">
-        {!holidayMode && (
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/60" />
-        )}
         <span
           className={`relative inline-flex h-2 w-2 rounded-full ${
             holidayMode ? "bg-rose-500" : "bg-emerald-500"
@@ -487,7 +482,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <AdminGuard>
-      <div className="admin-theme flex min-h-[100dvh] overflow-x-clip bg-background text-foreground">
+      <div className="admin-theme adm-canvas flex min-h-[100dvh] overflow-x-clip text-foreground">
         {/* Mobile header */}
         <div className="fixed top-0 right-0 left-0 z-40 flex h-16 items-center justify-between gap-2 bg-[#282345] px-3 pt-[env(safe-area-inset-top)] text-white shadow-lg sm:px-4 lg:hidden">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -532,10 +527,10 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           {/* Brand */}
           <div className="relative flex h-20 items-center justify-between px-5">
             <div className="flex items-center gap-3">
-              <img src={logoIcon} alt="" className="h-9 w-9 object-contain transition-transform duration-500 hover:rotate-[360deg] hover:scale-110" />
+              <img src={logoIcon} alt="" className="h-10 w-10 object-contain" />
               <div className={`flex flex-col leading-none ${c ? "lg:hidden" : ""}`}>
-                <img src={logoText} alt="Mithara" className="h-3.5 w-auto object-contain" />
-                <span className="mt-1.5 text-[10px] font-medium uppercase tracking-[0.24em] text-white/50">
+                <img src={logoText} alt="Mithara" className="h-4 w-auto object-contain" />
+                <span className="mt-1.5 text-xs font-medium text-white/60">
                   Admin
                 </span>
               </div>
@@ -550,11 +545,11 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Nav */}
-          <nav className="relative flex-1 space-y-6 overflow-x-hidden overflow-y-auto px-3 py-4">
+          <nav className="adm-nav-scroll relative flex-1 space-y-6 overflow-x-hidden overflow-y-auto px-3 py-4">
             {navGroups.map((group) => (
               <div key={group.title}>
                 <p
-                  className={`mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/40 ${
+                  className={`mb-2 px-3 text-xs font-medium text-white/55 ${
                     c ? "lg:hidden" : ""
                   }`}
                 >
@@ -600,23 +595,20 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                             onClick={() => setMobileOpen(false)}
                             title={c ? item.label : undefined}
                             aria-label={item.label}
-                            className={`group relative flex items-center justify-between overflow-hidden rounded-xl py-2.5 pl-[17px] text-sm font-medium transition-colors duration-200 ${
+                            className={`group relative flex items-center justify-between overflow-hidden rounded-xl py-2.5 pl-4 text-[15px] font-semibold transition-colors duration-200 ${
                               hasKids ? "pr-11" : "pr-3"
                             } ${
                               highlight
-                                ? "bg-white/10 text-white"
+                                ? "bg-[#d39c54] text-[#1c1733]"
                                 : open || hasActiveKid
                                   ? "text-white"
-                                  : "text-white/65 hover:bg-white/5 hover:text-white"
+                                  : "text-white/75 hover:bg-white/5 hover:text-white"
                             }`}
                           >
-                            {(highlight || hasActiveKid) && (
-                              <span className="adm-fill absolute top-2 bottom-2 -left-3 w-1 rounded-r-full bg-[#d39c54] shadow-[0_0_12px_2px_rgba(211,156,84,.7)]" />
-                            )}
                             <span className="flex items-center gap-3">
                               <Icon
-                                className={`h-[18px] w-[18px] shrink-0 transition-colors duration-200 ${
-                                  highlight || open || hasActiveKid ? "text-[#ebb976]" : "text-white/50 group-hover:text-[#ebb976]"
+                                className={`h-5 w-5 shrink-0 transition-colors duration-200 ${
+                                  highlight ? "text-[#1c1733]" : open || hasActiveKid ? "text-[#ebb976]" : "text-white/55 group-hover:text-[#ebb976]"
                                 }`}
                               />
                               <span className={`whitespace-nowrap ${c ? "lg:hidden" : ""}`}>{item.label}</span>
@@ -637,7 +629,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                               aria-label={`${open ? "Close" : "Open"} ${item.label} menu`}
                               aria-expanded={open}
                               aria-controls={subId}
-                              className={`absolute top-1/2 right-1.5 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/10 hover:text-white ${
+                              className={`absolute top-1/2 right-1.5 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
+                                highlight ? "text-[#1c1733]" : "text-white/55 hover:text-white"
+                              } ${
                                 c ? "lg:hidden" : ""
                               }`}
                             >
@@ -668,14 +662,14 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                                       search={(k.tab ? { tab: k.tab } : undefined) as never}
                                       onClick={() => setMobileOpen(false)}
                                       aria-current={on ? "page" : undefined}
-                                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[13px] transition-colors duration-200 ${
-                                        on ? "bg-white/10 font-semibold text-white" : "text-white/60 hover:bg-white/5 hover:text-white"
+                                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors duration-200 ${
+                                        on ? "bg-white/10 font-semibold text-white" : "text-white/65 hover:bg-white/5 hover:text-white"
                                       }`}
                                     >
                                       <span className="truncate">{k.label}</span>
                                       {k.count && n > 0 && (
                                         <span
-                                          className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                                          className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${
                                             k.count === "ready" || k.count === "d_ready" ? "bg-[#059669] text-white" : "bg-[#d39c54] text-[#1c1733]"
                                           }`}
                                         >
@@ -700,14 +694,14 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           {/* User */}
           <div className={`relative border-t border-white/10 p-4 ${c ? "lg:p-3" : ""}`}>
             <div className={`flex items-center gap-3 rounded-xl bg-white/5 p-2.5 ${c ? "lg:flex-col lg:gap-2" : ""}`}>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-gold text-sm font-bold text-[#1c1733] ring-2 ring-transparent transition-all duration-300 hover:scale-110 hover:ring-[#ebb976]/50">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-gold text-sm font-bold text-[#1c1733]">
                 {initial}
               </div>
               <div className={`min-w-0 flex-1 ${c ? "lg:hidden" : ""}`}>
-                <p className="truncate text-xs font-semibold text-white">
+                <p className="truncate text-[13px] font-semibold text-white">
                   {shownName}
                 </p>
-                <p className="text-[10px] uppercase tracking-wider text-[#ebb976]/80">{roleSummary(roles)}</p>
+                <p className="text-xs text-[#ebb976]/80">{roleSummary(roles)}</p>
               </div>
               <button
                 onClick={handleSignOut}
@@ -723,7 +717,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
         {mobileOpen && (
           <div
-            className="fixed inset-0 z-40 bg-[#1c1733]/60 backdrop-blur-sm lg:hidden"
+            className="fixed inset-0 z-40 bg-[#1c1733]/50 lg:hidden"
             onClick={() => setMobileOpen(false)}
           />
         )}
@@ -745,15 +739,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               <Link
                 to="/"
                 target="_blank"
-                className="group inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#d39c54] hover:text-[#a8691d] hover:shadow-md"
+                className="group inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary"
               >
-                <ExternalLink className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                <ExternalLink className="h-3.5 w-3.5" />
                 Storefront
               </Link>
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-[1400px] flex-1 p-3 pt-[calc(4rem+env(safe-area-inset-top)+0.75rem)] sm:p-4 sm:pt-[calc(4rem+env(safe-area-inset-top)+1rem)] lg:p-8 lg:pt-8">
+          <main className="mx-auto w-full max-w-[1600px] flex-1 p-3 pt-[calc(4rem+env(safe-area-inset-top)+0.75rem)] sm:p-4 sm:pt-[calc(4rem+env(safe-area-inset-top)+1rem)] lg:p-8 lg:pt-8">
             <div key={shownPath} className="adm-page">
               {children}
             </div>

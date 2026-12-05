@@ -401,7 +401,7 @@ html[data-scrolling="true"] .float { animation-play-state: paused; }
   --secondary: #efecf7;
   --secondary-foreground: #1c1733;
   --muted: #efecf7;
-  --muted-foreground: #6b6488;
+  --muted-foreground: #5f5880;
   --border: #e7e3f0;
   --input: #d9d4e7;
   --color-background: var(--background);
@@ -453,7 +453,7 @@ html[data-scrolling="true"] .float { animation-play-state: paused; }
 .admin-theme .font-serif {
   letter-spacing: -0.02em;
 }
-.admin-theme { font-feature-settings: "tnum" 0, "calt" 1; -webkit-font-smoothing: antialiased; }
+.admin-theme { font-feature-settings: "tnum" 1, "calt" 1; -webkit-font-smoothing: antialiased; }
 
 /* ───────── Admin motion system ─────────
    Everything below is scoped to .admin-theme, so the customer storefront is untouched.
@@ -474,36 +474,28 @@ html[data-scrolling="true"] .float { animation-play-state: paused; }
 @keyframes adm-sheen { from { transform: translateX(-130%) skewX(-18deg); } to { transform: translateX(230%) skewX(-18deg); } }
 @keyframes adm-ring { 0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, .35); } 70%, 100% { box-shadow: 0 0 0 8px rgba(225, 29, 72, 0); } }
 
-/* Page + section entrance. Children of .adm-stagger rise one after another. */
-.adm-page { animation: adm-rise .55s var(--adm-ease) backwards; }
-.adm-stagger > * { animation: adm-rise .6s var(--adm-ease) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
-.adm-stagger > *:nth-child(1) { --i: 0; } .adm-stagger > *:nth-child(2) { --i: 1; }
-.adm-stagger > *:nth-child(3) { --i: 2; } .adm-stagger > *:nth-child(4) { --i: 3; }
-.adm-stagger > *:nth-child(5) { --i: 4; } .adm-stagger > *:nth-child(6) { --i: 5; }
-/* Grid items that set their own --i (cards) */
-.adm-item { animation: adm-rise .55s var(--adm-ease) backwards; animation-delay: calc(min(var(--i, 0), 14) * 45ms); }
+/* Page change: a short opacity fade only. Sections and cards no longer animate in one by one. */
+.adm-page { animation: adm-fade .18s ease-out backwards; }
+.adm-stagger > *, .adm-item { animation: none; }
 
-/* Interactive card: lift, gold edge, soft glow, and a cursor-following spotlight (--mx/--my set in AdminLayout). */
-.adm-card { position: relative; transition: transform .35s var(--adm-ease), box-shadow .35s var(--adm-ease), border-color .25s, scale .25s var(--adm-ease), rotate .25s var(--adm-ease); will-change: transform; }
-.adm-card:hover { transform: translateY(-4px); border-color: rgba(211, 156, 84, .55); box-shadow: 0 22px 44px -18px rgba(40, 35, 69, .28), 0 6px 16px -8px rgba(211, 156, 84, .35); }
-.adm-card:active { transform: translateY(-1px) scale(.995); }
-.adm-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s;
-  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(211, 156, 84, .13), transparent 60%); }
-.adm-card:hover::after { opacity: 1; }
-/* Softer hover for large panels (no lift, just a lighter edge) */
-.adm-panel { transition: box-shadow .35s var(--adm-ease), border-color .3s; }
-.adm-panel:hover { border-color: rgba(211, 156, 84, .3); box-shadow: 0 14px 34px -20px rgba(40, 35, 69, .25); }
+/* One surface recipe for every card and panel: white, 1px border, 16px radius, flat at rest.
+   Unlayered on purpose so it beats the per-page rounded-3xl / shadow-sm utilities. Clickable cards
+   only change their border on hover: no lift, no glow, no cursor spotlight. */
+.admin-theme .adm-card,
+.admin-theme .adm-panel {
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(40, 35, 69, .05), 0 10px 28px -18px rgba(40, 35, 69, .22);
+}
+.adm-card { position: relative; transition: border-color .15s, box-shadow .2s; }
+.adm-card:hover { border-color: rgba(211, 156, 84, .75); box-shadow: 0 1px 2px rgba(40, 35, 69, .06), 0 14px 30px -16px rgba(40, 35, 69, .3); }
+.adm-card:active { transform: none; }
+.adm-hero, .adm-float { animation: none; }
 
-/* Hero panel: slow drifting glow + sheen on hover */
-.adm-hero { isolation: isolate; }
-.adm-hero::after { content: ""; position: absolute; top: 0; bottom: 0; width: 38%; left: 0; pointer-events: none; z-index: 0;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .07), transparent); transform: translateX(-130%) skewX(-18deg); }
-.adm-hero:hover::after { animation: adm-sheen 1.3s var(--adm-ease); }
-.adm-float { animation: adm-float 5s ease-in-out infinite; }
+/* Canvas: the original soft lavender-white, with one very faint wash at the top. */
+.adm-canvas { background-color: #f5f3fa; background-image: linear-gradient(180deg, #f0edf8 0, #f5f3fa 360px); }
 
-/* Icon tiles wiggle-pop when their card is hovered */
-.adm-card:hover .adm-icon, .adm-panel:hover .adm-icon { transform: scale(1.1) rotate(-6deg); }
-.adm-icon { transition: transform .4s var(--adm-spring), background-color .3s; }
+/* Icon tiles: no hover animation. */
+.adm-icon { transition: background-color .2s; }
 
 /* Chart bars + progress fills */
 .adm-bar { transform-origin: bottom; animation: adm-grow-y .9s var(--adm-ease) backwards; animation-delay: calc(var(--i, 0) * 70ms + 250ms); }
@@ -546,25 +538,29 @@ html[data-scrolling="true"] .float { animation-play-state: paused; }
 .adm-urgent { animation: adm-ring 1.8s ease-out infinite; }
 
 /* Global upgrades for every admin page */
-.admin-theme tbody tr { transition: background-color .2s, box-shadow .2s; animation: adm-fade .45s ease backwards; }
-.admin-theme tbody tr:nth-child(1) { animation-delay: .03s; } .admin-theme tbody tr:nth-child(2) { animation-delay: .06s; }
-.admin-theme tbody tr:nth-child(3) { animation-delay: .09s; } .admin-theme tbody tr:nth-child(4) { animation-delay: .12s; }
-.admin-theme tbody tr:nth-child(5) { animation-delay: .15s; } .admin-theme tbody tr:nth-child(6) { animation-delay: .18s; }
-.admin-theme tbody tr:nth-child(7) { animation-delay: .21s; } .admin-theme tbody tr:nth-child(8) { animation-delay: .24s; }
-.admin-theme tbody tr:nth-child(n+9) { animation-delay: .27s; }
-.admin-theme tbody tr:hover { background-color: rgba(211, 156, 84, .08); box-shadow: inset 3px 0 0 #d39c54; }
+/* Table rows: no entrance animation; hover is a quiet tint with no coloured stripe. */
+.admin-theme tbody tr { transition: background-color .15s; }
+.admin-theme tbody tr:hover { background-color: rgba(40, 35, 69, .035); }
 
 .admin-theme button, .admin-theme a { transition: transform .2s var(--adm-ease), background-color .2s, border-color .2s, color .2s, box-shadow .25s, opacity .2s; }
 .admin-theme button:not(:disabled):active { transform: scale(.96); }
-.admin-theme button:not(:disabled):hover:not(.adm-no-lift) { box-shadow: 0 6px 16px -8px rgba(40, 35, 69, .35); }
 .admin-theme button.adm-no-lift:hover, .admin-theme aside button:hover { box-shadow: none; }
 
 .admin-theme input:focus, .admin-theme select:focus, .admin-theme textarea:focus {
-  border-color: #d39c54 !important; box-shadow: 0 0 0 4px rgba(211, 156, 84, .18); transition: box-shadow .2s, border-color .2s;
+  border-color: #282345 !important; box-shadow: 0 0 0 3px rgba(40, 35, 69, .12); transition: box-shadow .2s, border-color .2s;
 }
 .admin-theme input, .admin-theme select, .admin-theme textarea { transition: box-shadow .2s, border-color .2s, background-color .2s; }
 
 .admin-theme ::selection { background: rgba(211, 156, 84, .3); }
+
+/* Admin type scale: one small step larger than the Tailwind defaults so small text stays easy to read.
+   Unlayered on purpose so it wins over the per-page text-xs / text-sm utilities. Weights are left as designed. */
+.admin-theme .text-xs { font-size: .8125rem; line-height: 1.2rem; }
+.admin-theme .text-sm { font-size: .9rem; line-height: 1.35rem; }
+.admin-theme .text-\[11px\] { font-size: .75rem; }
+.admin-theme .text-\[10px\] { font-size: .6875rem; }
+.admin-theme .text-muted-foreground { color: #5f5880; }
+.admin-theme input, .admin-theme select, .admin-theme textarea { font-size: .9375rem; }
 .admin-theme main { scrollbar-width: thin; }
 
 /* Keep the page from jumping sideways when the vertical scrollbar appears or disappears
@@ -632,3 +628,13 @@ html:has(.admin-theme) { background-color: #f5f3fa; }
 .adm-range:not(:disabled):hover::-webkit-slider-thumb { transform: scale(1.1); }
 .adm-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(211, 156, 84, .55); }
 .adm-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px rgba(211, 156, 84, .55); }
+
+/* Sidebar menu scrollbar: a slim rounded line that stays hidden until you hover the menu, no arrows, no track. */
+.adm-nav-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .2s; }
+.adm-nav-scroll:hover { scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+.adm-nav-scroll::-webkit-scrollbar { width: 8px; }
+.adm-nav-scroll::-webkit-scrollbar-track { background: transparent; }
+.adm-nav-scroll::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.adm-nav-scroll::-webkit-scrollbar-thumb { background-color: transparent; border: 2px solid transparent; background-clip: content-box; border-radius: 999px; }
+.adm-nav-scroll:hover::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .28); }
+.adm-nav-scroll::-webkit-scrollbar-thumb:hover { background-color: rgba(211, 156, 84, .9); }

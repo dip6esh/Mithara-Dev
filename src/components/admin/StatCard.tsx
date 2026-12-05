@@ -16,7 +16,7 @@ export function StatCard({
   label: string;
   value: number;
   prefix?: string;
-  sub: React.ReactNode;
+  sub?: React.ReactNode;
   tone?: "indigo" | "gold" | "green" | "rose";
   to?: string;
 }) {
@@ -38,7 +38,7 @@ export function StatCard({
       </div>
       <p className="mt-3 font-serif text-2xl font-semibold sm:mt-4 sm:text-3xl tracking-tight text-foreground"><CountUp value={value} prefix={prefix} /></p>
       <p className="mt-0.5 text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-2 text-xs text-muted-foreground/80">{sub}</p>
+      {sub != null && sub !== false && <p className="mt-2 text-xs text-muted-foreground/80">{sub}</p>}
     </div>
   );
   return to ? (

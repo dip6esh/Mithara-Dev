@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Clock, Loader2, PackageCheck, RefreshCw, Timer, Truck } from "lucide-react";
+import { Clock, PackageCheck, Timer, Truck } from "lucide-react";
+import { EmptyState, LOADING_TEXT, PageHeader, RefreshButton } from "../../components/admin/ui";
 import { toast } from "sonner";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import {
@@ -103,7 +104,7 @@ function DeliveryTrackingPage() {
   const people = useMemo(() => {
     const m = new Map<string, string>();
     for (const p of statsByPerson(records)) m.set(p.id, p.name);
-    for (const c of cases) if (c.pickup_by && !m.has(c.pickup_by)) m.set(c.pickup_by, c.pickup_by_name ?? "Delivery person");
+    for (const c of cases) if (c.pickup_by && !m.has(c.pickup_by)) m.set(c.pickup_by, c.pickup_by_name ?? "Rider");
     return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [records, cases]);
   // Per-person figures for the table below (delivered, average, fastest, slowest, wait). `people` above only holds
@@ -131,25 +132,13 @@ function DeliveryTrackingPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-3xl font-semibold text-foreground">Delivery history</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Who is out delivering, which orders, when they left and how long each delivery took.
-          </p>
-        </div>
-        <button
-          onClick={() => void load(false)}
-          className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground shadow-sm hover:border-[#d39c54]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
-      </div>
+      <PageHeader title="Delivery history">
+        <RefreshButton onClick={() => void load(false)} loading={loading} />
+      </PageHeader>
 
       {failed && (
         <p className="rounded-2xl border border-border bg-muted/50 px-4 py-3 text-sm text-foreground">
-          Delivery history could not load. Check that the database updates 022, 023 and 024 have been run.
+          Couldn’t load delivery history. Check that database updates 022, 023 and 024 have been run.
         </p>
       )}
 
@@ -157,9 +146,7 @@ function DeliveryTrackingPage() {
       <section>
         <h2 className={sectionTitle}>On the road now ({onRoad.length})</h2>
         {onRoad.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
-            Nobody is out delivering right now.
-          </p>
+          <EmptyState>Nobody on the road</EmptyState>
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {onRoad.map((o) => (
@@ -171,7 +158,7 @@ function DeliveryTrackingPage() {
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
                     <Truck className="h-3.5 w-3.5" />
-                    {o.out_for_delivery_by_name ?? "Delivery person"}
+                    {o.out_for_delivery_by_name ?? "Rider"}
                   </span>
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
@@ -199,7 +186,7 @@ function DeliveryTrackingPage() {
       {/* Ready, nobody has taken it yet */}
       {waiting.length > 0 && (
         <section>
-          <h2 className={sectionTitle}>Ready, waiting for a delivery person ({waiting.length})</h2>
+          <h2 className={sectionTitle}>Ready, waiting for a rider ({waiting.length})</h2>
           <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
             {waiting.map((o) => (
               <div key={o.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -222,7 +209,7 @@ function DeliveryTrackingPage() {
           <h2 className={sectionTitle}>Return pickups needing attention</h2>
           {pickupsWaiting.length > 0 && (
             <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-              <p className="px-4 py-2 text-xs font-semibold text-muted-foreground">Waiting for a delivery person ({pickupsWaiting.length})</p>
+              <p className="px-4 py-2 text-xs font-semibold text-muted-foreground">Waiting for a rider ({pickupsWaiting.length})</p>
               {pickupsWaiting.map((c) => (
                 <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                   <span className="font-medium text-foreground">
@@ -281,7 +268,7 @@ function DeliveryTrackingPage() {
               value={person}
               onChange={(e) => setPerson(e.target.value)}
               className="rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground"
-              aria-label="Delivery person"
+              aria-label="Rider"
             >
               <option value="all">Everyone</option>
               {people.map((p) => (
@@ -294,9 +281,7 @@ function DeliveryTrackingPage() {
         </div>
 
         {loading && records.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading…
-          </p>
+          <EmptyState>{LOADING_TEXT}</EmptyState>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -314,7 +299,7 @@ function DeliveryTrackingPage() {
                 <table className="w-full min-w-[560px] text-left text-sm">
                   <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-2.5 font-semibold">Delivery person</th>
+                      <th className="px-4 py-2.5 font-semibold">Rider</th>
                       <th className="px-4 py-2.5 font-semibold">Delivered</th>
                       <th className="px-4 py-2.5 font-semibold">Avg. time</th>
                       <th className="px-4 py-2.5 font-semibold">Fastest</th>
@@ -342,16 +327,14 @@ function DeliveryTrackingPage() {
             )}
 
             {shown.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
-                No deliveries in this period.
-              </p>
+              <EmptyState>No deliveries in this period</EmptyState>
             ) : (
               <div className="overflow-x-auto rounded-2xl border border-border bg-card">
                 <table className="w-full min-w-[820px] text-left text-sm">
                   <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2.5 font-semibold">Order</th>
-                      <th className="px-4 py-2.5 font-semibold">Delivery person</th>
+                      <th className="px-4 py-2.5 font-semibold">Rider</th>
                       <th className="px-4 py-2.5 font-semibold">Ready</th>
                       <th className="px-4 py-2.5 font-semibold">Left</th>
                       <th className="px-4 py-2.5 font-semibold">Delivered</th>
@@ -392,9 +375,7 @@ function DeliveryTrackingPage() {
         <div className="space-y-3 pt-2">
           <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Return pickups collected</h3>
           {pickupHistory.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
-              No return pickups collected in this period.
-            </p>
+            <EmptyState>No return pickups in this period</EmptyState>
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-border bg-card">
               <table className="w-full min-w-[820px] text-left text-sm">

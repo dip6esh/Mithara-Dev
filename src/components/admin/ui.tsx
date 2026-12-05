@@ -26,6 +26,10 @@ export const btn = {
   /** Everything else: refresh, export, cancel, open. */
   secondary: `${BTN_BASE} border border-border bg-card px-4 py-2.5 font-medium text-foreground shadow-sm hover:border-[#d39c54]`,
   secondarySm: `${BTN_BASE} border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:border-[#d39c54]`,
+  /** Big tap targets for riders using the Deliveries screen on a phone. */
+  primaryLg: `${BTN_BASE} h-11 bg-[#282345] px-4 text-sm font-semibold text-white hover:bg-[#1c1733]`,
+  secondaryLg: `${BTN_BASE} h-11 border border-[#282345] bg-card px-4 text-sm font-semibold text-[#282345] hover:bg-[#282345]/5`,
+  ghostLg: `${BTN_BASE} h-11 border border-border px-4 text-sm font-semibold text-muted-foreground hover:bg-muted`,
   /** Cancel / delete / refund. */
   danger: `${BTN_BASE} border border-rose-500/40 bg-card px-4 py-2.5 font-semibold text-rose-700 hover:bg-rose-500/10`,
 } as const;

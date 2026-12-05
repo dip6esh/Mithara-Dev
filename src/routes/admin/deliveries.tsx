@@ -1,7 +1,8 @@
 import { useNow } from "../../hooks/useNow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, RefreshCw, Truck, Undo2 } from "lucide-react";
+import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, Undo2 } from "lucide-react";
+import { EmptyState, LOADING_TEXT, PageHeader, RefreshButton, StatusChip, btn } from "../../components/admin/ui";
 import { toast } from "sonner";
 import { playLateOrderSound } from "../../lib/orderSound";
 import { useAuth } from "../../lib/auth";
@@ -271,12 +272,12 @@ function DeliveriesPage() {
     [open, isDeliveryPerson, myId],
   );
   const shown = tab === "coming" ? comingUp : tab === "ready" ? readyNow : tab === "road" ? onRoad : [];
-  const TAB_INFO: Record<DeliveryTab, { title: string; help: string }> = {
-    coming: { title: "Coming up", help: "Accepted by the kitchen, not ready yet. Soonest first, so you can get ready." },
-    ready: { title: "Ready", help: "Ready now. Tap “I’ll deliver this” to take one." },
-    road: { title: "On the road", help: "Taken and on the way. Mark each one when you hand it over." },
-    pickups: { title: "Pickups", help: "Old items to collect from customers." },
-    done: { title: "Done", help: "Handed over." },
+  const TAB_INFO: Record<DeliveryTab, { title: string }> = {
+    coming: { title: "Coming up" },
+    ready: { title: "Ready" },
+    road: { title: "On the road" },
+    pickups: { title: "Pickups" },
+    done: { title: "Done" },
   };
   const tabCount =
     tab === "coming" ? comingUp.length : tab === "ready" ? readyNow.length : tab === "road" ? onRoad.length : tab === "pickups" ? pickups.tasks.length : null;
@@ -295,9 +296,9 @@ function DeliveriesPage() {
         .select("id");
       if (error) throw error;
       if (!data || data.length === 0) {
-        toast.error("Someone else has already taken this order.");
+        toast.error("Already taken by someone else");
       } else {
-        toast.success(`${order.order_number} is yours. Mark it handed over when you reach the door.`);
+        toast.success(`${order.order_number} is yours`);
       }
       void load(true);
     } catch (err: any) {
@@ -360,30 +361,15 @@ function DeliveriesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-3xl font-semibold text-foreground">Deliveries</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 className="font-serif text-lg font-semibold text-foreground">{TAB_INFO[tab].title}</h2>
-            {tabCount !== null && (
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  tab === "ready" && tabCount > 0 ? "bg-emerald-600 text-white" : "bg-muted text-foreground"
-                }`}
-              >
-                {tabCount}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">{TAB_INFO[tab].help}</p>
-        </div>
-        <button
-          onClick={() => void load(false)}
-          className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground shadow-sm hover:border-[#d39c54]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+      <PageHeader title="Deliveries">
+        <RefreshButton onClick={() => void load(false)} loading={loading} />
+      </PageHeader>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
+        <h2 className="font-serif text-lg font-semibold text-foreground">{TAB_INFO[tab].title}</h2>
+        {tabCount !== null && (
+          <StatusChip tone={tab === "ready" && tabCount > 0 ? "done" : "neutral"}>{tabCount}</StatusChip>
+        )}
       </div>
 
       {(tab === "pickups" || tab === "done") && balance && (balance.owed > 0 || balance.cash_to_deduct > 0) && (
@@ -404,11 +390,7 @@ function DeliveriesPage() {
       )}
 
       {tab === "pickups" && pickups.tasks.length === 0 && !loading && (
-        <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center">
-          <Undo2 className="mx-auto h-8 w-8 text-muted-foreground/60" />
-          <p className="mt-3 text-sm font-medium text-foreground">Nothing to collect</p>
-          <p className="mt-1 text-xs text-muted-foreground">Old items to pick up from customers appear here.</p>
-        </div>
+        <EmptyState>Nothing to collect</EmptyState>
       )}
 
       {tab === "pickups" && pickups.tasks.length > 0 && (
@@ -473,7 +455,7 @@ function DeliveriesPage() {
                   )}
                   <button
                     onClick={() => setPickupDlg(t)}
-                    className="mt-4 h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733]"
+                    className={`${btn.primaryLg} mt-4`}
                   >
                     {t.refund_at_door ? "Collected · record refund" : "Mark as collected"}
                   </button>
@@ -498,21 +480,11 @@ function DeliveriesPage() {
       )}
 
       {tab === "pickups" || tab === "done" ? null : loading && orders.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <EmptyState>{LOADING_TEXT}</EmptyState>
       ) : shown.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center">
-          <Truck className="mx-auto h-8 w-8 text-muted-foreground/60" />
-          <p className="mt-3 text-sm font-medium text-foreground">
-            {tab === "coming" ? "Nothing coming up" : tab === "road" ? "Nothing on the road" : "Nothing ready right now"}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {tab === "coming"
-              ? "Orders the kitchen accepts appear here, with the time they will be ready."
-              : tab === "road"
-                ? "Orders you take show up here until you hand them over."
-                : "Orders appear here the moment the kitchen marks them ready."}
-          </p>
-        </div>
+        <EmptyState>
+          {tab === "coming" ? "Nothing coming up" : tab === "road" ? "Nothing on the road" : "Nothing ready"}
+        </EmptyState>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {shown.map((o) => {
@@ -660,7 +632,7 @@ function DeliveriesPage() {
                     <div className="mt-4 grid gap-2">
                       {!ready ? (
                         <p className="rounded-xl border border-dashed border-border px-3.5 py-2.5 text-center text-xs text-muted-foreground">
-                          Waiting for the kitchen. You can take this order once it is marked ready.
+                          Waiting for the kitchen
                         </p>
                       ) : (
                         <>
@@ -668,7 +640,7 @@ function DeliveriesPage() {
                             <button
                               disabled={busy}
                               onClick={() => void takeOrder(o)}
-                              className="h-11 rounded-xl bg-emerald-600 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                              className={btn.primaryLg}
                             >
                               I&apos;ll deliver this
                             </button>
@@ -688,7 +660,7 @@ function DeliveriesPage() {
                           )}
                           {!o.out_for_delivery_by && !isDeliveryPerson && (
                             <p className="rounded-xl bg-muted/60 px-3.5 py-2 text-center text-xs text-muted-foreground">
-                              Waiting for a delivery person to take this order
+                              Waiting for a rider
                             </p>
                           )}
                           {takenByOther && (
@@ -704,7 +676,7 @@ function DeliveriesPage() {
                           <button
                             disabled={busy}
                             onClick={() => (isEx && exJob ? setExFinish({ order: o, job: exJob }) : isRep ? setRepConfirm(o) : setPending({ kind: "handover_paid", order: o }))}
-                            className="h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
+                            className={btn.primaryLg}
                           >
                             {isEx ? "Exchange delivered" : isRep ? "Replacement delivered" : "Mark handed over"}
                           </button>
@@ -713,14 +685,14 @@ function DeliveriesPage() {
                             <button
                               disabled={busy}
                               onClick={() => setPending({ kind: "collect", order: o, via: "cash" })}
-                              className="h-11 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
+                              className={btn.primaryLg}
                             >
                               Cash received
                             </button>
                             <button
                               disabled={busy}
                               onClick={() => setPending({ kind: "collect", order: o, via: "upi" })}
-                              className="h-11 rounded-xl border border-[#282345] text-sm font-semibold text-[#282345] transition hover:bg-[#282345]/5 disabled:opacity-60"
+                              className={btn.secondaryLg}
                             >
                               UPI received
                             </button>
@@ -738,11 +710,7 @@ function DeliveriesPage() {
       {tab !== "done" ? null : isDeliveryPerson ? (
         <MyDeliveries myId={myId} refreshKey={orders} now={now} />
       ) : done.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center">
-          <PackageCheck className="mx-auto h-8 w-8 text-muted-foreground/60" />
-          <p className="mt-3 text-sm font-medium text-foreground">Nothing handed over yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">Delivered orders from the last 24 hours appear here.</p>
-        </div>
+        <EmptyState>Nothing handed over yet</EmptyState>
       ) : (
       done.length > 0 && (
         <section>
@@ -915,14 +883,14 @@ function PickupDialog({ task, onClose, onDone }: { task: PickupTask; onClose: ()
           <button
             onClick={onClose}
             disabled={busy}
-            className="h-11 rounded-xl border border-border text-sm font-semibold text-muted-foreground hover:bg-muted disabled:opacity-60"
+            className={btn.ghostLg}
           >
             Go back
           </button>
           <button
             onClick={() => void submit()}
             disabled={busy}
-            className="flex h-11 items-center justify-center rounded-xl bg-[#282345] text-sm font-semibold text-white hover:bg-[#1c1733] disabled:opacity-60"
+            className={btn.primaryLg}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm"}
           </button>
@@ -1006,9 +974,7 @@ function MyDeliveries({ myId, refreshKey, now }: { myId: string | null; refreshK
       </div>
 
       {mine.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
-          No deliveries yet in this period.
-        </p>
+        <EmptyState>No deliveries in this period</EmptyState>
       ) : (
         <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
           {mine.map((o) => (

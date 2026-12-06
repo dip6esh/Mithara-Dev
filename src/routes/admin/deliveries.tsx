@@ -1,8 +1,8 @@
 import { useNow } from "../../hooks/useNow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, Undo2 } from "lucide-react";
-import { EmptyState, LOADING_TEXT, PageHeader, RefreshButton, StatusChip, btn } from "../../components/admin/ui";
+import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, Undo2, Wallet } from "lucide-react";
+import { EmptyState, LOADING_TEXT, MODAL_BODY, MODAL_CARD, ModalHeader, PageHeader, RefreshButton, StatusChip, btn } from "../../components/admin/ui";
 import { toast } from "sonner";
 import { playLateOrderSound } from "../../lib/orderSound";
 import { useAuth } from "../../lib/auth";
@@ -877,22 +877,24 @@ function DeliveriesPage() {
 
       {upiAsk && (
         <ModalBackdrop onClose={() => setUpiAsk(null)}>
-          <div className="admin-theme relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl">
-            <h2 className="font-serif text-2xl font-semibold text-foreground">Where did the UPI payment go?</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Order {upiAsk.order_number} · {formatINR(upiAsk.total_inr)}
-            </p>
-            <div className="mt-4 grid gap-2">
+          <div className={`${MODAL_CARD} max-w-md`}>
+            <ModalHeader
+              icon={Wallet}
+              title="Where did the UPI payment go?"
+              subtitle={`Order ${upiAsk.order_number} · ${formatINR(upiAsk.total_inr)}`}
+              onClose={() => setUpiAsk(null)}
+            />
+            <div className={`${MODAL_BODY} grid gap-2`}>
               <button
                 onClick={() => {
                   setUpiInto("shop_upi");
                   setPending({ kind: "collect", order: upiAsk, via: "upi" });
                   setUpiAsk(null);
                 }}
-                className="rounded-2xl border border-border bg-background px-4 py-3 text-left hover:border-[#d39c54]"
+                className="rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:border-[#282345] hover:bg-secondary/50"
               >
                 <span className="block text-sm font-semibold text-foreground">The shop’s UPI / QR code</span>
-                <span className="block text-xs text-muted-foreground">The money is already in the shop’s account. You owe nothing.</span>
+                <span className="block text-[13px] text-muted-foreground">The money is already in the shop’s account. You owe nothing.</span>
               </button>
               <button
                 onClick={() => {
@@ -900,15 +902,12 @@ function DeliveriesPage() {
                   setPending({ kind: "collect", order: upiAsk, via: "upi" });
                   setUpiAsk(null);
                 }}
-                className="rounded-2xl border border-border bg-background px-4 py-3 text-left hover:border-[#d39c54]"
+                className="rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:border-[#282345] hover:bg-secondary/50"
               >
                 <span className="block text-sm font-semibold text-foreground">My own UPI</span>
-                <span className="block text-xs text-muted-foreground">Use this only if the shop QR did not work. You hand this amount to the shop when you settle up.</span>
+                <span className="block text-[13px] text-muted-foreground">Use this only if the shop QR did not work. You hand this amount to the shop when you settle up.</span>
               </button>
             </div>
-            <button onClick={() => setUpiAsk(null)} className={`${btn.ghostLg} mt-3 w-full`}>
-              Go back
-            </button>
           </div>
         </ModalBackdrop>
       )}

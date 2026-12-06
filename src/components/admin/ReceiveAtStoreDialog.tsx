@@ -37,7 +37,7 @@ export function ReceiveAtStoreDialog({ caseId, caseNumber, orderNumber, customer
   return (
     <ModalBackdrop onClose={onClose}>
       <div className="admin-theme relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl">
-        <h2 className="flex items-center gap-2 font-serif text-2xl font-semibold text-foreground">
+        <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
           <PackageCheck className="h-6 w-6 text-[#b9772a]" /> Item received at store
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">

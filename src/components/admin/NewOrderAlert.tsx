@@ -1,10 +1,10 @@
 import { withSortedItems } from "../../lib/orderItems";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Bell, BellOff, BellRing, Phone, MapPin, Volume2, X } from "lucide-react";
+import { Bell, BellOff, BellRing, Phone, MapPin, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { formatINR } from "../../lib/enquiry";
-import { PAYMENT_TONE_CLASS, paymentSummary } from "../../lib/orderFlow";
+import { paymentSummary, type PaymentTone } from "../../lib/orderFlow";
 import {
   isAudioBlocked,
   playOrderChime,
@@ -18,7 +18,14 @@ import { hasSeenOrder, markOrdersSeenForTeam } from "../../lib/seenOrders";
 import { cacheSet } from "../../lib/adminCache";
 import { KITCHEN_CACHE_KEY, formatPrepTime, isMissingPrepColumn } from "../../lib/kitchen";
 import { PrepTimePicker } from "./PrepTimePicker";
+import { MODAL_BODY, MODAL_CARD, MODAL_LABEL, ModalHeader, StatusChip, btn, type Tone } from "./ui";
 import type { Order } from "../../lib/types";
+
+/** The cream icon tile of the header holds a bell that keeps ringing while orders wait. */
+const RingingBell = ({ className = "" }: { className?: string }) => <Bell className={`${className} adm-bell`} aria-hidden="true" />;
+
+/** Payment chip colour: paid = green, still to collect = grey, waiting for the customer = grey. */
+const PAY_CHIP_TONE: Record<PaymentTone, Tone> = { paid: "done", due: "progress", waiting: "neutral" };
 
 /* ------------------------------------------------------------------ */
 /*  Shared state. Lives outside React because every admin page mounts   */
@@ -198,15 +205,10 @@ function AcceptBox({ order }: { order: Order }) {
   };
 
   return (
-    <div className="mt-3 border-t border-dashed border-neutral-800 pt-3">
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-500">How long will it take?</p>
+    <div className="mt-3 border-t border-border pt-3">
+      <p className={`mb-2 ${MODAL_LABEL}`}>How long will it take?</p>
       <PrepTimePicker value={minutes} onChange={setMinutes} compact />
-      <button
-        type="button"
-        onClick={() => void accept()}
-        disabled={minutes === null || busy}
-        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-gold-foreground shadow-lg shadow-amber-500/20 transition-colors hover:bg-amber-400 disabled:opacity-50"
-      >
+      <button type="button" onClick={() => void accept()} disabled={minutes === null || busy} className={`${btn.primaryLg} mt-3 w-full`}>
         {busy ? "Accepting…" : minutes === null ? "Pick a time to accept" : `Accept order · ready in ~${formatPrepTime(minutes)}`}
       </button>
     </div>
@@ -327,108 +329,83 @@ export function NewOrderAlert() {
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="new-order-title"
-      className="adm-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-[#1c1733]/75 p-4 backdrop-blur-sm"
+      className="adm-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-[#1c1733]/60 p-4"
       onTouchEnd={unlockAudio}
       onClick={unlockAudio}
     >
-      <div className="adm-modal relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900 text-neutral-200 shadow-2xl">
-        <div className="flex items-center gap-4 border-b border-neutral-800 p-5 pr-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-lg shadow-amber-500/30">
-            <Bell className="adm-bell h-6 w-6" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h2 id="new-order-title" className="font-serif text-xl font-bold text-neutral-100">
-              {count === 1 ? "New order received!" : `${count} new orders received!`}
-            </h2>
-            <p className="text-xs text-neutral-400">
-              {count > 1
-                ? "Choose a preparation time and accept each order. The bell keeps reminding until you do."
-                : "Choose how long it will take, then accept the order."}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={requestDismissAll}
-            aria-label={count > 1 ? "Close all" : "Close"}
-            className="ml-auto shrink-0 self-start rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
-          >
-            {confirmAll ? <span className="px-1 text-xs font-semibold">Tap again to close all {count}</span> : <X className="h-5 w-5" />}
-          </button>
-        </div>
+      <div className={`${MODAL_CARD} max-w-lg`}>
+        <ModalHeader
+          icon={RingingBell}
+          titleId="new-order-title"
+          title={count === 1 ? "New order received" : `${count} new orders received`}
+          subtitle={
+            count > 1
+              ? "Choose a preparation time and accept each order. The bell keeps reminding until you do."
+              : "Choose how long it will take, then accept the order."
+          }
+          onClose={requestDismissAll}
+          closeLabel={count > 1 ? "Close all" : "Close"}
+          closeContent={confirmAll ? <span className="px-1 text-xs font-semibold">Tap again to close all {count}</span> : undefined}
+        />
 
         {blocked && soundOn && (
-          <div className="flex items-center gap-2 border-b border-neutral-800 bg-neutral-950 px-5 py-2.5 text-xs text-neutral-200">
-            <Volume2 className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+          <div className="flex items-center gap-2 border-b border-border bg-secondary px-5 py-2.5 text-xs text-foreground sm:px-6">
+            <Volume2 className="h-4 w-4 shrink-0 text-[#a8691d]" aria-hidden="true" />
             <span>Your browser is blocking sound. Tap anywhere on this window to hear the bell. On iPhone, also turn the silent switch off.</span>
           </div>
         )}
 
-        <ul className="flex-1 space-y-3 overflow-y-auto p-5">
+        <ul className={`${MODAL_BODY} space-y-3`}>
           {orders.map((o) => {
             const pay = paymentSummary(o);
             const addr = addressLine(o);
             const isNew = (arrivedAt.get(o.id) ?? 0) > Date.now() - NEW_TAG_MS;
             return (
-              <li
-                key={o.id}
-                className={`rounded-2xl border bg-neutral-950 p-4 ${
-                  isNew ? "border-amber-500/70 shadow-lg shadow-amber-500/10" : "border-neutral-800"
-                }`}
-              >
+              <li key={o.id} className={`rounded-xl border bg-card p-4 ${isNew ? "border-[#d39c54]" : "border-border"}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold text-neutral-100">
+                    <p className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold text-foreground">
                       {o.order_number}
-                      {isNew && (
-                        <span className="ml-2 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold-foreground">
-                          New
-                        </span>
-                      )}
-                      <span className="ml-2 rounded-full border border-neutral-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                        {o.delivery_type}
-                      </span>
+                      {isNew && <StatusChip tone="attention">New</StatusChip>}
+                      <StatusChip tone="neutral">{o.delivery_type === "pickup" ? "Pickup" : "Delivery"}</StatusChip>
                     </p>
-                    <p className="mt-0.5 text-xs text-neutral-400">{ago(o.created_at)}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{ago(o.created_at)}</p>
                   </div>
-                  <div className="text-right">
-                    <p className="font-serif text-xl font-bold tabular-nums text-neutral-100">{formatINR(o.total_inr)}</p>
-                    <span
-                      className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${PAYMENT_TONE_CLASS[pay.tone]}`}
-                    >
-                      {pay.label}
+                  <div className="shrink-0 text-right">
+                    <p className="text-xl font-bold tabular-nums tracking-tight text-foreground">{formatINR(o.total_inr)}</p>
+                    <span className="mt-1 inline-flex">
+                      <StatusChip tone={PAY_CHIP_TONE[pay.tone]}>{pay.label}</StatusChip>
                     </span>
                   </div>
                 </div>
 
-                <div className="mt-3 space-y-1 text-xs text-neutral-300">
+                <div className="mt-3 space-y-1 text-[13px] text-muted-foreground">
                   <p className="flex items-center gap-1.5">
-                    <Phone className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
-                    {o.customer_name} · {o.customer_phone}
+                    <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="text-foreground">{o.customer_name}</span> · {o.customer_phone}
                   </p>
                   {o.delivery_type === "delivery" && addr && (
                     <p className="flex items-start gap-1.5">
-                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       {addr}
                     </p>
                   )}
                 </div>
 
                 {o.order_items && o.order_items.length > 0 && (
-                  <ul className="mt-3 space-y-1 border-t border-dashed border-neutral-800 pt-3 text-sm">
+                  <ul className="mt-3 divide-y divide-border border-t border-border text-sm">
                     {o.order_items.map((it) => (
-                      <li key={it.id}>
+                      <li key={it.id} className="py-2">
                         <div className="flex justify-between gap-3">
-                          <span className="min-w-0 text-neutral-200">
+                          <span className="min-w-0 text-foreground">
                             {it.name}
-                            {it.variant ? <span className="text-neutral-400"> · {it.variant}</span> : null}
-                            <span className="text-neutral-400"> × {it.qty}</span>
+                            {it.variant ? <span className="text-muted-foreground"> · {it.variant}</span> : null}
+                            <span className="text-muted-foreground"> × {it.qty}</span>
                           </span>
-                          <span className="shrink-0 tabular-nums text-neutral-300">{formatINR(it.unit_price * it.qty)}</span>
+                          <span className="shrink-0 tabular-nums text-foreground">{formatINR(it.unit_price * it.qty)}</span>
                         </div>
                         {it.note && (
-                          <p className="mt-1 rounded-lg border-l-2 border-neutral-600 bg-neutral-900 px-2.5 py-1 text-xs font-medium text-neutral-200">
-                            Note: {it.note}
-                          </p>
+                          <p className="mt-1 rounded-lg bg-secondary px-2.5 py-1 text-xs font-medium text-foreground">Note: {it.note}</p>
                         )}
                       </li>
                     ))}
@@ -436,7 +413,7 @@ export function NewOrderAlert() {
                 )}
 
                 {o.notes && (
-                  <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-neutral-900 px-3 py-2 text-xs text-neutral-300">
+                  <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-secondary px-3 py-2 text-xs text-foreground">
                     Order note: {o.notes}
                   </p>
                 )}

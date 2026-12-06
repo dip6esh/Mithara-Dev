@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, RefreshCw, X } from "lucide-react";
 
 /** Round cream tile that holds a line icon, as on the dashboard cards. */
 export function IconTile({ icon: Icon, size = "md" }: { icon: React.ComponentType<{ className?: string }>; size?: "md" | "lg" }) {
@@ -158,6 +158,76 @@ export function Panel({
       </div>
       <div className="mt-4 flex-1">{children}</div>
     </section>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Pop-up cards (order received, order details, confirmations ...). Same family as the dashboard cards:
+ * white surface, 1px border, 16px radius, sans-serif, cream icon tile, sentence-case labels, indigo buttons.
+ *   <div className={MODAL_CARD + " max-w-lg"}>
+ *     <ModalHeader icon={Bell} title="New order received" subtitle="..." onClose={...} />
+ *     <div className={MODAL_BODY}>...</div>
+ *     <div className={MODAL_FOOTER}>...buttons...</div>
+ *   </div>
+ * ---------------------------------------------------------------------------------------------- */
+export const MODAL_CARD = "admin-theme adm-modal relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-2xl";
+export const MODAL_BODY = "min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6";
+export const MODAL_FOOTER = "flex flex-col-reverse gap-2 border-t border-border bg-card px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6";
+/** Small block inside a pop-up: a white card with a thin border, like the dashboard panels. */
+export const MODAL_SECTION = "rounded-xl border border-border bg-card p-4";
+/** Small grey label above a group of fields. */
+export const MODAL_LABEL = "text-[13px] font-semibold text-foreground";
+
+/** Round icon button that closes a pop-up. */
+export function CloseButton({ onClick, label = "Close", children }: { onClick: () => void; label?: string; children?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="inline-flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card px-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+    >
+      {children ?? <X className="h-4 w-4" />}
+    </button>
+  );
+}
+
+/** Top of a pop-up: cream icon tile, title, one grey line, optional chips, close button. */
+export function ModalHeader({
+  icon,
+  title,
+  subtitle,
+  chips,
+  titleId,
+  onClose,
+  closeLabel,
+  closeContent,
+}: {
+  icon?: React.ComponentType<{ className?: string }>;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  chips?: ReactNode;
+  titleId?: string;
+  onClose?: () => void;
+  closeLabel?: string;
+  closeContent?: ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-3.5 border-b border-border px-5 py-4 sm:px-6">
+      {icon ? <IconTile icon={icon} /> : null}
+      <div className="min-w-0 flex-1">
+        <h2 id={titleId} className="text-lg font-semibold leading-snug tracking-tight text-foreground sm:text-[19px]">
+          {title}
+        </h2>
+        {subtitle ? <p className="mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p> : null}
+        {chips ? <div className="mt-2 flex flex-wrap items-center gap-1.5">{chips}</div> : null}
+      </div>
+      {onClose ? (
+        <CloseButton onClick={onClose} label={closeLabel}>
+          {closeContent}
+        </CloseButton>
+      ) : null}
+    </div>
   );
 }
 

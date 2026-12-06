@@ -26,7 +26,7 @@ function Choice({ on, onClick, children }: { on: boolean; onClick: () => void; c
       aria-pressed={on}
       className={`rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
         on
-          ? "border-amber-500 bg-amber-500/10 font-semibold text-neutral-100"
+          ? "border-[#282345] bg-[#282345]/5 font-semibold text-foreground"
           : "border-neutral-800 bg-neutral-950/40 text-neutral-300 hover:border-neutral-700"
       }`}
     >
@@ -138,9 +138,9 @@ export function CancelOrderDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cancel-title"
-        className="adm-modal relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-neutral-800 bg-neutral-900 p-6 text-neutral-200 shadow-2xl"
+        className="adm-modal relative max-h-[90vh] w-full max-w-lg overflow-y-auto admin-theme rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl"
       >
-        <h2 id="cancel-title" className="font-serif text-xl font-bold text-neutral-100">
+        <h2 id="cancel-title" className="text-lg font-semibold tracking-tight text-foreground">
           Cancel order {order.order_number}?
         </h2>
         <p className="mt-1 text-sm text-neutral-400">
@@ -232,7 +232,7 @@ export function CancelOrderDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="rounded-xl border border-neutral-700 px-4 py-2.5 text-sm font-semibold text-neutral-200 hover:bg-neutral-800 disabled:opacity-60"
+            className="rounded-full border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
           >
             Keep order
           </button>
@@ -240,7 +240,7 @@ export function CancelOrderDialog({
             type="button"
             onClick={() => void submit()}
             disabled={!ready || busy}
-            className="rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-bold text-white shadow-md hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? "Cancelling…" : "Cancel order"}
           </button>
@@ -285,9 +285,9 @@ export function PayRefundDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="refund-title"
-        className="adm-modal relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-neutral-800 bg-neutral-900 p-6 text-neutral-200 shadow-2xl"
+        className="adm-modal relative max-h-[90vh] w-full max-w-md overflow-y-auto admin-theme rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl"
       >
-        <h2 id="refund-title" className="font-serif text-xl font-bold text-neutral-100">
+        <h2 id="refund-title" className="text-lg font-semibold tracking-tight text-foreground">
           Record refund of {inr(amount)}
         </h2>
         <p className="mt-1 text-sm text-neutral-400">
@@ -302,7 +302,7 @@ export function PayRefundDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="rounded-xl border border-neutral-700 px-4 py-2.5 text-sm font-semibold text-neutral-200 hover:bg-neutral-800 disabled:opacity-60"
+            className="rounded-full border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
           >
             Not yet
           </button>
@@ -310,7 +310,7 @@ export function PayRefundDialog({
             type="button"
             onClick={() => void submit()}
             disabled={!method || busy}
-            className="rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-gold-foreground shadow-md shadow-amber-500/20 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-full bg-[#282345] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1c1733] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? "Saving…" : "Record refund"}
           </button>

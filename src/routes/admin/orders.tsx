@@ -27,9 +27,10 @@ import {
   AlertCircle,
   X,
   PackageCheck,
+  Receipt,
 } from "lucide-react";
 import { WhatsAppButton } from "../../components/admin/WhatsAppButton";
-import { btn, IconTile, PageHeader, RefreshButton } from "../../components/admin/ui";
+import { btn, IconTile, MODAL_BODY, MODAL_CARD, ModalHeader, PageHeader, RefreshButton, StatusChip } from "../../components/admin/ui";
 import { toast } from "sonner";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
@@ -101,7 +102,7 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
 /** Small badge marking orders taken through the demo payment module. */
 function DemoBadge() {
   return (
-    <span className="inline-flex items-center rounded-full border border-neutral-700 bg-neutral-800/60 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-neutral-300">
+    <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
       Demo
     </span>
   );
@@ -121,9 +122,9 @@ const fmtDateTime = (iso: string) =>
 /** A card in the order details popup: a small title, then its content. */
 function DetailCard({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-border bg-secondary/40 p-4">
+    <section className="rounded-xl border border-border bg-card p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
+        <h3 className="text-[13px] font-semibold text-foreground">{title}</h3>
         {right}
       </div>
       {children}
@@ -135,8 +136,8 @@ function DetailCard({ title, right, children }: { title: string; right?: ReactNo
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-0.5 text-sm">
-      <span className="text-neutral-400">{label}</span>
-      <span className="text-right text-neutral-100">{children}</span>
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right text-foreground">{children}</span>
     </div>
   );
 }
@@ -1109,9 +1110,9 @@ function AdminOrdersPage() {
                     ? `Out for delivery${o.out_for_delivery_by_name ? ` · ${o.out_for_delivery_by_name}` : ""}`
                     : "Ready · waiting for a delivery person";
               return (
-                <section className="rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4">
-                  <p className="text-sm font-semibold text-neutral-100">{where}</p>
-                  <p className="mt-0.5 text-xs text-neutral-400">
+                <section className="rounded-xl border border-border bg-secondary/50 p-4">
+                  <p className="text-sm font-semibold text-foreground">{where}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     {paid ? "Paid · nothing to collect." : `Collect ${formatINR(o.total_inr)} at the door.`} The delivery person hands it over.
                   </p>
                 </section>
@@ -1119,10 +1120,10 @@ function AdminOrdersPage() {
             }
             if (o.status === "new" && !home && paid) {
               return (
-                <section className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4">
+                <section className="space-y-3 rounded-xl border border-border bg-secondary/50 p-4">
                   <div>
-                    <p className="text-sm font-semibold text-neutral-100">{o.is_exchange ? "Exchange order" : "Paid · nothing to collect"}</p>
-                    {o.is_exchange && <p className="text-xs text-neutral-400">Settle the price difference, then hand over.</p>}
+                    <p className="text-sm font-semibold text-foreground">{o.is_exchange ? "Exchange order" : "Paid · nothing to collect"}</p>
+                    {o.is_exchange && <p className="text-xs text-muted-foreground">Settle the price difference, then hand over.</p>}
                   </div>
                   {canHandOver(o) ? (
                     <button
@@ -1133,7 +1134,7 @@ function AdminOrdersPage() {
                       {o.is_exchange ? "Complete exchange" : "Mark handed over"}
                     </button>
                   ) : (
-                    <p className="text-xs text-neutral-400">Waiting for the kitchen to mark it ready.</p>
+                    <p className="text-xs text-muted-foreground">Waiting for the kitchen to mark it ready.</p>
                   )}
                 </section>
               );
@@ -1144,8 +1145,8 @@ function AdminOrdersPage() {
               const readyNow = o.kitchen_status === "ready";
               const kind = readyNow ? "collect" : "record_payment";
               return (
-                <section className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4">
-                  <p className="text-sm font-semibold text-neutral-100">
+                <section className="space-y-3 rounded-xl border border-border bg-secondary/50 p-4">
+                  <p className="text-sm font-semibold text-foreground">
                     Collect {formatINR(o.total_inr)}
                     {readyNow ? " at hand over" : ""}
                   </p>
@@ -1166,7 +1167,7 @@ function AdminOrdersPage() {
                     </button>
                   </div>
                   {!readyNow && (
-                    <p className="text-xs text-neutral-400">Not ready yet. Recording the payment keeps the order in the kitchen until you hand it over.</p>
+                    <p className="text-xs text-muted-foreground">Not ready yet. Recording the payment keeps the order in the kitchen until you hand it over.</p>
                   )}
                 </section>
               );
@@ -1175,9 +1176,9 @@ function AdminOrdersPage() {
               const showReturns = paid && canRefund && !o.is_replacement && !o.is_exchange;
               if (!outcome && !showReturns) return null;
               return (
-                <section className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4">
+                <section className="space-y-3 rounded-xl border border-border bg-secondary/50 p-4">
                   {outcome && (
-                    <p className="text-sm text-neutral-200">
+                    <p className="text-sm text-foreground">
                       {outcome.statusLabel}. {outcomeSentence(outcome, o.total_inr)}
                     </p>
                   )}
@@ -1188,8 +1189,8 @@ function AdminOrdersPage() {
             }
             if (o.status === "pending_payment") {
               return (
-                <section className="rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4">
-                  <p className="text-sm text-neutral-300">The customer is still paying online. It becomes an order once payment goes through.</p>
+                <section className="rounded-xl border border-border bg-secondary/50 p-4">
+                  <p className="text-sm text-foreground">The customer is still paying online. It becomes an order once payment goes through.</p>
                 </section>
               );
             }
@@ -1203,13 +1204,13 @@ function AdminOrdersPage() {
                   ? `Hi ${o.customer_name}, your Mithara order ${o.order_number} was cancelled. Your refund of ${money} will be sent to you shortly. Sorry for the trouble.`
                   : `Hi ${o.customer_name}, your Mithara order ${o.order_number} was cancelled. Sorry for the trouble.`;
               return (
-                <section className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4">
+                <section className="space-y-3 rounded-xl border border-border bg-secondary/50 p-4">
                   <div>
-                    <p className="text-sm font-semibold text-neutral-100">
+                    <p className="text-sm font-semibold text-foreground">
                       Cancelled{cancel ? ` · ${CANCEL_REASON_LABEL[cancel.reason]}` : ""}
                     </p>
-                    {cancel?.note && <p className="mt-0.5 text-sm text-neutral-300">{cancel.note}</p>}
-                    <p className="mt-0.5 text-xs text-neutral-400">
+                    {cancel?.note && <p className="mt-0.5 text-sm text-foreground">{cancel.note}</p>}
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       {cancel
                         ? `${cancel.cancelled_by_name ? `By ${cancel.cancelled_by_name} · ` : ""}${fmtDateTime(cancel.cancelled_at)}`
                         : "Cancelled before reasons were recorded."}
@@ -1218,18 +1219,18 @@ function AdminOrdersPage() {
                   </div>
                   {paid ? (
                     refundDone ? (
-                      <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 px-3 py-2 text-sm text-neutral-200">
+                      <div className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground">
                         Refunded {money}
                         {cancel?.refund_method ? ` by ${REFUND_METHOD_LABEL[cancel.refund_method]}` : ""}
                         {cancel?.refund_reference ? ` · Ref ${cancel.refund_reference}` : ""}
-                        <span className="block text-xs text-neutral-400">
+                        <span className="block text-xs text-muted-foreground">
                           {cancel?.refund_paid_by_name ? `By ${cancel.refund_paid_by_name} · ` : ""}
                           {cancel?.refund_paid_at ? fmtDateTime(cancel.refund_paid_at) : ""}
                         </span>
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2">
-                        <p className="text-sm text-rose-200">
+                        <p className="text-sm text-rose-700">
                           {cancel ? `Refund due: ${money}. Not paid back yet.` : `Refund not recorded. ${money} was paid.`}
                         </p>
                         {canRefund && (
@@ -1244,13 +1245,13 @@ function AdminOrdersPage() {
                       </div>
                     )
                   ) : (
-                    <p className="text-xs text-neutral-400">Nothing was paid, so there is no refund.</p>
+                    <p className="text-xs text-muted-foreground">Nothing was paid, so there is no refund.</p>
                   )}
                   <a
                     href={`https://wa.me/${o.customer_phone.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(waText)}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 hover:border-neutral-600 hover:text-neutral-100"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"
                   >
                     Message customer on WhatsApp
                   </a>
@@ -1262,54 +1263,37 @@ function AdminOrdersPage() {
 
           return (
           <ModalBackdrop onClose={() => setSelectedOrder(null)}>
-            <div className="adm-modal relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-neutral-800 bg-neutral-900 p-6 text-neutral-200 shadow-2xl">
+            <div className={`${MODAL_CARD} max-w-2xl`}>
               {/* Header: what order it is, when it came in, and where it stands */}
-              <div className="mb-4 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xl font-bold text-amber-300">{o.order_number}</span>
-                    <span className="rounded-full border border-neutral-700 bg-neutral-800/60 px-2 py-0.5 text-xs font-semibold text-neutral-300">
-                      {o.delivery_type === "pickup" ? "Pickup" : "Delivery"}
-                    </span>
-                    {o.is_exchange && (
-                      <span className="rounded-full border border-neutral-700 bg-neutral-800/60 px-2 py-0.5 text-xs font-semibold text-neutral-300">Exchange</span>
-                    )}
-                    {o.is_replacement && (
-                      <span className="rounded-full border border-neutral-700 bg-neutral-800/60 px-2 py-0.5 text-xs font-semibold text-neutral-300">Replacement</span>
-                    )}
-                    {o.payment_mode === "demo" && o.payment_method !== "cash" && <DemoBadge />}
-                  </div>
-                  <p className="mt-1 text-xs text-neutral-400">Placed {fmtDateTime(o.created_at)}</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${foodClass}`}>{foodLabel}</span>
+              <ModalHeader
+                icon={Receipt}
+                title={<span className="tabular-nums">{o.order_number}</span>}
+                subtitle={`Placed ${fmtDateTime(o.created_at)}`}
+                onClose={() => setSelectedOrder(null)}
+                chips={
+                  <>
+                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${foodClass}`}>{foodLabel}</span>
                     <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                         cx ? (cx.tone === "danger" ? TONE.danger : TONE.neutral) : outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]
                       }`}
                     >
                       {cx ? cx.label : outcome ? outcome.paymentLabel : pay.label}
                     </span>
+                    <StatusChip tone="neutral">{o.delivery_type === "pickup" ? "Pickup" : "Delivery"}</StatusChip>
+                    {o.is_exchange && <StatusChip tone="neutral">Exchange</StatusChip>}
+                    {o.is_replacement && <StatusChip tone="neutral">Replacement</StatusChip>}
+                    {o.payment_mode === "demo" && o.payment_method !== "cash" && <DemoBadge />}
                     {badges.map((b) => (
-                      <span
-                        key={b.label}
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${RETURN_BADGE_CLASS[b.tone]}`}
-                      >
+                      <span key={b.label} className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${RETURN_BADGE_CLASS[b.tone]}`}>
                         {b.label}
                       </span>
                     ))}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedOrder(null)}
-                  aria-label="Close"
-                  className="-mr-2 -mt-1 shrink-0 rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+                  </>
+                }
+              />
 
-              <div className="space-y-4">
+              <div className={`${MODAL_BODY} space-y-4`}>
                 {/* Next step */}
                 {nextStep}
 
@@ -1319,80 +1303,80 @@ function AdminOrdersPage() {
                     title="Customer"
                     right={<WhatsAppButton href={`https://wa.me/${o.customer_phone.replace(/[^0-9]/g, "")}`} size="sm" />}
                   >
-                    <p className="text-sm font-semibold text-neutral-100">{o.customer_name}</p>
-                    <p className="mt-1 flex items-center gap-1.5 text-sm text-neutral-300">
-                      <Phone className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
+                    <p className="text-sm font-semibold text-foreground">{o.customer_name}</p>
+                    <p className="mt-1 flex items-center gap-1.5 text-sm text-foreground">
+                      <Phone className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
                       {o.customer_phone}
                     </p>
-                    {o.customer_email && <p className="mt-0.5 break-all text-xs text-neutral-400">{o.customer_email}</p>}
+                    {o.customer_email && <p className="mt-0.5 break-all text-xs text-muted-foreground">{o.customer_email}</p>}
                   </DetailCard>
 
                   <DetailCard title={o.delivery_type === "pickup" ? "Pickup" : "Delivery"}>
                     {o.delivery_type === "pickup" ? (
-                      <p className="text-sm text-neutral-200">Collect from the Mithara kitchen</p>
+                      <p className="text-sm text-foreground">Collect from the Mithara kitchen</p>
                     ) : addr ? (
                       <div className="space-y-1 text-sm">
-                        {addr.label && <p className="font-medium text-neutral-100">{addr.label}</p>}
-                        <p className="text-neutral-300">{addrLine || "No address recorded"}</p>
-                        {addr.instructions && <p className="text-xs text-neutral-400">Instructions: {addr.instructions}</p>}
+                        {addr.label && <p className="font-medium text-foreground">{addr.label}</p>}
+                        <p className="text-foreground">{addrLine || "No address recorded"}</p>
+                        {addr.instructions && <p className="text-xs text-muted-foreground">Instructions: {addr.instructions}</p>}
                       </div>
                     ) : (
-                      <p className="text-sm text-neutral-500">No address recorded</p>
+                      <p className="text-sm text-muted-foreground">No address recorded</p>
                     )}
                     {home &&
                       (o.out_for_delivery_by_name || o.out_for_delivery_at || o.delivered_at ? (
-                        <div className="mt-3 border-t border-neutral-800 pt-2">
+                        <div className="mt-3 border-t border-border pt-2">
                           {o.out_for_delivery_by_name && <DetailRow label="Delivery person">{o.out_for_delivery_by_name}</DetailRow>}
                           {o.out_for_delivery_at && <DetailRow label="Left at">{fmtDateTime(o.out_for_delivery_at)}</DetailRow>}
                           {o.delivered_at && <DetailRow label="Delivered at">{fmtDateTime(o.delivered_at)}</DetailRow>}
                         </div>
                       ) : o.status === "new" ? (
-                        <p className="mt-3 border-t border-neutral-800 pt-2 text-xs text-neutral-400">No delivery person yet</p>
+                        <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">No delivery person yet</p>
                       ) : null)}
                   </DetailCard>
                 </div>
 
                 {/* What was ordered, with the bill right under it */}
-                <DetailCard title="Items" right={<span className="text-xs text-neutral-500">{totalQty} in total</span>}>
-                  <div className="divide-y divide-neutral-800/80">
+                <DetailCard title="Items" right={<span className="text-xs text-muted-foreground">{totalQty} in total</span>}>
+                  <div className="divide-y divide-border">
                     {o.order_items?.map((item) => (
                       <div key={item.id} className="flex items-start justify-between gap-3 py-2 text-sm">
                         <div className="min-w-0">
-                          <p className="text-neutral-100">
+                          <p className="text-foreground">
                             <span className="font-medium">{item.name}</span>
-                            {item.variant && <span className="text-neutral-400"> ({item.variant})</span>}
-                            <span className="text-neutral-300"> × {item.qty}</span>
+                            {item.variant && <span className="text-muted-foreground"> ({item.variant})</span>}
+                            <span className="text-foreground"> × {item.qty}</span>
                           </p>
                           {item.note && (
-                            <p className="mt-0.5 border-l-2 border-neutral-600 pl-2 text-xs text-neutral-200">Note: {item.note}</p>
+                            <p className="mt-0.5 border-l-2 border-border pl-2 text-xs text-foreground">Note: {item.note}</p>
                           )}
                         </div>
-                        <span className="shrink-0 tabular-nums text-neutral-200">{formatINR(item.unit_price * item.qty)}</span>
+                        <span className="shrink-0 tabular-nums text-foreground">{formatINR(item.unit_price * item.qty)}</span>
                       </div>
                     ))}
                   </div>
-                  <div className="mt-2 space-y-1 border-t border-neutral-800 pt-2 text-sm">
-                    <div className="flex justify-between text-neutral-400">
+                  <div className="mt-2 space-y-1 border-t border-border pt-2 text-sm">
+                    <div className="flex justify-between text-muted-foreground">
                       <span>Subtotal</span>
-                      <span className="tabular-nums text-neutral-200">{formatINR(o.subtotal_inr)}</span>
+                      <span className="tabular-nums text-foreground">{formatINR(o.subtotal_inr)}</span>
                     </div>
-                    <div className="flex justify-between text-neutral-400">
+                    <div className="flex justify-between text-muted-foreground">
                       <span>{o.delivery_type === "pickup" ? "Pickup" : "Delivery"}</span>
-                      <span className={`tabular-nums ${o.delivery_fee_inr > 0 ? "text-neutral-200" : "text-emerald-300"}`}>
+                      <span className={`tabular-nums ${o.delivery_fee_inr > 0 ? "text-foreground" : "text-emerald-700"}`}>
                         {o.delivery_fee_inr > 0 ? formatINR(o.delivery_fee_inr) : "Free"}
                       </span>
                     </div>
                     {(o.tax_inr ?? 0) > 0 && (
-                      <div className="flex justify-between text-neutral-400">
+                      <div className="flex justify-between text-muted-foreground">
                         <span>
                           {o.tax_label || "Tax"}
                           {o.tax_rate ? ` (${o.tax_rate}%)` : ""}
                           {o.tax_inclusive ? " · included" : ""}
                         </span>
-                        <span className="tabular-nums text-neutral-200">{formatINR(o.tax_inr ?? 0)}</span>
+                        <span className="tabular-nums text-foreground">{formatINR(o.tax_inr ?? 0)}</span>
                       </div>
                     )}
-                    <div className="flex justify-between border-t border-dashed border-neutral-800 pt-2 font-semibold text-neutral-100">
+                    <div className="flex justify-between border-t border-dashed border-border pt-2 font-semibold text-foreground">
                       <span>Total</span>
                       <span className="tabular-nums">{formatINR(o.total_inr)}</span>
                     </div>
@@ -1408,7 +1392,7 @@ function AdminOrdersPage() {
                     {o.ready_by && o.status === "new" && !kitchenReady && (
                       <DetailRow label="Ready by">
                         {fmtClock(o.ready_by)}
-                        {eta && <span className={isDelayed(o, now) ? " font-semibold text-rose-300" : " text-neutral-400"}> · {eta}</span>}
+                        {eta && <span className={isDelayed(o, now) ? " font-semibold text-rose-600" : " text-muted-foreground"}> · {eta}</span>}
                       </DetailRow>
                     )}
                     {o.ready_at && <DetailRow label="Ready at">{fmtClock(o.ready_at)}</DetailRow>}
@@ -1433,7 +1417,7 @@ function AdminOrdersPage() {
                     </span>
                   }
                 >
-                  <p className="text-sm text-neutral-200">
+                  <p className="text-sm text-foreground">
                     {paid
                       ? `${o.paid_via ? PAID_VIA_LABEL[o.paid_via] : pay.detail}${o.paid_at ? ` · ${fmtDateTime(o.paid_at)}` : ""}`
                       : o.payment_method === "cash"
@@ -1441,16 +1425,16 @@ function AdminOrdersPage() {
                         : "Paying online"}
                   </p>
                   {paid && o.status !== "cancelled" && (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-950/60 px-3 py-2 text-xs">
-                      <span className="text-neutral-400">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/60 px-3 py-2 text-xs">
+                      <span className="text-muted-foreground">
                         Invoice{" "}
                         {inv ? (
-                          <span className="font-mono font-bold text-neutral-100">
+                          <span className="font-mono font-bold text-foreground">
                             {inv.invoice_number}
                             {inv.is_test ? " (test)" : ""}
                           </span>
                         ) : (
-                          <span className="text-neutral-500">is being created…</span>
+                          <span className="text-muted-foreground">is being created…</span>
                         )}
                       </span>
                       {inv && (
@@ -1458,7 +1442,7 @@ function AdminOrdersPage() {
                           href={invoiceHref(inv.id)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 px-2.5 py-1 font-medium text-neutral-300 hover:border-amber-500/40 hover:text-amber-300"
+                          className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 font-medium text-foreground hover:bg-secondary"
                         >
                           <FileText className="h-3.5 w-3.5" /> View invoice
                         </a>
@@ -1470,7 +1454,7 @@ function AdminOrdersPage() {
                       disabled={isUpdatingOrder}
                       onClick={() => ask({ kind: "undo_payment", order: o })}
                       title="Use this if payment was recorded by mistake. The invoice will be marked Cancelled."
-                      className="mt-3 text-xs font-medium text-neutral-500 hover:text-neutral-300 disabled:opacity-60"
+                      className="mt-3 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-60"
                     >
                       Undo payment
                     </button>
@@ -1481,14 +1465,14 @@ function AdminOrdersPage() {
                 <DetailCard title="Notes">
                   {note && (
                     <div className="mb-3">
-                      <p className="flex items-center gap-1.5 text-xs text-neutral-400">
+                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                         Customer&apos;s note
                       </p>
-                      <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-neutral-100">{note}</p>
+                      <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-foreground">{note}</p>
                     </div>
                   )}
-                  <label htmlFor="order-staff-note" className="text-xs text-neutral-400">
+                  <label htmlFor="order-staff-note" className="text-xs text-muted-foreground">
                     Staff note
                   </label>
                   <div className="mt-1 flex gap-2">
@@ -1498,7 +1482,7 @@ function AdminOrdersPage() {
                       value={adminNoteInput}
                       onChange={(e) => setAdminNoteInput(e.target.value)}
                       placeholder="e.g. VIP customer, extra pistachios"
-                      className="flex-1 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-200 focus:border-amber-500 focus:outline-none"
+                      className="flex-1 rounded-xl border border-border bg-neutral-950 px-3 py-2 text-xs text-foreground focus:border-amber-500 focus:outline-none"
                     />
                     <button
                       onClick={handleSaveAdminNote}
@@ -1507,17 +1491,17 @@ function AdminOrdersPage() {
                       Save
                     </button>
                   </div>
-                  <p className="mt-1 text-[11px] text-neutral-500">Shown on the Kitchen screen and KOT.</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">Shown on the Kitchen screen and KOT.</p>
                 </DetailCard>
 
                 {/* Same place on every order: cancel / restore / undo hand over */}
                 {canReverse && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-800 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                     {o.status === "cancelled" ? (
                       <button
                         disabled={isUpdatingOrder}
                         onClick={() => ask({ kind: "restore", order: o })}
-                        className="text-xs font-semibold text-neutral-200 hover:text-neutral-100 disabled:opacity-60"
+                        className="text-xs font-semibold text-foreground hover:text-foreground disabled:opacity-60"
                       >
                         Restore order
                       </button>
@@ -1525,7 +1509,7 @@ function AdminOrdersPage() {
                       <button
                         disabled={isUpdatingOrder}
                         onClick={() => ask({ kind: "cancel", order: o })}
-                        className="text-xs font-semibold text-rose-300 hover:text-rose-200 disabled:opacity-60"
+                        className="text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-60"
                       >
                         Cancel order
                       </button>
@@ -1534,7 +1518,7 @@ function AdminOrdersPage() {
                       <button
                         disabled={isUpdatingOrder}
                         onClick={() => ask({ kind: "undo_handover", order: o })}
-                        className="text-xs font-medium text-neutral-400 hover:text-neutral-200 disabled:opacity-60"
+                        className="text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-60"
                       >
                         Undo hand over
                       </button>
@@ -1550,31 +1534,18 @@ function AdminOrdersPage() {
         {/* Manual Order Creation Modal */}
         {showCreateModal && (
           <ModalBackdrop onClose={() => setShowCreateModal(false)}>
-            <div className="adm-modal relative w-full max-w-lg rounded-3xl border border-neutral-800 bg-neutral-900 p-6 text-neutral-200 shadow-2xl">
+            <div className={`${MODAL_CARD} max-w-lg`}>
+              <ModalHeader
+                icon={Plus}
+                title="Create a phone or walk-in order"
+                subtitle="Log an offline order in the system"
+                onClose={() => setShowCreateModal(false)}
+              />
 
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="font-serif text-xl font-bold text-neutral-100">
-                    Create Manual Phone / Walk-in Order
-                  </h2>
-                  <p className="mt-1 text-xs text-neutral-400">
-                    Log an offline order into the Mithara system
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  aria-label="Close"
-                  className="-mr-2 -mt-1 shrink-0 rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <form onSubmit={handleCreateManualOrder} className="mt-6 space-y-4">
+              <form onSubmit={handleCreateManualOrder} className={`${MODAL_BODY} space-y-4`}>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Customer Name *
+                  <label className="mb-1 block text-[13px] font-semibold text-foreground">
+                    Customer name *
                   </label>
                   <input
                     type="text"
@@ -1582,13 +1553,13 @@ function AdminOrdersPage() {
                     onChange={(e) => setNewCustName(e.target.value)}
                     required
                     placeholder="e.g. Priya Sharma"
-                    className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-xs text-neutral-200 focus:outline-none focus:border-amber-500"
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Customer Phone (WhatsApp) *
+                  <label className="mb-1 block text-[13px] font-semibold text-foreground">
+                    Customer phone (WhatsApp) *
                   </label>
                   <input
                     type="text"
@@ -1596,19 +1567,19 @@ function AdminOrdersPage() {
                     onChange={(e) => setNewCustPhone(e.target.value)}
                     required
                     placeholder="e.g. +91 98765 43210"
-                    className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-xs text-neutral-200 focus:outline-none focus:border-amber-500"
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
+                    <label className="mb-1 block text-[13px] font-semibold text-foreground">
                       Type
                     </label>
                     <select
                       value={newDeliveryType}
                       onChange={(e) => setNewDeliveryType(e.target.value as DeliveryType)}
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-xs text-neutral-200 focus:outline-none"
+                      className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
                     >
                       <option value="delivery">Delivery</option>
                       <option value="pickup">Pickup</option>
@@ -1616,8 +1587,8 @@ function AdminOrdersPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Total INR (₹) *
+                    <label className="mb-1 block text-[13px] font-semibold text-foreground">
+                      Total (₹) *
                     </label>
                     <input
                       type="number"
@@ -1625,35 +1596,35 @@ function AdminOrdersPage() {
                       onChange={(e) => setNewTotal(e.target.value)}
                       required
                       placeholder="e.g. 1150"
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-xs text-neutral-200 focus:outline-none focus:border-amber-500"
+                      className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Items & Notes
+                  <label className="mb-1 block text-[13px] font-semibold text-foreground">
+                    Items and notes
                   </label>
                   <textarea
                     rows={2}
                     value={newItemsText}
                     onChange={(e) => setNewItemsText(e.target.value)}
                     placeholder="e.g. 1x Classic Kunafa, 1x 12pc Pistachio Square"
-                    className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-xs text-neutral-200 focus:outline-none focus:border-amber-500"
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
                   />
                 </div>
 
                 {newDeliveryType === "delivery" && (
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Delivery Address
+                    <label className="mb-1 block text-[13px] font-semibold text-foreground">
+                      Delivery address
                     </label>
                     <textarea
                       rows={2}
                       value={newAddress}
                       onChange={(e) => setNewAddress(e.target.value)}
                       placeholder="e.g. Flat 402, Sunshine Heights, Bandra West"
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-xs text-neutral-200 focus:outline-none focus:border-amber-500"
+                      className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
                     />
                   </div>
                 )}
@@ -1662,7 +1633,7 @@ function AdminOrdersPage() {
                   type="submit"
                   className={`${btn.primary} w-full`}
                 >
-                  Confirm & Save Order
+                  Save order
                 </button>
               </form>
             </div>

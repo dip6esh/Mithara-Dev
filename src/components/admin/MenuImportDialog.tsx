@@ -292,10 +292,10 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
 
   return (
     <ModalBackdrop onClose={() => busy !== "importing" && onClose()}>
-      <div className="adm-modal relative max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-neutral-800 bg-neutral-900 p-5 text-neutral-200 shadow-2xl sm:p-6">
+      <div className="adm-modal relative max-h-[90dvh] w-full max-w-3xl overflow-y-auto admin-theme rounded-2xl border border-border bg-card p-5 text-foreground shadow-2xl sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-serif text-xl font-bold text-neutral-100">Import or export the menu</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-foreground">Import or export the menu</h2>
             <p className="mt-1 text-xs text-neutral-400">
               Upload a CSV to create or update many items at once, with their photos and prices. Nothing is saved until you press Import.
             </p>
@@ -420,7 +420,7 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
                         ["Items not in file", notInFile.length],
                       ].map(([label, n]) => (
                         <div key={label as string} className="rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2.5">
-                          <p className="font-serif text-xl font-bold text-neutral-100">{n}</p>
+                          <p className="text-lg font-semibold tracking-tight text-foreground">{n}</p>
                           <p className="text-[11px] uppercase tracking-wider text-neutral-500">{label}</p>
                         </div>
                       ))}

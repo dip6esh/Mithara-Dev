@@ -505,6 +505,15 @@ html[data-scrolling="true"] .float { animation-play-state: paused; }
 .adm-skeleton { background: linear-gradient(90deg, #ece8f6 25%, #f7f5fc 50%, #ece8f6 75%); background-size: 200% 100%; animation: adm-shimmer 1.4s linear infinite; }
 
 /* Modals */
+/* Pop-up cards: same look as the dashboard cards (white, 1px border, 16px radius, soft shadow, sans-serif).
+   One rule here so every pop-up in the admin follows it, including ones not rewritten one by one. */
+.admin-theme .adm-modal,
+.adm-modal.admin-theme {
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 60px -24px rgba(28, 23, 51, .45), 0 2px 6px rgba(28, 23, 51, .06);
+}
+.admin-theme .adm-backdrop { background-color: rgba(28, 23, 51, .55); backdrop-filter: blur(2px); }
 .adm-backdrop { animation: adm-fade .22s ease-out; }
 .adm-modal { animation: adm-pop .32s var(--adm-spring); }
 

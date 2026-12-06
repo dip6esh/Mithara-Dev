@@ -37,7 +37,7 @@ export function Shell({ title, subtitle, onClose, children }: { title: string; s
         >
           <X className="h-4 w-4" />
         </button>
-        <h2 className="pr-8 font-serif text-2xl font-semibold text-foreground">{title}</h2>
+        <h2 className="pr-8 text-xl font-semibold tracking-tight text-foreground">{title}</h2>
         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
         <div className="mt-5">{children}</div>
       </div>

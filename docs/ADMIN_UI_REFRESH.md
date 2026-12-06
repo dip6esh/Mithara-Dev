@@ -122,3 +122,26 @@ The light sidebar from version 73 is gone. The original dark indigo sidebar is b
 ## Files touched in version 75
 - src/components/admin/AdminLayout.tsx
 - docs/ADMIN_UI_REFRESH.md
+
+
+---
+
+# Version 85: pop-up cards in the dashboard style
+
+Goal: the pop-ups (order received, order details, confirmations ...) look like the dashboard cards instead of a separate dark-style design.
+
+## The look
+White card, 1px border, 16px radius, soft shadow. Sans-serif titles (no serif), a cream round icon tile next to the title, one grey line under it, a round close button. Labels are sentence case (no tiny tracked capitals). Status uses the same chips as the dashboard. Buttons are the indigo pill (main) and outlined pill (everything else). Selected choices are indigo, not gold.
+
+## How it is built
+- `src/components/admin/ui.tsx`: new `MODAL_CARD`, `MODAL_BODY`, `MODAL_FOOTER`, `MODAL_SECTION`, `MODAL_LABEL`, `CloseButton` and `ModalHeader`. Use these for any new pop-up. `MODAL_CARD` carries its own admin theme, so it also looks right when a pop-up is rendered outside the admin layout.
+- `src/styles.css`: one rule gives every `.adm-modal` the card radius, border and shadow, so pop-ups not rewritten one by one (menu, customers, import and so on) still follow the new card shape.
+
+## Rewritten
+New order received (with the prep-time chooser), order details, create phone / walk-in order, confirmation box, accept / change prep time, late-order toast, settle-up and "where did the UPI go" dialogs.
+Class-level restyle (same layout, new colours and buttons): cancel and refund dialogs, receive-at-store, delete menu item, menu cleanup, menu import, return case dialog.
+
+## Files touched in version 85
+- src/components/admin/ui.tsx, NewOrderAlert.tsx, PrepTimePicker.tsx, PrepTimeDialog.tsx, ConfirmDialog.tsx, LateOrderAlert.tsx, CancelDialogs.tsx, ReceiveAtStoreDialog.tsx, DeleteMenuItemDialog.tsx, MenuCleanupDialog.tsx, MenuImportDialog.tsx, ReturnCaseDialog.tsx, CashSettleSection.tsx
+- src/routes/admin/orders.tsx, deliveries.tsx
+- src/styles.css

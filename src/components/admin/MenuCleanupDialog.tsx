@@ -114,10 +114,10 @@ export function MenuCleanupDialog({ onClose, onDone }: { onClose: () => void; on
         role="dialog"
         aria-modal="true"
         aria-labelledby="cleanup-title"
-        className="adm-modal relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-neutral-800 bg-neutral-900 p-6 text-neutral-200 shadow-2xl"
+        className="adm-modal relative max-h-[90vh] w-full max-w-lg overflow-y-auto admin-theme rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id="cleanup-title" className="font-serif text-xl font-bold text-neutral-100">
+          <h2 id="cleanup-title" className="text-lg font-semibold tracking-tight text-foreground">
             Clean up the menu
           </h2>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="-mr-2 -mt-1 rounded-lg p-2 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100">
@@ -134,7 +134,7 @@ export function MenuCleanupDialog({ onClose, onDone }: { onClose: () => void; on
             type="button"
             onClick={() => void purge()}
             disabled={!!busy || !oldCount}
-            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-bold text-white hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy === "purge" && <Loader2 className="h-4 w-4 animate-spin" />}
             {oldCount === null ? "Checking…" : oldCount === 0 ? "Nothing to remove" : `Remove ${oldCount} item${oldCount === 1 ? "" : "s"} for good`}
@@ -149,7 +149,7 @@ export function MenuCleanupDialog({ onClose, onDone }: { onClose: () => void; on
               type="button"
               onClick={() => void scan()}
               disabled={!!busy}
-              className="mt-3 inline-flex items-center gap-2 rounded-xl border border-neutral-700 px-4 py-2 text-sm font-semibold text-neutral-200 hover:bg-neutral-800 disabled:opacity-60"
+              className="mt-3 inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
             >
               {busy === "scan" && <Loader2 className="h-4 w-4 animate-spin" />}
               Check photos
@@ -165,7 +165,7 @@ export function MenuCleanupDialog({ onClose, onDone }: { onClose: () => void; on
                 type="button"
                 onClick={() => void deleteUnused()}
                 disabled={!!busy}
-                className="mt-2 inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-bold text-white hover:bg-rose-400 disabled:opacity-60"
+                className="mt-2 inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-400 disabled:opacity-60"
               >
                 {busy === "delete" && <Loader2 className="h-4 w-4 animate-spin" />}
                 Delete {unused.length} photo{unused.length === 1 ? "" : "s"}

@@ -94,9 +94,9 @@ export function DeleteMenuItemDialog({ product, onClose, onDone }: { product: Pr
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-item-title"
-        className="adm-modal relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-neutral-800 bg-neutral-900 p-6 text-neutral-200 shadow-2xl"
+        className="adm-modal relative max-h-[90vh] w-full max-w-md overflow-y-auto admin-theme rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl"
       >
-        <h2 id="delete-item-title" className="font-serif text-xl font-bold text-neutral-100">
+        <h2 id="delete-item-title" className="text-lg font-semibold tracking-tight text-foreground">
           Delete &quot;{product.name}&quot; for good?
         </h2>
 
@@ -127,7 +127,7 @@ export function DeleteMenuItemDialog({ product, onClose, onDone }: { product: Pr
           type="button"
           onClick={() => void download()}
           disabled={variants === null || downloaded === "busy" || busy}
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-neutral-700 px-4 py-2.5 text-sm font-semibold text-neutral-200 hover:bg-neutral-800 disabled:opacity-60"
+          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
         >
           {downloaded === "busy" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
           {downloaded === "done" ? "Saved. Save again" : "Save its details and photos first (optional)"}
@@ -138,7 +138,7 @@ export function DeleteMenuItemDialog({ product, onClose, onDone }: { product: Pr
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="rounded-xl border border-neutral-700 px-4 py-2.5 text-sm font-semibold text-neutral-200 hover:bg-neutral-800 disabled:opacity-60"
+            className="rounded-full border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
           >
             Keep item
           </button>
@@ -146,7 +146,7 @@ export function DeleteMenuItemDialog({ product, onClose, onDone }: { product: Pr
             type="button"
             onClick={() => void remove()}
             disabled={busy || variants === null}
-            className="rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-bold text-white shadow-md hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? "Deleting…" : "Delete for good"}
           </button>

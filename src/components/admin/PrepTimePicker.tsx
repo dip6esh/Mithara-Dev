@@ -42,10 +42,10 @@ export function PrepTimePicker({
                 setCustom("");
                 report(m, "", unit);
               }}
-              className={`rounded-xl border px-2 font-semibold transition-colors ${compact ? "py-1.5 text-xs" : "py-2.5 text-sm"} ${
+              className={`rounded-full border px-2 font-semibold transition-colors ${compact ? "py-1.5 text-xs" : "py-2.5 text-sm"} ${
                 on
-                  ? "border-amber-400 bg-amber-500 text-gold-foreground"
-                  : "border-neutral-700 text-neutral-200 hover:bg-neutral-800"
+                  ? "border-[#282345] bg-[#282345] text-white"
+                  : "border-border bg-card text-foreground hover:bg-secondary"
               }`}
             >
               {formatPrepTime(m)}
@@ -55,9 +55,9 @@ export function PrepTimePicker({
       </div>
 
       <div className={`flex items-center gap-3 ${compact ? "mt-2.5" : "mt-4"}`}>
-        <span className="h-px flex-1 bg-neutral-800" />
-        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-500">or type a time</span>
-        <span className="h-px flex-1 bg-neutral-800" />
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs font-medium text-muted-foreground">or type a time</span>
+        <span className="h-px flex-1 bg-border" />
       </div>
 
       <div className={`flex gap-2 ${compact ? "mt-2" : "mt-3"}`}>
@@ -73,11 +73,11 @@ export function PrepTimePicker({
           }}
           placeholder={unit === "hr" ? "e.g. 1.5" : "e.g. 25"}
           aria-label="Preparation time"
-          className={`min-w-0 flex-1 rounded-xl border border-neutral-700 bg-neutral-950 px-4 text-sm text-neutral-100 outline-none focus:border-amber-400 ${
+          className={`min-w-0 flex-1 rounded-xl border border-border bg-card px-4 text-sm text-foreground outline-none focus:border-[#282345] ${
             compact ? "py-2" : "py-2.5"
           }`}
         />
-        <div className="inline-flex overflow-hidden rounded-xl border border-neutral-700" role="group" aria-label="Unit">
+        <div className="inline-flex overflow-hidden rounded-xl border border-border" role="group" aria-label="Unit">
           {(["min", "hr"] as const).map((u) => (
             <button
               key={u}
@@ -88,7 +88,7 @@ export function PrepTimePicker({
               }}
               aria-pressed={unit === u}
               className={`px-3.5 text-sm font-semibold transition-colors ${
-                unit === u ? "bg-neutral-700 text-neutral-100" : "text-neutral-400 hover:bg-neutral-800"
+                unit === u ? "bg-[#282345] text-white" : "bg-card text-muted-foreground hover:bg-secondary"
               }`}
             >
               {u === "min" ? "Minutes" : "Hours"}
@@ -98,7 +98,7 @@ export function PrepTimePicker({
       </div>
 
       {customInvalid && (
-        <p className="mt-2 text-sm text-rose-400" aria-live="polite">
+        <p className="mt-2 text-sm text-rose-600" aria-live="polite">
           Enter a time between 1 minute and {MAX_PREP_MIN / 60} hours.
         </p>
       )}

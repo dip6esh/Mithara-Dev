@@ -42,16 +42,16 @@ function LateToast({ row, tid }: { row: LateRow; tid: string }) {
   };
 
   return (
-    <div className="w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-rose-500/40 bg-neutral-900 p-3 text-neutral-200 shadow-xl">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-rose-300">
-            <Timer className="h-4 w-4 shrink-0" aria-hidden="true" />
-            #{row.order_number} is running late
-          </div>
-          <div className="mt-0.5 text-xs text-neutral-400">
+    <div className="admin-theme w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-border bg-card p-4 text-foreground shadow-xl">
+      <div className="flex items-start gap-3">
+        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500/10 text-rose-600" aria-hidden="true">
+          <Timer className="h-[18px] w-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-foreground">#{row.order_number} is running late</p>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
             {row.customer_name ? `${row.customer_name} · ` : ""}was due {clock(row.ready_by)}
-          </div>
+          </p>
         </div>
         <button
           type="button"
@@ -60,20 +60,20 @@ function LateToast({ row, tid }: { row: LateRow; tid: string }) {
             toast.dismiss(tid);
           }}
           aria-label="Dismiss"
-          className="rounded-md p-1 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="mt-2.5 flex items-center gap-1.5">
-        <span className="mr-1 text-xs font-semibold text-neutral-300">Needs longer?</span>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
+        <span className="mr-1 text-xs font-semibold text-foreground">Needs longer?</span>
         {EXTEND_PRESETS.map((m) => (
           <button
             key={m}
             type="button"
             disabled={busy}
             onClick={() => void extend(m)}
-            className="rounded-lg border border-rose-500/40 px-2.5 py-1 text-xs font-bold text-rose-200 transition-colors hover:bg-rose-500/10 disabled:opacity-50"
+            className="rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-50"
           >
             +{m} min
           </button>

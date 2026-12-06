@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { EmptyState, btn } from "./ui";
+import { Wallet } from "lucide-react";
+import { EmptyState, MODAL_BODY, MODAL_CARD, MODAL_FOOTER, ModalHeader, btn } from "./ui";
 import { ModalBackdrop } from "../ModalBackdrop";
 import { formatINR } from "../../lib/enquiry";
 import {
@@ -19,14 +20,14 @@ const fmtDateTime = (iso: string | null | undefined) =>
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 function Row({ label, value, tone = "plain", hint }: { label: string; value: string; tone?: "plain" | "good" | "strong"; hint?: string }) {
-  const bg = tone === "good" ? "bg-emerald-500/10" : tone === "strong" ? "bg-[#d39c54]/15" : "bg-muted/60";
+  const bg = tone === "good" ? "bg-emerald-500/10" : tone === "strong" ? "bg-secondary" : "bg-muted/60";
   return (
     <div className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 ${bg}`}>
       <dt className="text-sm text-foreground">
         {label}
         {hint && <span className="block text-[11px] text-muted-foreground">{hint}</span>}
       </dt>
-      <dd className="shrink-0 font-serif text-lg font-bold text-foreground">{value}</dd>
+      <dd className="shrink-0 text-lg font-bold tabular-nums text-foreground">{value}</dd>
     </div>
   );
 }
@@ -167,60 +168,66 @@ function SettleDialog({ account, onClose, onDone }: { account: RiderAccount; onC
 
   return (
     <ModalBackdrop onClose={onClose}>
-      <div className="admin-theme relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl">
-        <h2 className="font-serif text-2xl font-semibold text-foreground">Settle up with {account.name ?? "this rider"}?</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Count the money first. This records that it is done, and closes all the orders below.</p>
+      <div className={`${MODAL_CARD} max-w-lg`}>
+        <ModalHeader
+          icon={Wallet}
+          title={`Settle up with ${account.name ?? "this rider"}?`}
+          subtitle="Count the money first. This records that it is done, and closes all the orders below."
+          onClose={onClose}
+        />
 
-        {money.length > 0 && (
-          <div className="mt-4 max-h-44 divide-y divide-border overflow-y-auto rounded-2xl border border-border">
-            {money.map((o) => (
-              <div key={o.order_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                <span className="text-foreground">
-                  #{o.order_number} <span className="text-xs text-muted-foreground">· {COLLECTED_INTO_LABEL[o.collected_into]}</span>
-                </span>
-                <span className="font-medium text-foreground">{formatINR(o.amount_inr)}</span>
-              </div>
-            ))}
+        <div className={MODAL_BODY}>
+          {money.length > 0 && (
+            <div className="max-h-44 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+              {money.map((o) => (
+                <div key={o.order_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                  <span className="text-foreground">
+                    #{o.order_number} <span className="text-xs text-muted-foreground">· {COLLECTED_INTO_LABEL[o.collected_into]}</span>
+                  </span>
+                  <span className="font-medium tabular-nums text-foreground">{formatINR(o.amount_inr)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {orders === null && <p className="text-xs text-muted-foreground">Loading orders…</p>}
+
+          <dl className="mt-4 space-y-2">
+            <Row label={payingRider ? "The shop should pay the rider" : "The rider should hand over"} value={formatINR(Math.abs(expected))} tone="strong" />
+          </dl>
+
+          <label className="mt-4 block text-[13px] font-semibold text-foreground">
+            {payingRider ? "Amount you paid the rider" : "Amount actually received from the rider"}
+          </label>
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className="text-lg font-semibold text-foreground">₹</span>
+            <input
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+              inputMode="decimal"
+              className="h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-foreground focus:border-[#282345] focus:outline-none focus:ring-4 focus:ring-[#282345]/10"
+            />
           </div>
-        )}
-        {orders === null && <p className="mt-4 text-xs text-muted-foreground">Loading orders…</p>}
 
-        <dl className="mt-4 space-y-2">
-          <Row label={payingRider ? "The shop should pay the rider" : "The rider should hand over"} value={formatINR(Math.abs(expected))} tone="strong" />
-        </dl>
+          {valid && diff !== 0 && (
+            <p className={`mt-2 rounded-xl px-3 py-2 text-xs font-medium ${diff < 0 ? "bg-rose-500/10 text-rose-700" : "bg-amber-500/10 text-amber-700"}`}>
+              {diff < 0 ? "Short" : "Extra"} by {formatINR(Math.abs(diff))}. This difference is saved with the settlement. Add a note to explain it.
+            </p>
+          )}
 
-        <label className="mt-4 block text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
-          {payingRider ? "Amount you paid the rider" : "Amount actually received from the rider"}
-        </label>
-        <div className="mt-1.5 flex items-center gap-2">
-          <span className="font-serif text-lg text-foreground">₹</span>
           <input
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-            inputMode="decimal"
-            className="h-11 w-full rounded-xl border border-border bg-background px-3.5 text-sm text-foreground focus:border-[#d39c54] focus:outline-none focus:ring-4 focus:ring-[#d39c54]/20"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={needsNote ? "Note (required), e.g. ₹50 change given to customer" : "Note (optional)"}
+            maxLength={200}
+            className="mt-3 h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-[#282345] focus:outline-none focus:ring-4 focus:ring-[#282345]/10"
           />
         </div>
 
-        {valid && diff !== 0 && (
-          <p className={`mt-2 rounded-xl px-3 py-2 text-xs font-medium ${diff < 0 ? "bg-rose-500/10 text-rose-700" : "bg-amber-500/10 text-amber-700"}`}>
-            {diff < 0 ? "Short" : "Extra"} by {formatINR(Math.abs(diff))}. This difference is saved with the settlement. Add a note to explain it.
-          </p>
-        )}
-
-        <input
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder={needsNote ? "Note (required), e.g. ₹50 change given to customer" : "Note (optional)"}
-          maxLength={200}
-          className="mt-3 h-11 w-full rounded-xl border border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-[#d39c54] focus:outline-none focus:ring-4 focus:ring-[#d39c54]/20"
-        />
-
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <button onClick={onClose} disabled={busy} className={btn.ghostLg}>
+        <div className={MODAL_FOOTER}>
+          <button onClick={onClose} disabled={busy} className={btn.secondary}>
             Not yet
           </button>
-          <button onClick={() => void submit()} disabled={!canSave} className={btn.primaryLg}>
+          <button onClick={() => void submit()} disabled={!canSave} className={btn.primary}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Mark as settled"}
           </button>
         </div>

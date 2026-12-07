@@ -273,7 +273,7 @@ function CustomerProfilePage() {
   const handleCompletePayment = async (order: Order) => {
     setPayingOrderId(order.id);
     try {
-      const res = await startPayment();
+      const res = await startPayment(order.delivery_type === "pickup" ? "pickup" : "delivery");
       if (!res.available) {
         toast.error(res.message || "Online payment is unavailable right now.");
         return;

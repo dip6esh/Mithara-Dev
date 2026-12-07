@@ -4,7 +4,7 @@
  * Today only "demo" mode exists for online payment: the customer picks a method, a mock UI
  * pretends to take the payment, and the order is confirmed (and marked paid) via the server-side
  * `confirm_demo_payment` function. No real card, UPI or bank details are ever collected or stored.
- * "Pay at handover" (cash) is real: it needs no gateway and skips this module entirely.
+ * "Pay at pickup / on delivery" (cash) is real: it needs no gateway and skips this module entirely.
  *
  * To add a real gateway later (e.g. Razorpay) implement the `live` branch of
  * `startPayment`/`confirmPayment` and set the `payment_mode` site setting to "live".
@@ -31,20 +31,18 @@ const ONLINE_OPTIONS: PaymentOption[] = [
   { id: "card", label: "Pay online · Card", hint: "Credit or debit card" },
 ];
 
-/** Always available: no gateway needed. The kitchen records cash/UPI when it hands the order over. */
-const HANDOVER_OPTION: PaymentOption = {
-  id: "cash",
-  label: "Pay at handover",
-  hint: "Cash or UPI when your order arrives",
-};
-
-const DEMO_OPTIONS: PaymentOption[] = [...ONLINE_OPTIONS, HANDOVER_OPTION];
+/** Always available: no gateway needed. The money is taken when the order is handed over, so the words follow how the customer gets it. */
+function handoverOption(deliveryType?: "pickup" | "delivery"): PaymentOption {
+  return deliveryType === "pickup"
+    ? { id: "cash", label: "Pay at pickup", hint: "Cash or UPI at the store when you collect" }
+    : { id: "cash", label: "Pay on delivery", hint: "Cash or UPI at your door" };
+}
 
 /**
  * Begins payment for a freshly created (pending) order.
  * In demo mode this simply returns the available methods and a banner.
  */
-export async function startPayment(): Promise<StartPaymentResult> {
+export async function startPayment(deliveryType?: "pickup" | "delivery"): Promise<StartPaymentResult> {
   const settings = await fetchStoreSettings();
 
   if (settings.payment_mode === "live") {
@@ -53,12 +51,12 @@ export async function startPayment(): Promise<StartPaymentResult> {
     return {
       mode: "live",
       available: true,
-      options: [HANDOVER_OPTION],
-      message: "Online payment is unavailable right now. You can pay at handover.",
+      options: [handoverOption(deliveryType)],
+      message: deliveryType === "pickup" ? "Online payment is unavailable right now. You can pay at pickup." : "Online payment is unavailable right now. You can pay on delivery.",
     };
   }
 
-  return { mode: "demo", available: true, options: DEMO_OPTIONS, message: DEMO_BANNER };
+  return { mode: "demo", available: true, options: [...ONLINE_OPTIONS, handoverOption(deliveryType)], message: DEMO_BANNER };
 }
 
 /**
@@ -80,5 +78,5 @@ export async function confirmPayment(
 }
 
 /** Payment methods offered by the demo module. */
-export const demoPaymentOptions = DEMO_OPTIONS;
+export const demoPaymentOptions: PaymentOption[] = [...ONLINE_OPTIONS, handoverOption()];
 export type { PaymentMode, PaymentMethod };

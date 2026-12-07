@@ -125,7 +125,17 @@ export type OrderItem = {
   created_at: string;
 };
 
+/** Where an order came from (database update 036). Website orders are placed by the customer; the others are taken by staff. */
+export type OrderSource = "website" | "phone" | "walk_in";
+
 export type Order = {
+  /** Database update 036: where the order came from, an optional "needed by" time, a discount and who took it. */
+  source?: OrderSource;
+  needed_by?: string | null;
+  discount_inr?: number;
+  discount_reason?: string | null;
+  created_by?: string | null;
+  created_by_name?: string | null;
   /** A free replacement order (database update 018): not a sale, no invoice. */
   is_replacement?: boolean;
   replacement_of_order_id?: string | null;

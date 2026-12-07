@@ -37,12 +37,12 @@ export function paymentSummary(o: Order): { label: string; detail: string; tone:
     }
     // Paid in person: possibly before the order was ready, so the label says how, not when.
     return {
-      label: o.paid_via ? `Paid · ${PAID_VIA_LABEL[o.paid_via]}` : "Paid at handover",
+      label: o.paid_via ? `Paid · ${PAID_VIA_LABEL[o.paid_via]}` : o.delivery_type === "pickup" ? "Paid at pickup" : "Paid on delivery",
       detail: "In person",
       tone: "paid",
     };
   }
-  return { label: `Collect ${formatINR(o.total_inr)}`, detail: "Pay at handover", tone: "due" };
+  return { label: `Collect ${formatINR(o.total_inr)}`, detail: o.delivery_type === "pickup" ? "Pay at pickup" : "Pay at the door", tone: "due" };
 }
 
 export const PAYMENT_TONE_CLASS: Record<PaymentTone, string> = {
@@ -55,3 +55,10 @@ export const PAYMENT_TONE_CLASS: Record<PaymentTone, string> = {
 // A free replacement order is not a sale: it never counts toward revenue or order counts.
 export const countsAsSale = (o: Pick<Order, "status"> & { is_replacement?: boolean }) =>
   (o.status === "new" || o.status === "completed") && !o.is_replacement;
+
+/** Where an order came from, in plain words (database update 036). Old rows without it count as website orders. */
+export const SOURCE_LABEL: Record<"website" | "phone" | "walk_in", string> = {
+  website: "Website",
+  phone: "Phone",
+  walk_in: "Walk-in",
+};

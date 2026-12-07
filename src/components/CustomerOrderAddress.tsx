@@ -206,7 +206,7 @@ export function CustomerOrderAddress({ onDataChange }: Props) {
             <div className="text-sm">
               <p className="font-semibold text-foreground">Pick up from Mithara Kitchen</p>
               <p className="mt-0.5 leading-relaxed text-muted-foreground">
-                No delivery fee. We'll message you as soon as your order is ready to collect.
+                No delivery fee. Pay when you collect it, and check My Dashboard to see when it is ready.
               </p>
             </div>
           </div>

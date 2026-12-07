@@ -243,6 +243,12 @@ function InvoicePage() {
                 <dt>Items subtotal{isTax && d.tax.inclusive ? " (incl. tax)" : ""}</dt>
                 <dd>{money(d.subtotal)}</dd>
               </div>
+              {(d.discount ?? 0) > 0 && (
+                <div className="flex justify-between text-neutral-600">
+                  <dt>Discount{d.discount_reason ? ` (${d.discount_reason})` : ""}</dt>
+                  <dd>− {money(d.discount ?? 0)}</dd>
+                </div>
+              )}
               <div className="flex justify-between text-neutral-600">
                 <dt>Delivery</dt>
                 <dd>{d.delivery_fee ? money(d.delivery_fee) : "Free"}</dd>

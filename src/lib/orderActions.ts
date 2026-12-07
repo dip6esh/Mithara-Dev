@@ -36,13 +36,13 @@ export function describeAction(a: PendingAction, inv: InvoiceSummary | undefined
   switch (a.kind) {
     case "handover_paid":
       return {
-        title: `Mark order ${o.order_number} as handed over?`,
+        title: o.delivery_type === "pickup" ? `Customer collected order ${o.order_number}?` : `Mark order ${o.order_number} as handed over?`,
         intro: "The customer has already paid, so there is nothing to collect.",
         effects: [
           "The order moves to “Handed over”.",
           ...(invoiceNo ? [`Invoice ${invoiceNo} stays as it is.`] : []),
         ],
-        confirmLabel: "Yes, handed over",
+        confirmLabel: o.delivery_type === "pickup" ? "Yes, collected" : "Yes, handed over",
         cancelLabel: "Not yet",
         tone: "default",
       };

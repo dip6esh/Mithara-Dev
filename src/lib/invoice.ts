@@ -27,6 +27,9 @@ export type InvoiceData = {
   };
   items: { name: string; variant: string | null; qty: number; unit_price: number; amount: number }[];
   subtotal: number;
+  /** Discount taken off the items before tax (database update 036). Older invoices have none. */
+  discount?: number;
+  discount_reason?: string | null;
   delivery_fee: number;
   tax: {
     applied: boolean;

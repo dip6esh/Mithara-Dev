@@ -291,7 +291,7 @@ function CustomerAuthPage() {
                     />
                   </div>
                   <p className="mt-1.5 text-[11px] text-[#8a84a6]">
-                    We use this to confirm your order and delivery window.
+                    We use this so the shop can reach you about your order.
                   </p>
                 </div>
               </>

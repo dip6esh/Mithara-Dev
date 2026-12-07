@@ -6,7 +6,7 @@ import { fetchInvoiceMap, invoiceHref, issueMissingInvoices, type InvoiceSummary
 import { Order, OrderStatus, DeliveryType, PaidVia } from "../../lib/types";
 import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isReadyForDispatch, itemProgress, readyLabel, etaLabel, isDelayed } from "../../lib/kitchen";
 import { TONE } from "../../lib/adminTones";
-import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, STATUS_LABEL, paymentSummary } from "../../lib/orderFlow";
+import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, SOURCE_LABEL, STATUS_LABEL, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import { useNow } from "../../hooks/useNow";
 import {
@@ -30,6 +30,7 @@ import {
   Receipt,
 } from "lucide-react";
 import { WhatsAppButton } from "../../components/admin/WhatsAppButton";
+import { StaffOrderDialog } from "../../components/admin/StaffOrderDialog";
 import { btn, IconTile, MODAL_BODY, MODAL_CARD, ModalHeader, PageHeader, RefreshButton, StatusChip } from "../../components/admin/ui";
 import { toast } from "sonner";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
@@ -240,6 +241,9 @@ function FulfilmentCell({ order }: { order: Order }) {
         )}
         <span className="font-medium capitalize">{order.delivery_type}</span>
       </div>
+      {order.needed_by && order.status !== "completed" && order.status !== "cancelled" && (
+        <div className="text-[11px] font-semibold text-foreground">Needed by {fmtClock(order.needed_by)}</div>
+      )}
       {place && (
         <div className="flex items-center gap-1 text-[11px] text-neutral-400" title={place}>
           <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -271,8 +275,8 @@ function paymentModeOf(o: Order): { label: string; detail: string } {
   if (o.status === "pending_payment") return { label: "Online", detail: "Customer is paying" };
   if (o.payment_method === "cash") {
     return o.payment_status === "paid"
-      ? { label: "In person", detail: via ?? "At handover" }
-      : { label: "At handover", detail: "Cash or UPI" };
+      ? { label: "In person", detail: via ?? (o.delivery_type === "pickup" ? "At pickup" : "At the door") }
+      : { label: o.delivery_type === "pickup" ? "At pickup" : "At the door", detail: "Cash or UPI" };
   }
   return { label: "Online", detail: via ?? METHOD_LABEL[o.payment_method] ?? "" };
 }
@@ -400,14 +404,8 @@ function AdminOrdersPage() {
   // Refunds: Owner, Manager and Counter.
   const canRefund = canAccess(roles, "returns");
 
-  // Manual order modal state
+  // New order (phone / walk-in) dialog
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newCustName, setNewCustName] = useState("");
-  const [newCustPhone, setNewCustPhone] = useState("");
-  const [newDeliveryType, setNewDeliveryType] = useState<DeliveryType>("delivery");
-  const [newAddress, setNewAddress] = useState("");
-  const [newItemsText, setNewItemsText] = useState("");
-  const [newTotal, setNewTotal] = useState("");
 
   const fetchOrders = async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -680,54 +678,6 @@ function AdminOrdersPage() {
     }
   };
 
-  const handleCreateManualOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCustName || !newCustPhone || !newTotal) {
-      toast.error("Please fill in customer name, phone, and total amount.");
-      return;
-    }
-
-    try {
-      const totalNum = parseInt(newTotal.replace(/[^0-9]/g, ""), 10) || 0;
-      const { data: orderData, error: orderErr } = await supabase
-        .from("orders")
-        .insert({
-          customer_name: newCustName,
-          customer_phone: newCustPhone,
-          delivery_type: newDeliveryType,
-          status: "new",
-          payment_status: "unpaid",
-          payment_method: "cash",
-          total_inr: totalNum,
-          subtotal_inr: totalNum,
-          address_snapshot: { street: newAddress },
-        })
-        .select()
-        .single();
-
-      if (orderErr) throw orderErr;
-
-      // Add order item
-      await supabase.from("order_items").insert({
-        order_id: orderData.id,
-        name: newItemsText || "Custom Order",
-        unit_price: totalNum,
-        qty: 1,
-      });
-
-      toast.success(`Created order ${orderData.order_number}`);
-      setShowCreateModal(false);
-      setNewCustName("");
-      setNewCustPhone("");
-      setNewAddress("");
-      setNewItemsText("");
-      setNewTotal("");
-      fetchOrders();
-    } catch (err: any) {
-      toast.error(err.message || "Couldn’t create the order");
-    }
-  };
-
   // Filtered orders
   const filteredOrders = allOrders.filter((order) => {
     if (activeTab === "ready") {
@@ -907,6 +857,10 @@ function AdminOrdersPage() {
                         <td className="whitespace-nowrap py-4 px-4">
                           <div className="font-semibold text-foreground">
                             {order.customer_name}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {SOURCE_LABEL[order.source ?? "website"]} order
+                            {order.created_by_name && order.source !== "website" ? ` · ${order.created_by_name}` : ""}
                           </div>
                         </td>
 
@@ -1131,7 +1085,7 @@ function AdminOrdersPage() {
                       onClick={() => (o.is_exchange ? void openExchangeFinish(o) : ask({ kind: "handover_paid", order: o }))}
                       className={`${btn.primary} w-full`}
                     >
-                      {o.is_exchange ? "Complete exchange" : "Mark handed over"}
+                      {o.is_exchange ? "Complete exchange" : o.delivery_type === "pickup" ? "Customer collected" : "Mark handed over"}
                     </button>
                   ) : (
                     <p className="text-xs text-muted-foreground">Waiting for the kitchen to mark it ready.</p>
@@ -1268,7 +1222,7 @@ function AdminOrdersPage() {
               <ModalHeader
                 icon={Receipt}
                 title={<span className="tabular-nums">{o.order_number}</span>}
-                subtitle={`Placed ${fmtDateTime(o.created_at)}`}
+                subtitle={`Placed ${fmtDateTime(o.created_at)}${o.source && o.source !== "website" && o.created_by_name ? ` by ${o.created_by_name}` : ""}${o.needed_by ? ` · Needed by ${fmtDateTime(o.needed_by)}` : ""}`}
                 onClose={() => setSelectedOrder(null)}
                 chips={
                   <>
@@ -1281,6 +1235,7 @@ function AdminOrdersPage() {
                       {cx ? cx.label : outcome ? outcome.paymentLabel : pay.label}
                     </span>
                     <StatusChip tone="neutral">{o.delivery_type === "pickup" ? "Pickup" : "Delivery"}</StatusChip>
+                    <StatusChip tone="neutral">{SOURCE_LABEL[o.source ?? "website"]}</StatusChip>
                     {o.is_exchange && <StatusChip tone="neutral">Exchange</StatusChip>}
                     {o.is_replacement && <StatusChip tone="neutral">Replacement</StatusChip>}
                     {o.payment_mode === "demo" && o.payment_method !== "cash" && <DemoBadge />}
@@ -1360,12 +1315,20 @@ function AdminOrdersPage() {
                       <span>Subtotal</span>
                       <span className="tabular-nums text-foreground">{formatINR(o.subtotal_inr)}</span>
                     </div>
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>{o.delivery_type === "pickup" ? "Pickup" : "Delivery"}</span>
-                      <span className={`tabular-nums ${o.delivery_fee_inr > 0 ? "text-foreground" : "text-emerald-700"}`}>
-                        {o.delivery_fee_inr > 0 ? formatINR(o.delivery_fee_inr) : "Free"}
-                      </span>
-                    </div>
+                    {(o.discount_inr ?? 0) > 0 && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Discount{o.discount_reason ? ` · ${o.discount_reason}` : ""}</span>
+                        <span className="tabular-nums text-emerald-700">− {formatINR(o.discount_inr ?? 0)}</span>
+                      </div>
+                    )}
+                    {o.delivery_type === "delivery" && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Delivery</span>
+                        <span className={`tabular-nums ${o.delivery_fee_inr > 0 ? "text-foreground" : "text-emerald-700"}`}>
+                          {o.delivery_fee_inr > 0 ? formatINR(o.delivery_fee_inr) : "Free"}
+                        </span>
+                      </div>
+                    )}
                     {(o.tax_inr ?? 0) > 0 && (
                       <div className="flex justify-between text-muted-foreground">
                         <span>
@@ -1531,113 +1494,15 @@ function AdminOrdersPage() {
           );
         })()}
 
-        {/* Manual Order Creation Modal */}
+        {/* New order for phone / walk-in customers */}
         {showCreateModal && (
-          <ModalBackdrop onClose={() => setShowCreateModal(false)}>
-            <div className={`${MODAL_CARD} max-w-lg`}>
-              <ModalHeader
-                icon={Plus}
-                title="Create a phone or walk-in order"
-                subtitle="Log an offline order in the system"
-                onClose={() => setShowCreateModal(false)}
-              />
-
-              <form onSubmit={handleCreateManualOrder} className={`${MODAL_BODY} space-y-4`}>
-                <div>
-                  <label className="mb-1 block text-[13px] font-semibold text-foreground">
-                    Customer name *
-                  </label>
-                  <input
-                    type="text"
-                    value={newCustName}
-                    onChange={(e) => setNewCustName(e.target.value)}
-                    required
-                    placeholder="e.g. Priya Sharma"
-                    className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[13px] font-semibold text-foreground">
-                    Customer phone (WhatsApp) *
-                  </label>
-                  <input
-                    type="text"
-                    value={newCustPhone}
-                    onChange={(e) => setNewCustPhone(e.target.value)}
-                    required
-                    placeholder="e.g. +91 98765 43210"
-                    className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block text-[13px] font-semibold text-foreground">
-                      Type
-                    </label>
-                    <select
-                      value={newDeliveryType}
-                      onChange={(e) => setNewDeliveryType(e.target.value as DeliveryType)}
-                      className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
-                    >
-                      <option value="delivery">Delivery</option>
-                      <option value="pickup">Pickup</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-[13px] font-semibold text-foreground">
-                      Total (₹) *
-                    </label>
-                    <input
-                      type="number"
-                      value={newTotal}
-                      onChange={(e) => setNewTotal(e.target.value)}
-                      required
-                      placeholder="e.g. 1150"
-                      className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[13px] font-semibold text-foreground">
-                    Items and notes
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={newItemsText}
-                    onChange={(e) => setNewItemsText(e.target.value)}
-                    placeholder="e.g. 1x Classic Kunafa, 1x 12pc Pistachio Square"
-                    className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
-                  />
-                </div>
-
-                {newDeliveryType === "delivery" && (
-                  <div>
-                    <label className="mb-1 block text-[13px] font-semibold text-foreground">
-                      Delivery address
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={newAddress}
-                      onChange={(e) => setNewAddress(e.target.value)}
-                      placeholder="e.g. Flat 402, Sunshine Heights, Bandra West"
-                      className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-[#282345]"
-                    />
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  className={`${btn.primary} w-full`}
-                >
-                  Save order
-                </button>
-              </form>
-            </div>
-          </ModalBackdrop>
+          <StaffOrderDialog
+            onClose={() => setShowCreateModal(false)}
+            onCreated={() => {
+              setShowCreateModal(false);
+              void fetchOrders(true);
+            }}
+          />
         )}
       </div>
 

@@ -170,7 +170,8 @@ function kotBody(order: Order, width: KotWidth): string {
   ${isTest ? '<div class="test">*** TEST PRINT ***<br>NOT A REAL ORDER</div>' : ""}
   <div class="c title">KOT</div>
   <div class="c num">#${esc(order.order_number)}</div>
-  <div class="c"><span class="tag">${pickup ? "PICKUP" : "DELIVERY"}</span></div>
+  <div class="c"><span class="tag">${pickup ? "PICKUP" : "DELIVERY"}</span>${order.source === "phone" ? ' <span class="tag">PHONE</span>' : order.source === "walk_in" ? ' <span class="tag">WALK-IN</span>' : ""}</div>
+  ${order.needed_by ? `<div class="c"><b>NEEDED BY: ${esc(when(order.needed_by))}</b></div>` : ""}
   <div class="rule"></div>
   <div>${esc(when(order.created_at))}</div>
   <div>${esc(order.customer_name)}</div>

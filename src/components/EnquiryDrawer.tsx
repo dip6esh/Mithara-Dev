@@ -495,7 +495,7 @@ export function EnquiryDrawer() {
         return;
       }
     }
-    const res = await startPayment();
+    const res = await startPayment(customerData.deliveryType === "pickup" ? "pickup" : "delivery");
     setPaymentMode(res.mode);
     setPayOptions(res.options);
     setPayUnavailable(res.available ? null : res.message ?? "Online payment is unavailable.");
@@ -1065,12 +1065,12 @@ export function EnquiryDrawer() {
                 )}
                 <p className="mx-auto mt-4 max-w-[32ch] text-sm leading-relaxed text-muted-foreground">
                   {placed.delivery_type === "pickup"
-                    ? "Self pickup at Mithara Kitchen — we'll message you when it's ready."
-                    : "We'll be in touch to confirm your delivery window."}
+                    ? "Self pickup at Mithara Kitchen. Check My Dashboard to see when your order is ready."
+                    : "Your order is with the kitchen. Check My Dashboard to follow it until it reaches you."}
                 </p>
                 {placed.payment_method === "cash" && (
                   <p className="mx-auto mt-3 max-w-[32ch] rounded-xl bg-accent/10 px-4 py-2.5 text-sm font-medium text-foreground">
-                    Please keep {formatINR(placed.total_inr)} ready — pay by cash or UPI at handover.
+                    Please keep {formatINR(placed.total_inr)} ready. Pay by cash or UPI {placed.delivery_type === "pickup" ? "when you collect it at the store" : "when it arrives at your door"}.
                   </p>
                 )}
                 {placed.payment_mode === "demo" && placed.payment_method !== "cash" && (
@@ -1102,12 +1102,14 @@ export function EnquiryDrawer() {
                       <dt className="text-muted-foreground">Subtotal</dt>
                       <dd className="tabular-nums">{formatINR(placed.subtotal_inr)}</dd>
                     </div>
-                    <div className="flex justify-between">
-                      <dt className="text-muted-foreground">{placed.delivery_type === "pickup" ? "Pickup" : "Delivery"}</dt>
-                      <dd className={`tabular-nums ${placed.delivery_fee_inr > 0 ? "" : "font-medium text-emerald-400"}`}>
-                        {placed.delivery_fee_inr > 0 ? formatINR(placed.delivery_fee_inr) : "Free"}
-                      </dd>
-                    </div>
+                    {placed.delivery_type === "delivery" && (
+                      <div className="flex justify-between">
+                        <dt className="text-muted-foreground">Delivery</dt>
+                        <dd className={`tabular-nums ${placed.delivery_fee_inr > 0 ? "" : "font-medium text-emerald-400"}`}>
+                          {placed.delivery_fee_inr > 0 ? formatINR(placed.delivery_fee_inr) : "Free"}
+                        </dd>
+                      </div>
+                    )}
                     {placed.tax_inr > 0 && (
                       <div className="flex justify-between">
                         <dt className="text-muted-foreground">
@@ -1125,7 +1127,9 @@ export function EnquiryDrawer() {
                       <dt>Payment</dt>
                       <dd>
                         {placed.payment_method === "cash"
-                          ? "Pay at handover"
+                          ? placed.delivery_type === "pickup"
+                            ? "Pay at pickup"
+                            : "Pay on delivery"
                           : `Paid online · ${placed.payment_method}${placed.payment_mode === "demo" ? " (demo)" : ""}`}
                       </dd>
                     </div>

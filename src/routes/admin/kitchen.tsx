@@ -122,8 +122,11 @@ function KitchenPage() {
   const columns = useMemo(() => {
     const by: Record<KitchenStatus, Order[]> = { new: [], preparing: [], ready: [] };
     for (const o of orders) by[kitchenStatusOf(o)].push(o);
-    // Longest-waiting first in every column.
-    for (const s of KITCHEN_STEPS) by[s].sort((a, b) => timerStart(a) - timerStart(b));
+    // Most urgent first in every column: longest waiting, but an order with a "needed by" time counts from the
+    // moment it has to be started (needed-by minus its prep time), so a 7 pm pickup does not jump ahead at 5 pm.
+    const urgency = (o: Order) =>
+      o.needed_by ? new Date(o.needed_by).getTime() - (o.prep_minutes ?? 30) * 60_000 : timerStart(o);
+    for (const s of KITCHEN_STEPS) by[s].sort((a, b) => urgency(a) - urgency(b));
     return by;
   }, [orders]);
 
@@ -404,6 +407,11 @@ function Ticket({
       <div className="min-w-0">
         <p className="font-serif text-lg leading-tight font-semibold">#{order.order_number}</p>
         <p className="mt-0.5 truncate text-xs opacity-80">{order.customer_name}</p>
+        {order.needed_by && (
+          <p className="mt-0.5 text-xs font-semibold">
+            Needed by {new Date(order.needed_by).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" })}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         {ageChip}

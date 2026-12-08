@@ -73,35 +73,126 @@ export async function fetchStaffMenu(): Promise<StaffMenuItem[]> {
     .filter((i) => i.variants.length > 0);
 }
 
-export type FoundCustomer = {
+/** A delivery address staff can tap to fill in: from a website customer's saved addresses or from an earlier order. */
+export type SavedAddress = {
   id: string;
+  label: string;
+  flat: string;
+  building: string;
+  street: string;
+  area: string;
+  city: string;
+  pincode: string;
+  instructions: string;
+};
+
+export type FoundCustomer = {
+  /** The website account, or null for a customer who has only ever ordered by phone or at the store. */
+  id: string | null;
   name: string;
   phone: string;
-  addresses: CustomerAddress[];
+  kind: "account" | "past";
+  addresses: SavedAddress[];
 };
 
 const digits = (s: string) => s.replace(/\D/g, "");
+/** Same person, whatever the formatting: compare the last 10 digits. */
+const phoneKey = (s: string) => digits(s).slice(-10);
 
-/** Finds website customers by phone number (any part) or name, so a returning customer fills in by itself. */
+const fromProfileAddress = (a: CustomerAddress): SavedAddress => ({
+  id: a.id,
+  label: a.label || "Saved address",
+  flat: a.flat ?? "",
+  building: a.building ?? "",
+  street: a.street ?? "",
+  area: a.area ?? "",
+  city: a.city ?? "",
+  pincode: a.pincode ?? "",
+  instructions: a.instructions ?? "",
+});
+
+const addressKey = (a: SavedAddress) => [a.flat, a.building, a.street, a.area, a.pincode].join("|").toLowerCase().replace(/\s+/g, " ").trim();
+const addressText = (a: SavedAddress) => [a.flat, a.building, a.street, a.area].filter(Boolean).join(", ");
+
+/**
+ * Finds a returning customer by phone number (any part) or name, so staff do not retype anything.
+ * Looks at website accounts AND at earlier orders, so a customer who only ever phoned or walked in is remembered too,
+ * with the delivery addresses of their previous orders (most recent first).
+ */
 export async function findCustomers(query: string): Promise<FoundCustomer[]> {
   const q = query.trim();
   if (q.length < 3) return [];
   const d = digits(q);
-  const filter = d.length >= 3 ? `phone.ilike.%${d.split("").join("%")}%,name.ilike.%${q.replace(/[%,]/g, "")}%` : `name.ilike.%${q.replace(/[%,]/g, "")}%`;
-  const { data, error } = await supabase.from("customer_profiles").select("id, name, phone").or(filter).limit(6);
-  if (error || !data || data.length === 0) return [];
-  const ids = data.map((c) => c.id as string);
-  const { data: addr } = await supabase.from("customer_addresses").select("*").in("customer_id", ids);
-  const byCustomer = new Map<string, CustomerAddress[]>();
-  for (const a of (addr ?? []) as CustomerAddress[]) {
-    byCustomer.set(a.customer_id, [...(byCustomer.get(a.customer_id) ?? []), a]);
+  const nameLike = q.replace(/[%,()]/g, "");
+  const profileFilter = d.length >= 3 ? `phone.ilike.%${d.split("").join("%")}%,name.ilike.%${nameLike}%` : `name.ilike.%${nameLike}%`;
+  const orderFilter = d.length >= 3 ? `customer_phone.ilike.%${d.split("").join("%")}%,customer_name.ilike.%${nameLike}%` : `customer_name.ilike.%${nameLike}%`;
+
+  const [{ data: profiles }, { data: past }] = await Promise.all([
+    supabase.from("customer_profiles").select("id, name, phone").or(profileFilter).limit(6),
+    supabase
+      .from("orders")
+      .select("customer_name, customer_phone, delivery_type, address_snapshot, created_at")
+      .or(orderFilter)
+      .neq("status", "cancelled")
+      .order("created_at", { ascending: false })
+      .limit(80),
+  ]);
+
+  const byKey = new Map<string, FoundCustomer>();
+  const add = (c: FoundCustomer, addrs: SavedAddress[]) => {
+    const key = phoneKey(c.phone) || `name:${c.name.toLowerCase()}`;
+    const existing = byKey.get(key);
+    const target = existing ?? c;
+    const seen = new Set(target.addresses.map(addressKey));
+    for (const a of addrs) {
+      if (!addressText(a) || seen.has(addressKey(a))) continue;
+      seen.add(addressKey(a));
+      target.addresses.push(a);
+    }
+    if (!existing) byKey.set(key, target);
+  };
+
+  // Website customers first: their saved addresses come before addresses taken from old orders.
+  const ids = (profiles ?? []).map((c) => c.id as string);
+  const { data: saved } = ids.length ? await supabase.from("customer_addresses").select("*").in("customer_id", ids) : { data: [] };
+  for (const c of profiles ?? []) {
+    const mine = ((saved ?? []) as CustomerAddress[])
+      .filter((a) => a.customer_id === c.id)
+      .sort((x, y) => Number(y.is_default) - Number(x.is_default))
+      .map(fromProfileAddress);
+    add({ id: c.id as string, name: c.name as string, phone: c.phone as string, kind: "account", addresses: [] }, mine);
   }
-  return data.map((c) => ({
-    id: c.id as string,
-    name: c.name as string,
-    phone: c.phone as string,
-    addresses: (byCustomer.get(c.id as string) ?? []).sort((a, b) => Number(b.is_default) - Number(a.is_default)),
-  }));
+
+  // Earlier orders (newest first): the name they gave and where they had it delivered.
+  for (const o of (past ?? []) as { customer_name: string; customer_phone: string; delivery_type: string; address_snapshot: Partial<CustomerAddress> | null }[]) {
+    if (!o.customer_phone || !digits(o.customer_phone)) continue;
+    const snap = o.address_snapshot;
+    const addr: SavedAddress[] =
+      o.delivery_type === "delivery" && snap
+        ? [
+            {
+              id: `order-${o.customer_phone}-${(snap.flat ?? "") + (snap.street ?? "")}`,
+              label: "",
+              flat: snap.flat ?? "",
+              building: snap.building ?? "",
+              street: snap.street ?? "",
+              area: snap.area ?? "",
+              city: snap.city ?? "",
+              pincode: snap.pincode ?? "",
+              instructions: snap.instructions ?? "",
+            },
+          ]
+        : [];
+    add({ id: null, name: o.customer_name, phone: o.customer_phone, kind: "past", addresses: [] }, addr);
+  }
+
+  return [...byKey.values()]
+    .map((c) => ({
+      ...c,
+      // Past-order addresses get a short label made from the address itself; keep at most 4.
+      addresses: c.addresses.slice(0, 4).map((a) => ({ ...a, label: a.label || addressText(a).slice(0, 28) || "Earlier address" })),
+    }))
+    .slice(0, 6);
 }
 
 export type DiscountKind = "amount" | "percent";
@@ -137,6 +228,8 @@ export type StaffOrderInput = {
   address: Record<string, string | null> | null;
   notes: string;
   needed_by: string | null;
+  /** How long the kitchen will take. When set the order is accepted straight away and the kitchen pop-up does not ask again. */
+  prep_minutes: number | null;
   discount_kind: DiscountKind | null;
   discount_value: number;
   discount_reason: string;
@@ -151,6 +244,8 @@ export type StaffOrderResult = {
   total_inr: number;
   discount_inr: number;
   paid: boolean;
+  /** True when the order was accepted at once because a preparation time was given (database update 038). */
+  accepted?: boolean;
 };
 
 export function friendlyStaffOrderError(err: unknown): string {

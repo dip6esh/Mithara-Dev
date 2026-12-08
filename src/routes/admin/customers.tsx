@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
-import { STATUS_LABEL } from "../../lib/orderFlow";
+import { SOURCE_LABEL, STATUS_LABEL } from "../../lib/orderFlow";
 import { Order, CustomerAddress } from "../../lib/types";
 import {
   Users,
@@ -39,7 +39,29 @@ type CustomerRow = {
   lastOrderDate: string;
   orders: Order[];
   addresses: CustomerAddress[];
+  /** How this customer's orders came in: website, phone, walk-in. */
+  sources: Record<string, number>;
+  /** The order history is loaded when a customer is opened (database update 037), not for the whole list. */
+  ordersLoaded?: boolean;
 };
+
+/** Only the few fields the list needs. No items, no addresses: this page used to download every order in full. */
+const LEAN_ORDER_COLS = "id, order_number, created_at, status, total_inr, delivery_type, source, customer_id, customer_name, customer_phone, customer_email";
+
+type SummaryRow = {
+  key: string;
+  id: string | null;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  order_count: number;
+  total_spent: number;
+  last_order_at: string;
+  sources: Record<string, number>;
+};
+
+/** The same person whatever the formatting ("98765 43210", "+91 9876543210"): compare the last 10 digits. */
+const phoneKey = (phone: string | null | undefined) => (phone ?? "").replace(/\D/g, "").slice(-10);
 
 function AdminCustomersPage() {
   const [customers, setCustomers] = useCachedState<CustomerRow[]>("admin:customers:list", []);
@@ -50,66 +72,97 @@ function AdminCustomersPage() {
   const fetchCustomers = async (silent = false) => {
     if (!silent) setIsLoading(true);
     try {
-      // Orders and saved addresses are independent — fetch them together.
-      const [ordersRes, addressesRes] = await Promise.all([
-        supabase.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }),
+      // Preferred: the database groups orders into one row per customer (update 037). Saved addresses come alongside.
+      const [summaryRes, addressesRes] = await Promise.all([
+        supabase.rpc("admin_customer_summaries"),
         supabase.from("customer_addresses").select("*"),
       ]);
-      const { data: orders, error: ordersErr } = ordersRes;
 
-      if (ordersErr) throw ordersErr;
+      let rows: CustomerRow[];
+      if (!summaryRes.error && Array.isArray(summaryRes.data)) {
+        rows = (summaryRes.data as SummaryRow[]).map((r) => ({
+          key: r.key,
+          id: r.id,
+          name: r.name || "Guest Customer",
+          phone: r.phone || "",
+          email: r.email,
+          orderCount: Number(r.order_count) || 0,
+          totalSpent: Number(r.total_spent) || 0,
+          lastOrderDate: r.last_order_at,
+          orders: [],
+          addresses: [],
+          sources: Object.fromEntries(Object.entries(r.sources ?? {}).filter(([, n]) => Number(n) > 0)) as Record<string, number>,
+          ordersLoaded: false,
+        }));
+      } else {
+        // Update 037 is not installed yet: group the orders here, but only download the fields the list uses.
+        const { data: orders, error: ordersErr } = await supabase.from("orders").select(LEAN_ORDER_COLS).order("created_at", { ascending: false });
+        if (ordersErr) throw ordersErr;
+        const map = new Map<string, CustomerRow>();
+        (orders || []).forEach((order) => {
+          const o = order as unknown as Order;
+          const key = phoneKey(o.customer_phone) || o.customer_id || o.id;
+          if (!map.has(key)) {
+            map.set(key, {
+              key,
+              id: o.customer_id,
+              name: o.customer_name || "Guest Customer",
+              phone: o.customer_phone || "",
+              email: o.customer_email || null,
+              orderCount: 0,
+              totalSpent: 0,
+              lastOrderDate: o.created_at,
+              orders: [],
+              addresses: [],
+              sources: {},
+              ordersLoaded: true,
+            });
+          }
+          const row = map.get(key)!;
+          if (!row.id && o.customer_id) row.id = o.customer_id;
+          if (!row.email && o.customer_email) row.email = o.customer_email;
+          const src = o.source ?? "website";
+          row.sources[src] = (row.sources[src] ?? 0) + 1;
+          row.orderCount += 1;
+          if (o.status === "new" || o.status === "completed") row.totalSpent += o.total_inr || 0;
+          row.orders.push(o);
+        });
+        rows = Array.from(map.values());
+      }
 
-      // Group orders by phone or customer_id
-      const map = new Map<string, CustomerRow>();
-
-      (orders || []).forEach((order: Order) => {
-        const key = order.customer_phone?.trim() || order.customer_id || order.id;
-        if (!map.has(key)) {
-          map.set(key, {
-            key,
-            id: order.customer_id,
-            name: order.customer_name || "Guest Customer",
-            phone: order.customer_phone || "",
-            email: order.customer_email || null,
-            orderCount: 0,
-            totalSpent: 0,
-            lastOrderDate: order.created_at,
-            orders: [],
-            addresses: [],
-          });
-        }
-
-        const row = map.get(key)!;
-        row.orderCount += 1;
-        if (order.status === "new" || order.status === "completed") {
-          row.totalSpent += order.total_inr || 0;
-        }
-        row.orders.push(order);
-      });
-
-      // Attach saved addresses to registered customers (index by id once, instead of
-      // scanning every customer for every address).
+      // Attach saved addresses to registered customers (index by id once, instead of scanning for every address).
       const addresses = addressesRes.data;
       if (addresses) {
         const byCustomerId = new Map<string, CustomerRow[]>();
-        for (const row of map.values()) {
+        for (const row of rows) {
           if (!row.id) continue;
           const list = byCustomerId.get(row.id);
           if (list) list.push(row);
           else byCustomerId.set(row.id, [row]);
         }
-        addresses.forEach((addr: CustomerAddress) => {
+        (addresses as CustomerAddress[]).forEach((addr) => {
           byCustomerId.get(addr.customer_id)?.forEach((row) => row.addresses.push(addr));
         });
       }
 
-      setCustomers(Array.from(map.values()));
+      setCustomers(rows);
     } catch (err: any) {
       console.error(err);
       toast.error("Failed to load customer profiles");
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // Open a customer: their order history is fetched now, not with the whole list.
+  const openCustomer = async (cust: CustomerRow) => {
+    setSelectedCustomer(cust);
+    if (cust.ordersLoaded) return;
+    const { data, error } = await supabase.rpc("admin_customer_orders", { p_key: cust.key });
+    const orders = error || !Array.isArray(data) ? [] : (data as unknown as Order[]);
+    const loaded = { ...cust, orders, ordersLoaded: true };
+    setSelectedCustomer((cur) => (cur && cur.key === cust.key ? loaded : cur));
+    setCustomers((all) => all.map((c) => (c.key === cust.key ? loaded : c)));
   };
 
   useEffect(() => {
@@ -201,7 +254,7 @@ function AdminCustomersPage() {
                     return (
                       <tr
                         key={cust.key}
-                        onClick={() => setSelectedCustomer(cust)}
+                        onClick={() => void openCustomer(cust)}
                         className="hover:bg-neutral-800/30 transition-colors cursor-pointer"
                       >
                         <td className="py-3.5 px-4 font-medium text-neutral-200">
@@ -212,6 +265,14 @@ function AdminCustomersPage() {
                             <span className="rounded bg-neutral-800/60 px-1.5 py-0.2 text-[9px] font-bold text-neutral-300 border border-neutral-700">
                               REGISTERED PROFILE
                             </span>
+                          )}
+                          {Object.keys(cust.sources).some((k) => k !== "website") && (
+                            <div className="mt-1 text-[11px] font-normal text-neutral-500">
+                              {(["website", "phone", "walk_in"] as const)
+                                .filter((k) => cust.sources[k])
+                                .map((k) => `${SOURCE_LABEL[k]} ${cust.sources[k]}`)
+                                .join(" · ")}
+                            </div>
                           )}
                         </td>
 
@@ -249,7 +310,7 @@ function AdminCustomersPage() {
                           <div className="flex items-center justify-end gap-1.5">
                             <WhatsAppButton href={waUrl} size="sm" />
                             <button
-                              onClick={() => setSelectedCustomer(cust)}
+                              onClick={() => void openCustomer(cust)}
                               className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-amber-300"
                             >
                               <ChevronRight className="h-4 w-4" />
@@ -386,9 +447,10 @@ function AdminCustomersPage() {
               {/* Order History */}
               <div>
                 <span className="mb-3 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Full Order History ({selectedCustomer.orders.length})
+                  Full Order History ({selectedCustomer.orderCount})
                 </span>
 
+                {!selectedCustomer.ordersLoaded && <p className="py-3 text-sm text-neutral-400">Loading orders…</p>}
                 <div className="space-y-2">
                   {selectedCustomer.orders.map((o) => (
                     <div

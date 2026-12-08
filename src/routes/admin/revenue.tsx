@@ -45,6 +45,10 @@ type ProductSales = {
   revenue: number;
 };
 
+/** Everything the revenue page reads from an order, and nothing more. */
+const REVENUE_COLS =
+  "id, order_number, created_at, status, total_inr, payment_method, payment_status, delivery_type, customer_name, customer_phone, is_replacement, order_items(name, qty, unit_price)";
+
 function AdminRevenuePage() {
   const [orders, setOrders] = useState<Order[]>(() => cacheGet<Order[]>("admin:revenue:30d") ?? []);
   const [isLoading, setIsLoading] = useState(() => !hasCache("admin:revenue:30d"));
@@ -77,31 +81,36 @@ function AdminRevenuePage() {
       setIsLoading(true);
     }
     try {
-      let query = supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .in("status", ["new", "completed"])
-        .order("created_at", { ascending: true });
-
-      // Only download the window being shown (plus a day of slack for timezones).
-      if (range !== "all") {
-        const days = range === "7d" ? 8 : 31;
-        query = query.gte("created_at", new Date(Date.now() - days * 86_400_000).toISOString());
-      }
-      const { data, error } = await query;
-
-      if (error) throw error;
-      // Free replacement orders are not sales: leave them out of every figure.
-      const sales = ((data as Order[]) || []).filter((o) => !o.is_replacement);
-      cacheSet(`admin:revenue:${range}`, sales);
-      setOrders(sales);
+      // Start the refund / return figures at the same time as the orders instead of after them.
       const refundDays = range === "all" ? null : range === "7d" ? 8 : 31;
       const sinceIso = refundDays ? new Date(Date.now() - refundDays * 86_400_000).toISOString() : null;
-      const [refundRows, returnedRows, replacements] = await Promise.all([
-        fetchRefundsSince(sinceIso),
-        fetchReturnedItemsSince(sinceIso),
-        fetchReplacementCostSince(sinceIso),
-      ]);
+      const extrasPromise = Promise.all([fetchRefundsSince(sinceIso), fetchReturnedItemsSince(sinceIso), fetchReplacementCostSince(sinceIso)]);
+      extrasPromise.catch(() => undefined); // handled below; this only stops a stray warning if the orders fail first
+
+      // Only the fields the page uses (not whole orders), a page of 1,000 at a time: Supabase stops at 1,000 rows per
+      // request, so one big query silently dropped the NEWEST orders once a busy month passed 1,000 orders.
+      const PAGE = 1000;
+      const all: Order[] = [];
+      for (let from = 0; ; from += PAGE) {
+        let query = supabase
+          .from("orders")
+          .select(REVENUE_COLS)
+          .in("status", ["new", "completed"])
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        // Only download the window being shown (plus a day of slack for timezones).
+        if (sinceIso) query = query.gte("created_at", sinceIso);
+        const { data, error } = await query;
+        if (error) throw error;
+        all.push(...((data as unknown as Order[]) || []));
+        if (!data || data.length < PAGE) break;
+      }
+      // Free replacement orders are not sales: leave them out of every figure.
+      const sales = all.filter((o) => !o.is_replacement);
+      cacheSet(`admin:revenue:${range}`, sales);
+      setOrders(sales);
+      const [refundRows, returnedRows, replacements] = await extrasPromise;
       cacheSet(`admin:revenue:extras:${range}`, { refunds: refundRows, returnedItems: returnedRows, replCost: replacements });
       setRefunds(refundRows);
       setReturnedItems(returnedRows);

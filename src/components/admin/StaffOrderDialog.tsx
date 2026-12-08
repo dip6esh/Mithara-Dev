@@ -5,7 +5,8 @@ import { ModalBackdrop } from "../ModalBackdrop";
 import { MODAL_BODY, MODAL_CARD, MODAL_LABEL, ModalHeader, StatusChip, btn } from "./ui";
 import { formatINR } from "../../lib/enquiry";
 import { fetchStoreSettings, type StoreSettings } from "../../lib/settings";
-import type { CustomerAddress } from "../../lib/types";
+import { formatPrepTime } from "../../lib/kitchen";
+import { PrepTimePicker } from "./PrepTimePicker";
 import {
   createStaffOrder,
   fetchStaffMenu,
@@ -13,6 +14,7 @@ import {
   previewStaffTotals,
   type DiscountKind,
   type FoundCustomer,
+  type SavedAddress,
   type StaffMenuItem,
   type StaffOrderResult,
 } from "../../lib/staffOrders";
@@ -29,11 +31,6 @@ type CartLine = {
 };
 
 const DISCOUNT_REASONS = ["Regular customer", "Complaint / make-good", "Staff meal", "Special offer"];
-const NEEDED_QUICK = [
-  { label: "As soon as possible", minutes: 0 },
-  { label: "In 30 min", minutes: 30 },
-  { label: "In 1 hour", minutes: 60 },
-];
 
 const pill = (on: boolean) =>
   `rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
@@ -69,7 +66,8 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
   const [name, setName] = useState("");
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [found, setFound] = useState<FoundCustomer[]>([]);
-  const [saved, setSaved] = useState<CustomerAddress[]>([]);
+  const [saved, setSaved] = useState<SavedAddress[]>([]);
+  const [picked, setPicked] = useState<FoundCustomer | null>(null);
   const [flat, setFlat] = useState("");
   const [street, setStreet] = useState("");
   const [pincode, setPincode] = useState("");
@@ -77,9 +75,9 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [noteOpen, setNoteOpen] = useState<string | null>(null);
   const [orderNote, setOrderNote] = useState("");
-  const [neededMode, setNeededMode] = useState<"none" | "quick" | "time">("none");
-  const [neededMinutes, setNeededMinutes] = useState(0);
-  const [neededTime, setNeededTime] = useState("");
+  // One question about time: who decides how long it takes. "Kitchen" = the kitchen pop-up asks (as for website orders).
+  const [prepMode, setPrepMode] = useState<"kitchen" | "now">("kitchen");
+  const [prep, setPrep] = useState<number | null>(null);
   const [discOpen, setDiscOpen] = useState(false);
   const [discKind, setDiscKind] = useState<DiscountKind>("amount");
   const [discValue, setDiscValue] = useState("");
@@ -101,7 +99,7 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
 
   // Look the customer up as the phone number is typed.
   useEffect(() => {
-    if (customerId) return;
+    if (picked) return;
     const q = phone.replace(/\D/g, "").length >= 4 ? phone : "";
     if (!q) {
       setFound([]);
@@ -113,7 +111,7 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
       alive = false;
       clearTimeout(t);
     };
-  }, [phone, customerId]);
+  }, [phone, picked]);
 
   const categories = useMemo(() => [...new Set((menu ?? []).map((i) => i.category))], [menu]);
   const shown = useMemo(() => {
@@ -138,6 +136,7 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
     setCart((c) => c.flatMap((l) => (l.key !== key ? [l] : l.qty + delta <= 0 ? [] : [{ ...l, qty: l.qty + delta }])));
 
   const pickCustomer = (c: FoundCustomer) => {
+    setPicked(c);
     setCustomerId(c.id);
     setName(c.name);
     setPhone(c.phone);
@@ -145,15 +144,16 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
     setFound([]);
     if (c.addresses[0]) applyAddress(c.addresses[0]);
   };
-  function applyAddress(a: CustomerAddress) {
+  function applyAddress(a: SavedAddress) {
     setFlat([a.flat, a.building].filter(Boolean).join(", "));
     setStreet([a.street, a.area, a.city].filter(Boolean).join(", "));
-    setPincode(a.pincode ?? "");
-    setLandmark(a.instructions ?? "");
+    setPincode(a.pincode);
+    setLandmark(a.instructions);
   }
   const onPhoneChange = (v: string) => {
     setPhone(v);
-    if (customerId) {
+    if (picked) {
+      setPicked(null);
       setCustomerId(null);
       setSaved([]);
     }
@@ -170,17 +170,6 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
     }
   };
 
-  const neededIso = (): string | null => {
-    if (neededMode === "quick") return new Date(Date.now() + neededMinutes * 60_000).toISOString();
-    if (neededMode === "time" && neededTime) {
-      const [h, m] = neededTime.split(":").map(Number);
-      const d = new Date();
-      d.setHours(h, m, 0, 0);
-      return d.toISOString();
-    }
-    return null;
-  };
-
   const problem = (() => {
     if (cart.length === 0) return "Add at least one item.";
     if ((source === "phone" || dtype === "delivery") && (!name.trim() || !phone.trim())) return "Enter the customer’s name and phone number.";
@@ -189,18 +178,13 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
     if (dtype === "delivery" && !flat.trim() && !street.trim()) return "Enter the delivery address.";
     if (pay === "unset") return "Choose how the customer is paying.";
     if (discNum > 0 && !discReason.trim()) return "Add a reason for the discount.";
-    if (neededMode === "time" && !neededTime) return "Pick the time the order is needed.";
+    if (prepMode === "now" && prep === null) return "Pick how long it will take, or choose Kitchen decides.";
     return "";
   })();
 
   const submit = async () => {
     if (problem) {
       toast.error(problem);
-      return;
-    }
-    const when = neededIso();
-    if (neededMode === "time" && when && new Date(when).getTime() < Date.now() - 60_000) {
-      toast.error("That time has already passed today.");
       return;
     }
     setBusy(true);
@@ -214,7 +198,8 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
         customer_id: customerId,
         address: dtype === "delivery" ? { flat: flat.trim(), street: street.trim(), pincode: pincode.trim(), instructions: landmark.trim() } : null,
         notes: orderNote.trim(),
-        needed_by: when,
+        needed_by: null,
+        prep_minutes: prepMode === "now" ? prep : null,
         discount_kind: discNum > 0 ? discKind : null,
         discount_value: discNum,
         discount_reason: discReason.trim(),
@@ -222,7 +207,13 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
         pay_now: pay === "cash" || pay === "upi",
         paid_via: pay === "cash" || pay === "upi" ? pay : null,
       });
-      toast.success(`Order ${r.order_number} created${r.paid ? " and marked paid" : ""}`);
+      const timeNote =
+        prepMode === "now" && prep
+          ? r.accepted
+            ? `. Ready in about ${formatPrepTime(prep)}.`
+            : ". The kitchen will set the time (run database update 038 to accept it here)."
+          : "";
+      toast.success(`Order ${r.order_number} created${r.paid ? " and marked paid" : ""}${timeNote}`);
       onCreated(r);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save the order");
@@ -330,8 +321,11 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
                     {found.map((c) => (
                       <li key={c.id}>
                         <button type="button" onClick={() => pickCustomer(c)} className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-secondary">
-                          <span className="font-medium text-foreground">{c.name}</span>
-                          <span className="text-xs text-muted-foreground">{c.phone}</span>
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium text-foreground">{c.name}</span>
+                            <span className="block text-[11px] text-muted-foreground">{c.kind === "account" ? "Website customer" : "Ordered before"}</span>
+                          </span>
+                          <span className="shrink-0 text-xs text-muted-foreground">{c.phone}</span>
                         </button>
                       </li>
                     ))}
@@ -344,7 +338,14 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
                 placeholder={source === "walk_in" && dtype === "pickup" ? "Name (optional)" : "Name"}
                 className={`${fieldCls} mt-2`}
               />
-              {customerId && <p className="mt-1.5 text-xs text-muted-foreground">Existing website customer. This order will show in their account.</p>}
+              {picked && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {customerId
+                    ? "Website customer. This order will show in their account."
+                    : "Returning customer. Name and address are filled in from their earlier orders."}
+                  {dtype === "delivery" && saved.length > 1 ? " Tap another address below if they want it somewhere else." : ""}
+                </p>
+              )}
             </div>
 
             {dtype === "delivery" && (
@@ -418,30 +419,29 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
             </div>
 
             <div>
-              <h3 className={`mb-2 ${MODAL_LABEL}`}>5. {dtype === "delivery" ? "Deliver by" : "Ready by"} <span className="font-normal text-muted-foreground">(optional)</span></h3>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setNeededMode("none")} className={pill(neededMode === "none")}>
-                  Not set
-                </button>
-                {NEEDED_QUICK.map((q) => (
-                  <button
-                    key={q.label}
-                    type="button"
-                    onClick={() => {
-                      setNeededMode("quick");
-                      setNeededMinutes(q.minutes);
-                    }}
-                    className={pill(neededMode === "quick" && neededMinutes === q.minutes)}
-                  >
-                    {q.label}
-                  </button>
-                ))}
-                <button type="button" onClick={() => setNeededMode("time")} className={pill(neededMode === "time")}>
-                  Pick a time
-                </button>
-              </div>
-              {neededMode === "time" && <input type="time" value={neededTime} onChange={(e) => setNeededTime(e.target.value)} className={`${fieldCls} mt-2 max-w-[10rem]`} />}
-              <input value={orderNote} onChange={(e) => setOrderNote(e.target.value)} placeholder="Note for the whole order (optional)" maxLength={200} className={`${fieldCls} mt-2`} />
+              <h3 className={`mb-2 ${MODAL_LABEL}`}>5. How long will it take?</h3>
+              <Choice
+                value={prepMode}
+                onChange={(v) => {
+                  setPrepMode(v);
+                  if (v === "kitchen") setPrep(null);
+                }}
+                options={[
+                  { v: "kitchen", label: "Kitchen decides" },
+                  { v: "now", label: "I’ll set the time now" },
+                ]}
+              />
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {prepMode === "kitchen"
+                  ? "The kitchen sets the time when the order pops up for them."
+                  : "The order is accepted right away. The kitchen is only told to start, and is not asked for a time again."}
+              </p>
+              {prepMode === "now" && (
+                <div className="mt-2">
+                  <PrepTimePicker value={prep} onChange={setPrep} compact />
+                </div>
+              )}
+              <input value={orderNote} onChange={(e) => setOrderNote(e.target.value)} placeholder="Note for the whole order (optional)" maxLength={200} className={`${fieldCls} mt-3`} />
             </div>
 
             <div>

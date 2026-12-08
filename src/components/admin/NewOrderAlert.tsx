@@ -71,9 +71,16 @@ function dismissOne(id: string) {
  * browser (Got it / Dismiss / View orders, or any tap on the Kitchen board), or already being prepared /
  * ready on the kitchen board. These never pop up or ring again, not even after a refresh.
  */
+/**
+ * Accepted by the person who took the order, at the moment they created it (phone / walk-in order with a preparation
+ * time). The kitchen still gets the pop-up and the bell, but only has to tap "Got it": it is not asked for a time again.
+ */
+const acceptedAtCreation = (o: Order) =>
+  !!o.accepted_at && !!o.created_by && Math.abs(new Date(o.accepted_at).getTime() - new Date(o.created_at).getTime()) < 5000;
+
 const alreadyHandled = (o: Order) =>
   !!o.alert_seen_at ||
-  !!o.accepted_at ||
+  (!!o.accepted_at && !acceptedAtCreation(o)) ||
   hasSeenOrder(o.id) ||
   o.kitchen_status === "preparing" ||
   o.kitchen_status === "ready";
@@ -177,6 +184,21 @@ export function OrderSoundToggle({ tone = "light" }: { tone?: "light" | "dark" }
 function AcceptBox({ order }: { order: Order }) {
   const [minutes, setMinutes] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Time already set by whoever took the order: nothing to ask, just let the kitchen acknowledge it.
+  if (acceptedAtCreation(order)) {
+    return (
+      <div className="mt-3 border-t border-border pt-3">
+        <p className="text-sm text-foreground">
+          Time already set{order.created_by_name ? ` by ${order.created_by_name}` : ""}
+          {order.prep_minutes ? ` · ready in about ${formatPrepTime(order.prep_minutes)}` : ""}.
+        </p>
+        <button type="button" onClick={() => dismissOne(order.id)} className={`${btn.primaryLg} mt-3 w-full`}>
+          Got it
+        </button>
+      </div>
+    );
+  }
 
   const accept = async () => {
     if (minutes === null || busy) return;
@@ -339,9 +361,13 @@ export function NewOrderAlert() {
           titleId="new-order-title"
           title={count === 1 ? "New order received" : `${count} new orders received`}
           subtitle={
-            count > 1
-              ? "Choose a preparation time and accept each order. The bell keeps reminding until you do."
-              : "Choose how long it will take, then accept the order."
+            orders.every(acceptedAtCreation)
+              ? count > 1
+                ? "These orders already have a time. Tap Got it on each to stop the bell."
+                : "This order already has a time. Tap Got it to stop the bell."
+              : count > 1
+                ? "Choose a preparation time and accept each order. The bell keeps reminding until you do."
+                : "Choose how long it will take, then accept the order."
           }
           onClose={requestDismissAll}
           closeLabel={count > 1 ? "Close all" : "Close"}

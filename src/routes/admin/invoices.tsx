@@ -188,7 +188,7 @@ function AdminInvoicesPage() {
           <div>
             <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">Invoices</h1>
             <p className="mt-1 text-xs text-neutral-400">
-              Created automatically the moment a payment is received, online or at handover. Nothing to do here.
+              Created automatically the moment a payment is received, online, on delivery or at pickup. Nothing to do here.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -365,7 +365,7 @@ function AdminInvoicesPage() {
                       {tabCounts[tab] === 0
                         ? tab === "online"
                           ? "No online invoices yet. One is created when a customer pays online at checkout."
-                          : "No cash invoices yet. One is created when you mark cash or UPI received at handover."
+                          : "No cash invoices yet. One is created when you mark cash or UPI received on delivery or at pickup."
                         : "No invoices match these filters."}
                     </td>
                   </tr>

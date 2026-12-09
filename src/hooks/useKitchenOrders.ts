@@ -378,7 +378,7 @@ export function useKitchenOrders() {
             ? isMissingPrepColumn(error)
               ? "Preparation time is not set up yet. Run migration 027_kitchen_accept_prep_time.sql and 028_accept_is_not_preparing.sql in Supabase."
               : error.message || "Could not change the time"
-            : "Could not change the time. The order may have just been handed over.",
+            : "Could not change the time. The order may have just been completed.",
         );
       }
     },

@@ -52,7 +52,7 @@ type Status = Order["status"];
 
 const STATUS_STYLE: Record<Status, { chip: string; dot: string; label: string }> = {
   new: { chip: "bg-[#d39c54]/15 text-[#9a6420]", dot: "bg-[#d39c54]", label: "Order received" },
-  completed: { chip: "bg-emerald-500/10 text-emerald-700", dot: "bg-emerald-600", label: "Handed over" },
+  completed: { chip: "bg-emerald-500/10 text-emerald-700", dot: "bg-emerald-600", label: "Completed" },
   cancelled: { chip: "bg-rose-500/10 text-rose-500", dot: "bg-rose-500", label: "Cancelled" },
   pending_payment: { chip: "bg-amber-500/10 text-amber-700", dot: "bg-amber-500", label: "Awaiting payment" },
 };
@@ -69,27 +69,31 @@ function DemoBadge() {
   );
 }
 
-/** Two simple steps: the kitchen has your order, then it is handed over. */
+/** Two simple steps: the kitchen has your order, then it is delivered (or collected). */
 const stepsFor = (_o: Order): Status[] => ["new", "completed"];
 
 /** Plain-language payment line for the customer. */
 const paymentLine = (o: Order) => {
   if (o.status === "pending_payment") return "Awaiting payment";
-  if (o.payment_status === "paid") return o.payment_method === "cash" ? "Paid at handover" : "Paid online";
-  return "Pay at handover";
+  if (o.payment_status === "paid") return o.payment_method === "cash" ? (o.delivery_type === "pickup" ? "Paid at pickup" : "Paid on delivery") : "Paid online";
+  return o.delivery_type === "pickup" ? "Pay at pickup" : "Cash on delivery";
 };
 
 const joinAddress = (a: Partial<CustomerAddress> | null | undefined) =>
   a ? [a.flat, a.building, a.street, a.area, a.city, a.pincode].filter(Boolean).join(", ") : "";
 
-function StatusChip({ status }: { status: Status }) {
+/** "Delivered" for a home delivery, "Collected" for a pickup; every other status keeps its own label. */
+const statusText = (status: Status, type?: string | null) =>
+  status === "completed" ? (type === "pickup" ? "Collected" : type === "delivery" ? "Delivered" : "Completed") : (STATUS_STYLE[status]?.label ?? status);
+
+function StatusChip({ status, type }: { status: Status; type?: string | null }) {
   const st = STATUS_STYLE[status] ?? STATUS_STYLE.new;
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${st.chip}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${st.dot} ${status === "new" ? "animate-pulse" : ""}`} />
-      {STATUS_STYLE[status]?.label ?? status}
+      {statusText(status, type)}
     </span>
   );
 }
@@ -113,7 +117,7 @@ function OrderProgress({ order }: { order: Order }) {
         ))}
       </div>
       <p className="mt-1.5 text-[11px] font-medium text-muted-foreground">
-        {STATUS_STYLE[order.status].label}{order.payment_status !== "paid" && order.status === "new" ? ` · ${paymentLine(order)}` : ""}
+        {statusText(order.status, order.delivery_type)}{order.payment_status !== "paid" && order.status === "new" ? ` · ${paymentLine(order)}` : ""}
       </p>
     </div>
   );
@@ -391,7 +395,7 @@ function CustomerProfilePage() {
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 {latestActive
-                  ? `Your order ${latestActive.order_number}: ${STATUS_STYLE[latestActive.status].label.toLowerCase()}.`
+                  ? `Your order ${latestActive.order_number}: ${statusText(latestActive.status, latestActive.delivery_type).toLowerCase()}.`
                   : "Nothing in progress — ready for something sweet?"}
               </p>
             </div>
@@ -623,7 +627,7 @@ function CustomerProfilePage() {
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-sm font-bold text-foreground">{o.order_number}</span>
-                          <StatusChip status={o.status} />
+                          <StatusChip status={o.status} type={o.delivery_type} />
                           {o.payment_mode === "demo" && o.payment_method !== "cash" && <DemoBadge />}
                           <span className="text-xs text-muted-foreground">
                             {new Date(o.created_at).toLocaleDateString("en-IN", {
@@ -790,7 +794,7 @@ function CustomerProfilePage() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xl font-bold text-foreground">{selectedOrder.order_number}</span>
-                <StatusChip status={selectedOrder.status} />
+                <StatusChip status={selectedOrder.status} type={selectedOrder.delivery_type} />
                 {selectedOrder.payment_mode === "demo" && selectedOrder.payment_method !== "cash" && <DemoBadge />}
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">

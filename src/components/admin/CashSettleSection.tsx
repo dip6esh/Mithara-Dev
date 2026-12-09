@@ -47,8 +47,8 @@ export function CashSettleSection({
   return (
     <section className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        <b className="text-foreground">Cash on delivery</b> is counted when a rider marks an order handed over at the door. Cash and UPI paid to the rider’s
-        own number are owed to the shop. UPI paid to the shop’s QR is already in the shop’s account. Refunds the rider paid at the door are taken off.
+        <b className="text-foreground">Cash on delivery</b> is counted when a rider marks an order delivered. Cash and UPI paid to the rider’s
+        own number are owed to the shop. UPI paid to the shop’s QR is already in the shop’s account. Refunds the rider paid on delivery are taken off.
       </p>
 
       {accounts.length === 0 ? (
@@ -192,7 +192,7 @@ function SettleDialog({ account, onClose, onDone }: { account: RiderAccount; onC
           {orders === null && <p className="text-xs text-muted-foreground">Loading orders…</p>}
 
           <dl className="mt-4 space-y-2">
-            <Row label={payingRider ? "The shop should pay the rider" : "The rider should hand over"} value={formatINR(Math.abs(expected))} tone="strong" />
+            <Row label={payingRider ? "The shop should pay the rider" : "The rider should hand in"} value={formatINR(Math.abs(expected))} tone="strong" />
           </dl>
 
           <label className="mt-4 block text-[13px] font-semibold text-foreground">

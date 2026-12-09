@@ -26,7 +26,7 @@ export function IconTile({ icon: Icon, size = "md" }: { icon: React.ComponentTyp
  *   - Buttons     = indigo pill (main action), outlined pill (everything else), rose outline (destructive).
  *   - Status      = solid indigo needs action, grey in progress / neutral, emerald done / paid, rose problem.
  *   - Copy        = sentence case, plain words. Empty: "No X yet". Loading: "Loading…".
- *   - Words       = rider, handed over, preparing.
+ *   - Words       = rider, delivered / collected, preparing.
  */
 
 export const PAGE_TITLE = "text-2xl font-bold tracking-tight text-foreground sm:text-[30px]";

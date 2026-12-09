@@ -33,7 +33,7 @@ function LateToast({ row, tid }: { row: LateRow; tid: string }) {
       .select("id");
     if (error || !data || data.length === 0) {
       setBusy(false);
-      toast.error(error?.message || "Could not change the time. The order may have just been handed over.");
+      toast.error(error?.message || "Could not change the time. The order may have just been completed.");
       return;
     }
     onScreen.delete(row.id);

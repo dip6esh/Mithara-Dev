@@ -35,7 +35,7 @@ const ONLINE_OPTIONS: PaymentOption[] = [
 function handoverOption(deliveryType?: "pickup" | "delivery"): PaymentOption {
   return deliveryType === "pickup"
     ? { id: "cash", label: "Pay at pickup", hint: "Cash or UPI at the store when you collect" }
-    : { id: "cash", label: "Pay on delivery", hint: "Cash or UPI at your door" };
+    : { id: "cash", label: "Cash on delivery", hint: "Pay by cash or UPI when it arrives" };
 }
 
 /**
@@ -52,7 +52,7 @@ export async function startPayment(deliveryType?: "pickup" | "delivery"): Promis
       mode: "live",
       available: true,
       options: [handoverOption(deliveryType)],
-      message: deliveryType === "pickup" ? "Online payment is unavailable right now. You can pay at pickup." : "Online payment is unavailable right now. You can pay on delivery.",
+      message: deliveryType === "pickup" ? "Online payment is unavailable right now. You can pay at pickup." : "Online payment is unavailable right now. You can pay cash on delivery.",
     };
   }
 

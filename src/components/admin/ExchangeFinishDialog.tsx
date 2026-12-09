@@ -167,7 +167,7 @@ export function ExchangeFinishDialog({ caseId, caseNumber, orderNumber, differen
         )}
 
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Confirming marks the new order as handed over and issues the credit note for the returned item.
+          Confirming marks the new order as delivered and issues the credit note for the returned item.
         </p>
 
         <div className="grid grid-cols-2 gap-2">

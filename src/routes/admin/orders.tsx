@@ -6,7 +6,7 @@ import { fetchInvoiceMap, invoiceHref, issueMissingInvoices, type InvoiceSummary
 import { Order, OrderStatus, DeliveryType, PaidVia } from "../../lib/types";
 import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isReadyForDispatch, itemProgress, readyLabel, etaLabel, isDelayed } from "../../lib/kitchen";
 import { TONE } from "../../lib/adminTones";
-import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, SOURCE_LABEL, STATUS_LABEL, paymentSummary } from "../../lib/orderFlow";
+import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, SOURCE_LABEL, STATUS_LABEL, completedLabel, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 import { useNow } from "../../hooks/useNow";
 import {
@@ -87,7 +87,7 @@ type OrdersTab = (typeof ORDERS_TABS)[number];
 const STATUS_TABS: { label: string; value: OrdersTab }[] = [
   { label: "Received", value: "new" },
   { label: "Ready", value: "ready" },
-  { label: "Handed over", value: "completed" },
+  { label: "Completed", value: "completed" },
   { label: "Cancelled", value: "cancelled" },
   { label: "Unpaid", value: "pending_payment" },
   { label: "All", value: "all" },
@@ -160,12 +160,12 @@ type TimingLine = { text: string; tone: TimingTone };
 
 /**
  * Food status: ONE plain word for where an order is, used by the table row and the details panel so they never
- * disagree. Not accepted · Accepted · Preparing · Ready · Handed over · Cancelled · Waiting for payment.
+ * disagree. Not accepted · Accepted · Preparing · Ready · Delivered / Collected · Cancelled · Waiting for payment.
  * A not-yet-accepted order also shows how long it has been waiting, turning red after 15 minutes.
  */
 function foodStatusOf(o: Order, now: number): { label: string; className: string } {
   if (o.status === "cancelled") return { label: "Cancelled", className: STATUS_BADGE.cancelled };
-  if (o.status === "completed") return { label: "Handed over", className: STATUS_BADGE.completed };
+  if (o.status === "completed") return { label: completedLabel(o.delivery_type), className: STATUS_BADGE.completed };
   if (o.status === "pending_payment") return { label: "Waiting for payment", className: STATUS_BADGE.pending_payment };
   if (isReadyForDispatch(o)) return { label: readyLabel(o), className: TONE.success };
   if (o.kitchen_status === "preparing") return { label: "Preparing", className: TONE.neutral };
@@ -251,7 +251,7 @@ function FulfilmentCell({ order }: { order: Order }) {
         </div>
       )}
       {order.status === "completed" && order.delivered_at && (
-        <div className="text-[11px] text-neutral-400">Handed over {fmtClock(order.delivered_at)}</div>
+        <div className="text-[11px] text-neutral-400">{completedLabel(order.delivery_type)} {fmtClock(order.delivered_at)}</div>
       )}
       {isDelivery && rider && order.status !== "cancelled" && (
         <div className="text-[11px] text-neutral-300">
@@ -275,8 +275,8 @@ function paymentModeOf(o: Order): { label: string; detail: string } {
   if (o.status === "pending_payment") return { label: "Online", detail: "Customer is paying" };
   if (o.payment_method === "cash") {
     return o.payment_status === "paid"
-      ? { label: "In person", detail: via ?? (o.delivery_type === "pickup" ? "At pickup" : "At the door") }
-      : { label: o.delivery_type === "pickup" ? "At pickup" : "At the door", detail: "Cash or UPI" };
+      ? { label: "In person", detail: via ?? (o.delivery_type === "pickup" ? "At pickup" : "On delivery") }
+      : { label: o.delivery_type === "pickup" ? "At pickup" : "Cash on delivery", detail: "Cash or UPI" };
   }
   return { label: "Online", detail: via ?? METHOD_LABEL[o.payment_method] ?? "" };
 }
@@ -563,12 +563,12 @@ function AdminOrdersPage() {
       if (error) throw error;
       toast.success(
         order.payment_status === "paid"
-          ? "Order handed over"
-          : `Handed over · ${PAID_VIA_LABEL[via ?? "cash"]} received`,
+          ? `Order ${completedLabel(order.delivery_type).toLowerCase()}`
+          : `${completedLabel(order.delivery_type)} · ${PAID_VIA_LABEL[via ?? "cash"]} received`,
       );
       fetchOrders(true);
     } catch (err: any) {
-      toast.error(err.message || "Failed to hand over order");
+      toast.error(err.message || "Could not complete the order");
     } finally {
       setIsUpdatingOrder(false);
     }
@@ -1067,7 +1067,7 @@ function AdminOrdersPage() {
                 <section className="rounded-xl border border-border bg-secondary/50 p-4">
                   <p className="text-sm font-semibold text-foreground">{where}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {paid ? "Paid · nothing to collect." : `Collect ${formatINR(o.total_inr)} at the door.`} The delivery person hands it over.
+                    {paid ? "Paid · nothing to collect." : `Collect ${formatINR(o.total_inr)} as cash on delivery.`} The delivery person marks it delivered.
                   </p>
                 </section>
               );
@@ -1077,7 +1077,7 @@ function AdminOrdersPage() {
                 <section className="space-y-3 rounded-xl border border-border bg-secondary/50 p-4">
                   <div>
                     <p className="text-sm font-semibold text-foreground">{o.is_exchange ? "Exchange order" : "Paid · nothing to collect"}</p>
-                    {o.is_exchange && <p className="text-xs text-muted-foreground">Settle the price difference, then hand over.</p>}
+                    {o.is_exchange && <p className="text-xs text-muted-foreground">Settle the price difference, then mark it done.</p>}
                   </div>
                   {canHandOver(o) ? (
                     <button
@@ -1085,7 +1085,7 @@ function AdminOrdersPage() {
                       onClick={() => (o.is_exchange ? void openExchangeFinish(o) : ask({ kind: "handover_paid", order: o }))}
                       className={`${btn.primary} w-full`}
                     >
-                      {o.is_exchange ? "Complete exchange" : o.delivery_type === "pickup" ? "Customer collected" : "Mark handed over"}
+                      {o.is_exchange ? "Complete exchange" : o.delivery_type === "pickup" ? "Customer collected" : "Mark delivered"}
                     </button>
                   ) : (
                     <p className="text-xs text-muted-foreground">Waiting for the kitchen to mark it ready.</p>
@@ -1102,7 +1102,7 @@ function AdminOrdersPage() {
                 <section className="space-y-3 rounded-xl border border-border bg-secondary/50 p-4">
                   <p className="text-sm font-semibold text-foreground">
                     Collect {formatINR(o.total_inr)}
-                    {readyNow ? " at hand over" : ""}
+                    {readyNow ? " at pickup" : ""}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -1110,18 +1110,18 @@ function AdminOrdersPage() {
                       onClick={() => ask({ kind, order: o, via: "cash" })}
                       className={btn.primary}
                     >
-                      {readyNow ? "Cash & hand over" : "Record cash"}
+                      {readyNow ? "Cash & collected" : "Record cash"}
                     </button>
                     <button
                       disabled={isUpdatingOrder}
                       onClick={() => ask({ kind, order: o, via: "upi" })}
                       className={btn.primary}
                     >
-                      {readyNow ? "UPI & hand over" : "Record UPI"}
+                      {readyNow ? "UPI & collected" : "Record UPI"}
                     </button>
                   </div>
                   {!readyNow && (
-                    <p className="text-xs text-muted-foreground">Not ready yet. Recording the payment keeps the order in the kitchen until you hand it over.</p>
+                    <p className="text-xs text-muted-foreground">Not ready yet. Recording the payment keeps the order in the kitchen until the customer collects it.</p>
                   )}
                 </section>
               );
@@ -1384,7 +1384,7 @@ function AdminOrdersPage() {
                     {paid
                       ? `${o.paid_via ? PAID_VIA_LABEL[o.paid_via] : pay.detail}${o.paid_at ? ` · ${fmtDateTime(o.paid_at)}` : ""}`
                       : o.payment_method === "cash"
-                        ? "Pays at hand over"
+                        ? (o.delivery_type === "pickup" ? "Pays at pickup" : "Cash on delivery")
                         : "Paying online"}
                   </p>
                   {paid && o.status !== "cancelled" && (
@@ -1483,7 +1483,7 @@ function AdminOrdersPage() {
                         onClick={() => ask({ kind: "undo_handover", order: o })}
                         className="text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-60"
                       >
-                        Undo hand over
+                        {o.delivery_type === "pickup" ? "Undo collected" : "Undo delivered"}
                       </button>
                     )}
                   </div>

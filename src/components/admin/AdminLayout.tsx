@@ -20,6 +20,7 @@ import {
   Truck,
   Undo2,
   UserCog,
+  Wallet,
 } from "lucide-react";
 import { useAuth, signOut, refreshStaffRoles } from "../../lib/auth";
 import { prefetchForRoles } from "../../lib/prefetch";
@@ -94,7 +95,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
         children: [
           { label: "Received", href: "/admin/orders", tab: "new", isDefault: true, count: "received" },
           { label: "Ready", href: "/admin/orders", tab: "ready", count: "ready" },
-          { label: "Handed over", href: "/admin/orders", tab: "completed" },
+          { label: "Completed", href: "/admin/orders", tab: "completed" },
           { label: "Cancelled", href: "/admin/orders", tab: "cancelled" },
           { label: "Unpaid", href: "/admin/orders", tab: "pending_payment", count: "awaiting", hideIfEmpty: true },
           { label: "All", href: "/admin/orders", tab: "all" },
@@ -123,6 +124,15 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
         nestUnder: "/admin/deliveries",
         nestedLabel: "History",
       },
+      {
+        // Rider cash and refunds paid by riders. Sits under Deliveries when the person can open both; stands alone for the Counter.
+        label: "Settle-up",
+        href: "/admin/settle-up",
+        icon: Wallet,
+        section: "settle-up",
+        nestUnder: "/admin/deliveries",
+        nestedLabel: "Settle-up",
+      },
     ],
   },
   {
@@ -138,7 +148,6 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
           { label: "Closed", href: "/admin/returns", tab: "completed" },
           { label: "Cancelled", href: "/admin/returns", tab: "cancelled" },
           { label: "All", href: "/admin/returns", tab: "all" },
-          { label: "Settle-up", href: "/admin/returns", tab: "settle" },
         ],
       },
       {
@@ -157,7 +166,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     title: "Customers & sales",
     items: [
       { label: "Customers", href: "/admin/customers", icon: Users, section: "customers" },
-      { label: "Revenue", href: "/admin/revenue", icon: TrendingUp, section: "revenue" },
+      { label: "Reports", href: "/admin/revenue", icon: TrendingUp, section: "revenue" },
     ],
   },
   {

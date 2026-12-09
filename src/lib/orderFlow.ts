@@ -1,16 +1,19 @@
 /**
  * Shared wording + helpers for the simple order flow.
- *   Order received  ->  Handed over   (or Cancelled)
- * Payment is either "paid online" already, or "collect at handover" (cash / UPI).
+ *   Order received  ->  Delivered / Collected   (or Cancelled)
+ * Payment is either "paid online" already, or "cash on delivery / pay at pickup" (cash / UPI).
  */
 import { formatINR } from "./enquiry";
 import type { Order, OrderStatus, PaidVia } from "./types";
 import { TONE } from "./adminTones";
 
+/** What a finished order is called: "Delivered" for a home delivery, "Collected" for a pickup, "Completed" when the type is not known (lists that mix both). */
+export const completedLabel = (type?: string | null) => (type === "pickup" ? "Collected" : type === "delivery" ? "Delivered" : "Completed");
+
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   pending_payment: "Awaiting payment",
   new: "Order received",
-  completed: "Handed over",
+  completed: "Completed",
   cancelled: "Cancelled",
 };
 
@@ -42,7 +45,7 @@ export function paymentSummary(o: Order): { label: string; detail: string; tone:
       tone: "paid",
     };
   }
-  return { label: `Collect ${formatINR(o.total_inr)}`, detail: o.delivery_type === "pickup" ? "Pay at pickup" : "Pay at the door", tone: "due" };
+  return { label: `Collect ${formatINR(o.total_inr)}`, detail: o.delivery_type === "pickup" ? "Pay at pickup" : "Cash on delivery", tone: "due" };
 }
 
 export const PAYMENT_TONE_CLASS: Record<PaymentTone, string> = {

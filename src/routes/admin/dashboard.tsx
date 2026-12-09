@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { Order, Product } from "../../lib/types";
-import { countsAsSale, paymentSummary } from "../../lib/orderFlow";
+import { completedLabel, countsAsSale, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime, useProductsRealtime } from "../../hooks/useAdminOrders";
 import { CheckCircle2, ChevronDown, ChefHat, IndianRupee, ShoppingBag, Wallet, TrendingUp, Truck, Crown, UtensilsCrossed, ClipboardList } from "lucide-react";
 
@@ -41,7 +41,7 @@ const compactINR = (n: number) =>
 
 /** One plain-words status for the Recent orders list. */
 function orderChip(o: Order): { tone: Tone; label: string } {
-  if (o.status === "completed") return { tone: "done", label: "Handed over" };
+  if (o.status === "completed") return { tone: "done", label: completedLabel(o.delivery_type) };
   if (o.status === "cancelled") return { tone: "neutral", label: "Cancelled" };
   const k = kitchenStatusOf(o);
   if (k === "ready") return { tone: "done", label: "Ready" };
@@ -200,7 +200,7 @@ function AdminDashboardPage() {
   const ORDER_ROWS = 6;
   const STOCK_ROWS = 6;
 
-  /** Hand over from the dashboard. Unpaid orders are opened on the Orders page to record cash/UPI. */
+  /** Mark a pickup order as collected from the dashboard. Unpaid orders are opened on the Orders page to record cash/UPI. */
   const handleHandover = async (order: Order) => {
     if (isHomeDelivery(order)) {
       toast.error(DELIVERY_ONLY_MESSAGE);
@@ -217,7 +217,7 @@ function AdminDashboardPage() {
         .update({ status: "completed", updated_at: new Date().toISOString() })
         .eq("id", order.id);
       if (error) throw error;
-      toast.success(`${order.order_number} handed over`);
+      toast.success(`${order.order_number} collected`);
       fetchData(true);
     } catch (err: any) {
       toast.error(err.message || "Could not update order");
@@ -394,7 +394,7 @@ function AdminDashboardPage() {
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
         <Panel
           icon={ShoppingBag}
-          title="Orders to hand over"
+          title="Orders to deliver or collect"
           subtitle="Received orders waiting for the customer"
           badge={actionOrders.length > 0 ? <StatusChip tone="attention">{actionOrders.length}</StatusChip> : null}
           action={{ to: "/admin/orders", label: "View all" }}
@@ -464,11 +464,11 @@ function AdminDashboardPage() {
                             </span>
                           ) : order.payment_status === "paid" ? (
                             <button onClick={() => handleHandover(order)} className={actionBtn}>
-                              Hand over
+                              Mark collected
                             </button>
                           ) : (
                             <Link to="/admin/orders" className={actionBtn}>
-                              Collect &amp; hand over
+                              Take payment
                             </Link>
                           )}
                         </div>

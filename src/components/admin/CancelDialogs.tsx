@@ -151,7 +151,7 @@ export function CancelOrderDialog({
           <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-200">
             {riderHasIt
               ? `${order.out_for_delivery_by_name || "A delivery person"} has already taken this order. They will be told to bring it back.`
-              : "This order was already handed over. If the customer is returning food or wants an exchange, use Return / refund on the order instead."}
+              : "This order was already completed. If the customer is returning food or wants an exchange, use Return / refund on the order instead."}
           </div>
         )}
 

@@ -34,7 +34,7 @@ import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 
 export const Route = createFileRoute("/admin/revenue")({
   head: () => ({
-    meta: [{ title: "Mithara Admin — Revenue & Analytics" }],
+    meta: [{ title: "Mithara Admin — Reports" }],
   }),
   component: AdminRevenuePage,
 });
@@ -275,7 +275,7 @@ function AdminRevenuePage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">
-              Revenue & Sales Intelligence
+              Reports: revenue and sales
             </h1>
             <p className="mt-1 text-xs text-neutral-400">
               Track income, volume, average ticket size, and top dessert best sellers

@@ -88,7 +88,7 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
               {c.resolution === "replacement" && (
                 <p className="mt-1 text-neutral-400">
                   New order {c.replacement?.order_number ?? "—"}
-                  {c.status === "pending_replacement" ? " · waiting to be handed over" : ""}
+                  {c.status === "pending_replacement" ? " · waiting to be delivered" : ""}
                 </p>
               )}
               {c.resolution === "exchange" && (
@@ -97,7 +97,7 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
                   {Number(c.exchange_difference ?? 0) !== 0
                     ? ` · ${Number(c.exchange_difference) > 0 ? "customer pays" : "shop refunds"} ${formatINR(Math.abs(Number(c.exchange_difference)))}`
                     : ""}
-                  {c.status === "pending_exchange" ? " · waiting to be handed over" : ""}
+                  {c.status === "pending_exchange" ? " · waiting to be delivered" : ""}
                 </p>
               )}
               {c.pickup_required && c.status !== "cancelled" && (
@@ -109,7 +109,7 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
                 </p>
               )}
               {c.refund_at_door && c.status === "pending_refund" && (
-                <p className="mt-1 text-neutral-400">To be refunded at the door by the delivery person.</p>
+                <p className="mt-1 text-neutral-400">To be refunded on delivery by the delivery person.</p>
               )}
               {c.status === "completed" && c.resolution === "exchange" && c.credit_notes?.[0] && (
                 <p className="mt-1 text-neutral-400">
@@ -128,7 +128,7 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
                   Paid by {c.order_refunds?.[0] ? METHOD_LABEL[c.order_refunds[0].method] : "—"}
                   {c.order_refunds?.[0]?.reference ? ` (${c.order_refunds[0].reference})` : ""}
                   {c.order_refunds?.[0]?.paid_from && c.order_refunds[0].paid_from !== "business"
-                    ? ` · by ${c.order_refunds[0].paid_by_name ?? "delivery"} at the door`
+                    ? ` · by ${c.order_refunds[0].paid_by_name ?? "delivery"} on delivery`
                     : ""}
                   {c.credit_notes?.[0] && (
                     <>

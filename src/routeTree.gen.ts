@@ -30,6 +30,7 @@ import { Route as AdminOrdersRouteImport } from './routes/admin/orders'
 import { Route as AdminReturnsRouteImport } from './routes/admin/returns'
 import { Route as AdminRevenueRouteImport } from './routes/admin/revenue'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
+import { Route as AdminSettleUpRouteImport } from './routes/admin/settle-up'
 import { Route as AdminStaffRouteImport } from './routes/admin/staff'
 import { Route as ApiStaffRouteImport } from './routes/api.staff'
 import { Route as CreditNoteCreditNoteIdRouteImport } from './routes/credit-note.$creditNoteId'
@@ -140,6 +141,11 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSettleUpRoute = AdminSettleUpRouteImport.update({
+  id: '/settle-up',
+  path: '/settle-up',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminStaffRoute = AdminStaffRouteImport.update({
   id: '/staff',
   path: '/staff',
@@ -182,6 +188,7 @@ export interface FileRoutesByFullPath {
   '/admin/returns': typeof AdminReturnsRoute
   '/admin/revenue': typeof AdminRevenueRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/settle-up': typeof AdminSettleUpRoute
   '/admin/staff': typeof AdminStaffRoute
   '/api/staff': typeof ApiStaffRoute
   '/credit-note/$creditNoteId': typeof CreditNoteCreditNoteIdRoute
@@ -208,6 +215,7 @@ export interface FileRoutesByTo {
   '/admin/returns': typeof AdminReturnsRoute
   '/admin/revenue': typeof AdminRevenueRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/settle-up': typeof AdminSettleUpRoute
   '/admin/staff': typeof AdminStaffRoute
   '/api/staff': typeof ApiStaffRoute
   '/credit-note/$creditNoteId': typeof CreditNoteCreditNoteIdRoute
@@ -236,6 +244,7 @@ export interface FileRoutesById {
   '/admin/returns': typeof AdminReturnsRoute
   '/admin/revenue': typeof AdminRevenueRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/settle-up': typeof AdminSettleUpRoute
   '/admin/staff': typeof AdminStaffRoute
   '/api/staff': typeof ApiStaffRoute
   '/credit-note/$creditNoteId': typeof CreditNoteCreditNoteIdRoute
@@ -265,6 +274,7 @@ export interface FileRouteTypes {
     | '/admin/returns'
     | '/admin/revenue'
     | '/admin/settings'
+    | '/admin/settle-up'
     | '/admin/staff'
     | '/api/staff'
     | '/credit-note/$creditNoteId'
@@ -291,6 +301,7 @@ export interface FileRouteTypes {
     | '/admin/returns'
     | '/admin/revenue'
     | '/admin/settings'
+    | '/admin/settle-up'
     | '/admin/staff'
     | '/api/staff'
     | '/credit-note/$creditNoteId'
@@ -318,6 +329,7 @@ export interface FileRouteTypes {
     | '/admin/returns'
     | '/admin/revenue'
     | '/admin/settings'
+    | '/admin/settle-up'
     | '/admin/staff'
     | '/api/staff'
     | '/credit-note/$creditNoteId'
@@ -488,6 +500,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/settle-up': {
+      id: '/admin/settle-up'
+      path: '/settle-up'
+      fullPath: '/admin/settle-up'
+      preLoaderRoute: typeof AdminSettleUpRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/staff': {
       id: '/admin/staff'
       path: '/staff'
@@ -532,6 +551,7 @@ interface AdminRouteChildren {
   AdminReturnsRoute: typeof AdminReturnsRoute
   AdminRevenueRoute: typeof AdminRevenueRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminSettleUpRoute: typeof AdminSettleUpRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -549,6 +569,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminReturnsRoute: AdminReturnsRoute,
   AdminRevenueRoute: AdminRevenueRoute,
   AdminSettingsRoute: AdminSettingsRoute,
+  AdminSettleUpRoute: AdminSettleUpRoute,
   AdminStaffRoute: AdminStaffRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

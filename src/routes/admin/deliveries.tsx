@@ -361,8 +361,8 @@ function DeliveriesPage() {
       }
       toast.success(
         order.payment_status === "paid"
-          ? "Order handed over"
-          : `Handed over · ${PAID_VIA_LABEL[via ?? "cash"]} received${via === "upi" && upiInto === "personal_upi" ? " on your UPI" : ""}${upiNote}`,
+          ? "Order delivered"
+          : `Delivered · ${PAID_VIA_LABEL[via ?? "cash"]} received${via === "upi" && upiInto === "personal_upi" ? " on your UPI" : ""}${upiNote}`,
       );
       setUpiInto("shop_upi");
       setPending(null);
@@ -419,8 +419,8 @@ function DeliveriesPage() {
           <h2 className="text-sm font-semibold text-foreground">Cash to hand in</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {cashBalance.orders > 0 || cashActive
-              ? `From ${cashBalance.orders} order${cashBalance.orders === 1 ? "" : "s"} paid at the door. Not settled with the shop yet.`
-              : "Nothing to hand in right now. Cash and UPI you take at the door will add up here until you settle with the shop."}
+              ? `From ${cashBalance.orders} order${cashBalance.orders === 1 ? "" : "s"} paid on delivery. Not settled with the shop yet.`
+              : "Nothing to hand in right now. Cash and UPI you collect on delivery will add up here until you settle with the shop."}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <div className="rounded-2xl bg-muted/60 px-4 py-3">
@@ -458,7 +458,7 @@ function DeliveriesPage() {
 
       {(tab === "pickups" || tab === "done") && !cashActive && balance && (balance.owed > 0 || balance.cash_to_deduct > 0) && (
         <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-          <h2 className="text-sm font-semibold text-foreground">Your refunds at the door</h2>
+          <h2 className="text-sm font-semibold text-foreground">Your refunds on delivery</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Not settled with the shop yet ({balance.count}).</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <div className="rounded-2xl bg-emerald-500/10 px-4 py-3">
@@ -533,7 +533,7 @@ function DeliveriesPage() {
                   </ul>
                   {t.refund_at_door && (
                     <div className="mt-3 flex items-center justify-between rounded-2xl bg-muted/60 px-4 py-2.5">
-                      <span className="text-xs text-foreground">Refund at the door</span>
+                      <span className="text-xs text-foreground">Refund on delivery</span>
                       <span className="font-serif text-lg font-bold text-foreground">{formatINR(t.amount)}</span>
                     </div>
                   )}
@@ -762,7 +762,7 @@ function DeliveriesPage() {
                             onClick={() => (isEx && exJob ? setExFinish({ order: o, job: exJob }) : isRep ? setRepConfirm(o) : setPending({ kind: "handover_paid", order: o }))}
                             className={btn.primaryLg}
                           >
-                            {isEx ? "Exchange delivered" : isRep ? "Replacement delivered" : "Mark handed over"}
+                            {isEx ? "Exchange delivered" : isRep ? "Replacement delivered" : "Mark delivered"}
                           </button>
                         ) : (
                           <div className="grid grid-cols-2 gap-2">
@@ -800,12 +800,12 @@ function DeliveriesPage() {
       {tab !== "done" ? null : isDeliveryPerson ? (
         <MyDeliveries myId={myId} refreshKey={orders} now={now} />
       ) : done.length === 0 ? (
-        <EmptyState>Nothing handed over yet</EmptyState>
+        <EmptyState>Nothing delivered yet</EmptyState>
       ) : (
       done.length > 0 && (
         <section>
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-            Handed over in the last 24 hours
+            Delivered in the last 24 hours
           </h2>
           <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
             {done.map((o) => (
@@ -830,7 +830,7 @@ function DeliveriesPage() {
               title="Replacement delivered?"
               intro={`${repConfirm.order_number} for ${repConfirm.customer_name}`}
               effects={[
-                "Marks the replacement as handed over.",
+                "Marks the replacement as delivered.",
                 "No payment is taken: it is free.",
                 rp
                   ? collect
@@ -988,7 +988,7 @@ function PickupDialog({ task, onClose, onDone }: { task: PickupTask; onClose: ()
                 </button>
               ))}
               <button type="button" onClick={() => setChoice("later")} className={optCls(choice === "later")}>
-                <span className="block text-sm font-semibold text-foreground">I did not refund at the door</span>
+                <span className="block text-sm font-semibold text-foreground">I did not refund on delivery</span>
                 <span className="block text-xs text-muted-foreground">The shop will send the refund online</span>
               </button>
             </div>

@@ -238,7 +238,7 @@ export function ReturnCaseDialog({
           result.status === "completed"
             ? `Refund of ${formatINR(result.amount)} recorded · credit note ${result.credit_note_number}`
             : result.refund_at_door
-              ? `Saved: the delivery person will pay ${formatINR(result.amount)} at the door (${result.case_number})`
+              ? `Saved: the delivery person will pay ${formatINR(result.amount)} on delivery (${result.case_number})`
               : `Refund of ${formatINR(result.amount)} saved as pending (${result.case_number})`,
         );
       }
@@ -261,7 +261,7 @@ export function ReturnCaseDialog({
       : payMode === "now"
         ? `Refund ${amount > 0 ? formatINR(amount) : ""} and issue credit note`
         : payMode === "door"
-          ? "Save: delivery person refunds at the door"
+          ? "Save: delivery person refunds on delivery"
           : "Save as pending refund";
 
   const grouped = useMemo(() => {
@@ -399,7 +399,7 @@ export function ReturnCaseDialog({
                 not a sale and gets no invoice.
               </p>
               <p className="mt-2 text-muted-foreground">
-                Cost of this replacement, at selling price: <b className="text-foreground">{formatINR(itemValue)}</b> — tracked on the Revenue page. If the item is
+                Cost of this replacement, at selling price: <b className="text-foreground">{formatINR(itemValue)}</b> — tracked on the Reports page. If the item is
                 sold out for today, raise its stock in Menu Control first. For a <i>different</i> item choose “Different item”.
               </p>
             </div>
@@ -515,7 +515,7 @@ export function ReturnCaseDialog({
               )}
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 The new item gets its own bill at its real price; the returned item gets a credit note. The price difference is always settled when the new
-                item is handed over (collected from the customer, or refunded to them).
+                item is delivered (collected from the customer, or refunded to them).
               </p>
             </div>
           )}
@@ -529,7 +529,7 @@ export function ReturnCaseDialog({
                 </button>
                 {pickup && isDelivery && (
                   <button type="button" onClick={() => setPayMode("door")} className={choiceCls(payMode === "door")}>
-                    At the door
+                    On delivery
                   </button>
                 )}
                 <button type="button" onClick={() => setPayMode("later")} className={choiceCls(payMode === "later")}>

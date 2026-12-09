@@ -173,7 +173,7 @@ function DeliveryTrackingPage() {
                   <div>
                     <dt className="text-muted-foreground">Amount</dt>
                     <dd className="font-medium text-foreground">
-                      {formatINR(o.total_inr)} · {o.payment_status === "paid" ? "paid" : "collect at door"}
+                      {formatINR(o.total_inr)} · {o.payment_status === "paid" ? "paid" : "cash on delivery"}
                     </dd>
                   </div>
                 </dl>
@@ -286,7 +286,7 @@ function DeliveryTrackingPage() {
           <>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Stat label="Delivered" value={String(stats.delivered)} sub={stats.onRoad ? `${stats.onRoad} still out` : undefined} />
-              <Stat label="Average delivery time" value={formatDuration(stats.avgMs)} sub="leaving → handed over" />
+              <Stat label="Average delivery time" value={formatDuration(stats.avgMs)} sub="leaving → delivered" />
               <Stat
                 label="Fastest · slowest"
                 value={`${formatDuration(stats.fastestMs)} · ${formatDuration(stats.slowestMs)}`}

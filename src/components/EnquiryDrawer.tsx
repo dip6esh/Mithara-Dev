@@ -674,7 +674,7 @@ export function EnquiryDrawer() {
     payment: {
       eyebrow: "Payment",
       title: "How would you like to pay?",
-      desc: "Pay online now, or pay when your order is handed over.",
+      desc: "Pay online now, or pay when your order arrives or you collect it.",
     },
     done: {
       eyebrow: "Order placed",
@@ -1129,7 +1129,7 @@ export function EnquiryDrawer() {
                         {placed.payment_method === "cash"
                           ? placed.delivery_type === "pickup"
                             ? "Pay at pickup"
-                            : "Pay on delivery"
+                            : "Cash on delivery"
                           : `Paid online · ${placed.payment_method}${placed.payment_mode === "demo" ? " (demo)" : ""}`}
                       </dd>
                     </div>
@@ -1212,7 +1212,7 @@ export function EnquiryDrawer() {
               )}
               {method === "cash" && (
                 <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
-                  Nothing is charged now. Pay by cash or UPI when your order is handed over.
+                  Nothing is charged now. Pay by cash or UPI when your order arrives or you collect it.
                 </p>
               )}
             </>

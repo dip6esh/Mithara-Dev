@@ -1,10 +1,11 @@
 import { Check } from "lucide-react";
 import type { Order } from "../../lib/types";
+import { completedLabel } from "../../lib/orderFlow";
 
 type StepState = "done" | "current" | "todo";
 
 /**
- * Four-step tracker shown on every order:  Received  →  Paid  →  Ready  →  Handed over
+ * Four-step tracker shown on every order:  Received  →  Paid  →  Ready  →  Delivered / Collected
  * It answers "where is this order, and what is the next thing to do?" at a glance.
  * Cancelled orders show a single quiet note instead.
  *
@@ -28,16 +29,16 @@ export function OrderProgress({ order }: { order: Order }) {
   const ready = order.kitchen_status === "ready" || handed;
 
   // Four milestones, each one thing that is either true or not yet true:
-  //   Received -> Paid -> Ready (kitchen has finished) -> Handed over
+  //   Received -> Paid -> Ready (kitchen has finished) -> Delivered / Collected
   // Paid and Ready can happen in either order (e.g. paid online while the kitchen is still baking).
-  // The amber marker always sits on the first milestone that is still open, so "Handed over" only
+  // The amber marker always sits on the first milestone that is still open, so the last step only
   // lights up once the order is both paid and ready. What to do next is spelled out in the action
   // area under the tracker, so no extra text is squeezed under the step names.
   const steps: { label: string; state: StepState }[] = [
     { label: "Received", state: received ? "done" : "todo" },
     { label: "Paid", state: paid ? "done" : "todo" },
     { label: "Ready", state: ready ? "done" : "todo" },
-    { label: "Handed over", state: handed ? "done" : "todo" },
+    { label: completedLabel(order.delivery_type), state: handed ? "done" : "todo" },
   ];
 
   // Only one step is "current": the first one that is not done.

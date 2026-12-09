@@ -24,13 +24,13 @@ export const ROLE_INFO: Record<AppRole, { label: string; short: string; descript
     label: "Manager",
     short: "Runs the day",
     description:
-      "Dashboard, orders, kitchen, customers, invoices, refunds, revenue and menu. Can cancel orders and undo payments. No settings or staff.",
+      "Dashboard, orders, kitchen, customers, invoices, refunds, reports and menu. Can cancel orders and undo payments. No settings or staff.",
   },
   counter: {
     label: "Counter / Biller",
     short: "Billing",
     description:
-      "Creates walk-in orders, takes payment, hands over store-pickup orders (home deliveries are handed over by the delivery person), prints invoices and records refunds. Cannot cancel or undo orders.",
+      "Creates walk-in orders, takes payment, completes store-pickup orders (home deliveries are marked delivered by the delivery person), prints invoices and records refunds. Cannot cancel or undo orders.",
   },
   kitchen: {
     label: "Kitchen",
@@ -41,7 +41,7 @@ export const ROLE_INFO: Record<AppRole, { label: string; short: string; descript
     label: "Delivery",
     short: "Deliveries",
     description:
-      "Sees home-delivery orders with address and phone, takes a ready order (\"I'll deliver this\"), then marks it handed over at the door (recording cash or UPI collected), collects returned items and can pay a refund at the door.",
+      "Sees home-delivery orders with address and phone, takes a ready order (\"I'll deliver this\"), then marks it delivered (recording cash or UPI collected), collects returned items and can pay a refund at the door.",
   },
 };
 
@@ -50,6 +50,7 @@ export type AdminSection =
   | "orders"
   | "deliveries"
   | "delivery-tracking"
+  | "settle-up"
   | "kitchen"
   | "customers"
   | "invoices"
@@ -64,6 +65,8 @@ const SECTION_ACCESS: Record<AdminSection, AppRole[]> = {
   orders: ["owner", "manager", "counter"],
   deliveries: ["owner", "manager", "delivery"],
   "delivery-tracking": ["owner", "manager", "counter"],
+  // Rider cash and refunds paid by riders: shop staff only, never the delivery people themselves.
+  "settle-up": ["owner", "manager", "counter"],
   kitchen: ["owner", "manager", "kitchen"],
   customers: ["owner", "manager"],
   invoices: ["owner", "manager", "counter"],

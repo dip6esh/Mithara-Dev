@@ -14,10 +14,13 @@ export function ModalBackdrop({
   onClose,
   children,
   className = "",
+  side = "center",
 }: {
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** "right" docks the card to the right edge, full height (a slide-in panel). Default is a centred pop-up. */
+  side?: "center" | "right";
 }) {
   const pressedOnBackdrop = useRef(false);
   const closeRef = useRef(onClose);
@@ -48,7 +51,9 @@ export function ModalBackdrop({
     <div
       role="dialog"
       aria-modal="true"
-      className={`adm-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#1c1733]/70 p-4 backdrop-blur-sm ${className}`}
+      className={`adm-backdrop fixed inset-0 z-50 flex bg-[#1c1733]/70 backdrop-blur-sm ${
+        side === "right" ? "items-stretch justify-end" : "items-center justify-center p-4"
+      } ${className}`}
       onPointerDown={(e) => {
         pressedOnBackdrop.current = e.target === e.currentTarget;
       }}

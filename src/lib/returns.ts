@@ -574,12 +574,12 @@ export function refundStatusOf(f: RefundFacts): { label: string; tone: "good" | 
   }
   if (f.status === "pending_refund") {
     return f.refund_at_door
-      ? { label: "Refund to be paid at the door", tone: "warn" }
+      ? { label: "Refund to be paid on delivery", tone: "warn" }
       : { label: "Refund pending at the store", tone: "warn" };
   }
   const how = f.method ? ` · ${METHOD_LABEL[f.method]}` : "";
   return f.paid_from && f.paid_from !== "business"
-    ? { label: `Refunded at the door${how}`, tone: "good" }
+    ? { label: `Refunded on delivery${how}`, tone: "good" }
     : { label: `Refunded by the store${how}`, tone: "good" };
 }
 
@@ -738,7 +738,7 @@ const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
  * Returns null when nothing money-related happened, so the normal order labels are used untouched.
  * A return never changes the fact that the order was handed over and paid; it changes how the order is described:
  *   fully refunded  ->  "Returned · refunded"  /  "Refunded ₹X"      (paid ₹X, now ₹0)
- *   part refunded   ->  "Handed over · part returned" / "Paid · ₹Y refunded"  (net ₹Z)
+ *   part refunded   ->  "Completed · part returned" / "Paid · ₹Y refunded"  (net ₹Z)
  *   refund recorded ->  "Return in progress" / "Paid · refund due ₹Y"
  */
 export function returnOutcomeOf(
@@ -766,7 +766,7 @@ export function returnOutcomeOf(
   if (returned > 0) {
     const more = due > 0 ? ` · ${inr(due)} refund due` : "";
     const what = refunded > 0 && credit <= 0 ? `${inr(refunded)} refunded` : refunded <= 0 ? `${inr(credit)} exchanged` : `${inr(returned)} returned`;
-    return { ...base, tone: "partial", statusLabel: "Handed over · part returned", paymentLabel: `Paid · ${what}`, paymentDetail: `Now ${inr(net)}${more}` };
+    return { ...base, tone: "partial", statusLabel: "Completed · part returned", paymentLabel: `Paid · ${what}`, paymentDetail: `Now ${inr(net)}${more}` };
   }
   // Only a pending refund so far: nothing has gone back yet.
   return { ...base, tone: "due", statusLabel: "Return in progress", paymentLabel: `Paid · ${inr(due)} refund due`, paymentDetail: "Return recorded, not refunded yet" };
@@ -792,7 +792,7 @@ export function returnStepsOf(c: ReturnCase): ReturnStep[] {
   }
   const done = c.status === "completed";
   const refund = c.order_refunds?.[0];
-  if (c.resolution === "replacement") steps.push({ label: "New order handed over", done, at: c.completed_at });
+  if (c.resolution === "replacement") steps.push({ label: "New order delivered", done, at: c.completed_at });
   else if (c.resolution === "exchange") steps.push({ label: "Exchange settled", done, at: c.completed_at, who: c.exchange_settled_by_name });
   else steps.push({ label: "Refund paid", done, at: refund?.paid_at ?? c.completed_at, who: refund?.paid_by_name });
   return steps;

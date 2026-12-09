@@ -16,6 +16,8 @@ export type StaffMenuItem = {
   soldOut: boolean;
   /** Portions left today when the item has a daily limit. */
   left: number | null;
+  /** Photo for the item tile (the item's own photo, else its first size's photo), or null. */
+  image: string | null;
   variants: StaffMenuVariant[];
 };
 
@@ -23,11 +25,21 @@ type ProductRow = {
   name: string;
   category: string;
   status: string;
+  image_url: string | null;
   daily_stock: number | null;
   stock_remaining: number | null;
   stock_reset_at: string | null;
 };
-type VariantRow = { item_name: string; variant_id: string; label: string | null; price_inr: number; sort_order: number; is_available: boolean; category: string };
+type VariantRow = {
+  item_name: string;
+  variant_id: string;
+  label: string | null;
+  price_inr: number;
+  sort_order: number;
+  is_available: boolean;
+  category: string;
+  image_url: string | null;
+};
 
 const todayIst = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
@@ -36,12 +48,12 @@ export async function fetchStaffMenu(): Promise<StaffMenuItem[]> {
   const [{ data: products, error }, { data: variants, error: vErr }] = await Promise.all([
     supabase
       .from("products")
-      .select("name, category, status, daily_stock, stock_remaining, stock_reset_at")
+      .select("name, category, status, image_url, daily_stock, stock_remaining, stock_reset_at")
       .in("status", ["active", "sold_out"])
       .order("category", { ascending: true })
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
-    supabase.from("product_variants").select("item_name, variant_id, label, price_inr, sort_order, is_available, category"),
+    supabase.from("product_variants").select("item_name, variant_id, label, price_inr, sort_order, is_available, category, image_url"),
   ]);
   if (error || vErr || !products) throw new Error("Could not load the menu. Please try again.");
   const vs = (variants ?? []) as VariantRow[];
@@ -67,6 +79,7 @@ export async function fetchStaffMenu(): Promise<StaffMenuItem[]> {
         name: p.name,
         soldOut: p.status === "sold_out" || list.every((v) => !v.available) || (left !== null && left <= 0),
         left,
+        image: p.image_url || mine.find((v) => v.image_url)?.image_url || null,
         variants: list,
       } satisfies StaffMenuItem;
     })

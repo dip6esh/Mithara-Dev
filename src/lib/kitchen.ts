@@ -85,9 +85,9 @@ export const canHandOver = (o: Pick<Order, "status" | "kitchen_status">) => isRe
 export const isHomeDelivery = (o: Pick<Order, "delivery_type">) => o.delivery_type === "delivery";
 
 export const DELIVERY_ONLY_MESSAGE =
-  "Home deliveries are handed over by the delivery person who took the order, at the customer's door.";
+  "Home deliveries are marked delivered by the delivery person who took the order.";
 
-export const NOT_READY_MESSAGE = "The kitchen has not marked this order ready yet, so it cannot be handed over.";
+export const NOT_READY_MESSAGE = "The kitchen has not marked this order ready yet, so it cannot be completed yet.";
 
 /** Wording shared by the kitchen board and the Orders list. */
 export const readyLabel = (o: Pick<Order, "delivery_type">) =>

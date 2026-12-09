@@ -112,7 +112,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
           { label: "Coming up", href: "/admin/deliveries", tab: "coming", count: "d_coming" },
           { label: "Ready", href: "/admin/deliveries", tab: "ready", isDefault: true, count: "d_ready" },
           { label: "On the road", href: "/admin/deliveries", tab: "road", count: "d_road" },
-          { label: "Pickups", href: "/admin/deliveries", tab: "pickups", count: "d_pickups" },
+          { label: "Return pickups", href: "/admin/deliveries", tab: "pickups", count: "d_pickups" },
           { label: "Done", href: "/admin/deliveries", tab: "done" },
         ],
       },
@@ -136,7 +136,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     ],
   },
   {
-    title: "Returns & bills",
+    title: "Returns",
     items: [
       {
         label: "Returns",
@@ -155,6 +155,10 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
         href: "/admin/invoices",
         icon: FileText,
         section: "invoices",
+        // Bills belong with orders: this moves into the Orders sub-menu when the person can open both
+        // (Owner, Manager and Counter all can). The Cash / Online switch is on the page itself.
+        nestUnder: "/admin/orders",
+        nestedLabel: "Invoices",
         children: [
           { label: "Cash", href: "/admin/invoices", tab: "cash", isDefault: true },
           { label: "Online", href: "/admin/invoices", tab: "online" },
@@ -353,7 +357,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         const pk = await fetchPickupData();
         setDeliveryCounts((prev) => ({ ...prev, pickups: pk.tasks.length }));
       } catch {
-        /* the Pickups line simply shows no number */
+        /* the Return pickups line simply shows no number */
       }
     };
 

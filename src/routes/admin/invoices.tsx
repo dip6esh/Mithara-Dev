@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Banknote, ChevronDown, CreditCard, Download, ExternalLink, FileText, RefreshCw, Search } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
@@ -70,6 +70,8 @@ function AdminInvoicesPage() {
   // "Cash" = collected at handover. "Online" = paid through the website at checkout.
   const { tab: tabFromLink } = Route.useSearch();
   const tab: "cash" | "online" = tabFromLink ?? "cash";
+  const navigate = useNavigate();
+  const setTab = (t: "cash" | "online") => void navigate({ to: "/admin/invoices", search: { tab: t } as never });
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [range, setRange] = useState<Range>("all");
@@ -212,13 +214,23 @@ function AdminInvoicesPage() {
           </div>
         </div>
 
-        {/* Which list is showing. It is picked from the sidebar: Invoices ▸ Cash / Online */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-neutral-100">
-            {tab === "online" ? <CreditCard className="h-4 w-4 text-amber-400" /> : <Banknote className="h-4 w-4 text-amber-400" />}
-            {tab === "online" ? "Online invoices" : "Cash invoices"}
-          </h2>
-          <span className="rounded-full bg-neutral-800 px-2.5 py-0.5 text-xs font-semibold text-neutral-300">{tabCounts[tab]}</span>
+        {/* Which list is showing: Cash (real payments) or Online (demo payments for now). */}
+        <div className="inline-flex rounded-full border border-neutral-800 bg-neutral-900/70 p-0.5" role="group" aria-label="Invoice list">
+          {(["cash", "online"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              aria-pressed={tab === t}
+              className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                tab === t ? "bg-amber-500 text-gold-foreground" : "text-neutral-300 hover:text-amber-300"
+              }`}
+            >
+              {t === "online" ? <CreditCard className="h-3.5 w-3.5" /> : <Banknote className="h-3.5 w-3.5" />}
+              {t === "online" ? "Online" : "Cash"}
+              <span className={tab === t ? "opacity-80" : "text-neutral-500"}>{tabCounts[t]}</span>
+            </button>
+          ))}
         </div>
 
         {tab === "online" && (

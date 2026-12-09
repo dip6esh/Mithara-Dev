@@ -283,7 +283,7 @@ function DeliveriesPage() {
     coming: { title: "Coming up" },
     ready: { title: "Ready" },
     road: { title: "On the road" },
-    pickups: { title: "Pickups" },
+    pickups: { title: "Return pickups" },
     done: { title: "Done" },
   };
   const tabCount =
@@ -474,7 +474,7 @@ function DeliveriesPage() {
       )}
 
       {tab === "pickups" && pickups.tasks.length === 0 && !loading && (
-        <EmptyState>Nothing to collect</EmptyState>
+        <EmptyState>No returned items to collect</EmptyState>
       )}
 
       {tab === "pickups" && pickups.tasks.length > 0 && (

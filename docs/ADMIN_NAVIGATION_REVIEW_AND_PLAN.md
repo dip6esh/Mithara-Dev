@@ -14,6 +14,9 @@ This document records how Mithara's admin sidebar compares with what a typical r
   - **Settle-up** moved out of Returns into its own page under Deliveries (`src/routes/admin/settle-up.tsx`). It is open to Owner, Manager and Counter, not to delivery staff. The Counter, who cannot open Deliveries, sees it as its own sidebar item. The old `?tab=settle` link on Returns no longer exists.
   - **Revenue renamed to Reports** in the sidebar and page title. The address `/admin/revenue` is unchanged.
   - **Delivery history** needed no change: for Owner and Manager it already sits under Deliveries as "History". The Counter, who cannot open Deliveries, still sees it as a separate item.
+- **Version 95 (Phase 1, second part):**
+  - **Invoices** now sits under Orders in the sidebar for Owner, Manager and Counter (all three can open both). The Cash / Online switch moved onto the Invoices page itself. The sidebar group that held it is now simply called "Returns".
+  - **Pickups** in Deliveries was renamed **Return pickups**. It is not for customers collecting from the shop: it lists returned items riders collect back from customers, so it correctly stays with Deliveries.
 - **Not changed:** about 8 error messages that come from the database still use the old wording. Fixing them needs a database migration.
 
 ## What the sidebar has today
@@ -56,7 +59,7 @@ That is 12 sidebar items and about 25 sub-sections.
 
 ## What makes it feel complicated
 
-1. **The same order appears in four places:** Orders, Kitchen, Deliveries and the Dashboard. "Ready" is a tab in both Orders and Deliveries, and "Pickups" sits under Deliveries even though a pickup is not a delivery.
+1. **The same order appears in four places:** Orders, Kitchen, Deliveries and the Dashboard. "Ready" is a tab in both Orders and Deliveries.
 2. **Settle-up is under Returns, but it is about rider cash.** It belongs with Deliveries.
 3. **Delivery history is its own page.** It could be a tab inside Deliveries.
 4. **Revenue and the Dashboard overlap**, since both show sales.
@@ -73,10 +76,10 @@ None of these features are wrong. The problem is where they sit and how often th
 - **Move Settle-up** from Returns to Deliveries (rider cash belongs with riders). *Done in version 94.*
 - **Fold Delivery history** into Deliveries as a History tab. *Already the case for Owner and Manager; checked in version 94.*
 - **Rename Revenue to Reports**, so later reports (below) have a home. *Done in version 94.*
-- **Bring Invoices into Orders:** a link from each order, and a search by order number or date in place of the Cash / Online split.
-- **Reduce repetition:** make "Pickups" a filter in Orders and leave Deliveries for real deliveries only.
+- **Bring Invoices into Orders.** *Done in version 95.* Each order already links to its invoice ("View invoice"). The Cash / Online split on the Invoices page was kept on purpose: "Online" currently holds demo payments, so mixing the two would put demo invoices into the real totals and into the accountant download. Revisit when a real payment gateway goes live.
+- **Pickups.** *Corrected in version 95.* The Pickups tab in Deliveries is for returned items riders collect from customers, not store pickups, so it stays; it was renamed Return pickups. (The earlier plan to move it into Orders was based on a misreading.)
 
-Target sidebar (10 items): Dashboard, Orders, Kitchen, Deliveries, Returns, Customers, Reports, Menu, Staff, Settings.
+Sidebar after Phase 1 (10 items): Dashboard, Orders, Kitchen, Deliveries, Returns, Customers, Reports, Menu, Staff, Settings.
 
 Where to look in the code: the sidebar is defined in `src/components/admin/AdminLayout.tsx` (`NAV_GROUPS`), the order panel is `src/components/admin/StaffOrderDialog.tsx`, and rider cash is in `src/lib/cashSettlement.ts` and `src/components/admin/CashSettleSection.tsx`.
 

@@ -1,3 +1,4 @@
+import { PaymentsTabs } from "../../components/admin/PaymentsTabs";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Banknote, ChevronDown, CreditCard, Download, ExternalLink, FileText, RefreshCw, Search } from "lucide-react";
@@ -188,9 +189,9 @@ function AdminInvoicesPage() {
       <div className="adm-stagger space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">Invoices</h1>
+            <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">Payments</h1>
             <p className="mt-1 text-xs text-neutral-400">
-              Created automatically the moment a payment is received, online, on delivery or at pickup. Nothing to do here.
+              Invoices are created automatically the moment a payment is received, online, on delivery or at pickup. Nothing to do here.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -213,6 +214,8 @@ function AdminInvoicesPage() {
             </button>
           </div>
         </div>
+
+        <PaymentsTabs active="invoices" />
 
         {/* Which list is showing: Cash (real payments) or Online (demo payments for now). */}
         <div className="inline-flex rounded-full border border-neutral-800 bg-neutral-900/70 p-0.5" role="group" aria-label="Invoice list">

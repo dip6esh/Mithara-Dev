@@ -119,6 +119,10 @@ export async function fetchRiderAccounts(): Promise<RiderAccount[] | null> {
   }));
 }
 
+/** Riders who are holding cash / UPI (or are owed refunds) that has not been settled with the shop. One rule for the sidebar and the page pills. */
+export const ridersHoldingMoney = (accounts: RiderAccount[]) =>
+  accounts.filter((a) => a.cash + a.personal_upi + a.refund_cash_deduct + a.refund_owed > 0 || a.net_to_hand_in !== 0);
+
 /** The open (not yet settled) door payments of one rider, newest first. */
 export async function fetchOpenCollections(userId?: string): Promise<OpenCollection[]> {
   let q = supabase

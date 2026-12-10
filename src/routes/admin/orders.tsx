@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { fetchInvoiceMap, invoiceHref, issueMissingInvoices, type InvoiceSummary } from "../../lib/invoice";
 import { Order, OrderStatus, DeliveryType, PaidVia } from "../../lib/types";
-import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isReadyForDispatch, itemProgress, readyLabel, etaLabel, isDelayed } from "../../lib/kitchen";
+import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isOnTheRoad, isReadyForDispatch, isWaitingToLeave, itemProgress, readyLabel, etaLabel, isDelayed } from "../../lib/kitchen";
 import { TONE } from "../../lib/adminTones";
 import { PAID_VIA_LABEL, PAYMENT_TONE_CLASS, SOURCE_LABEL, STATUS_LABEL, completedLabel, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
@@ -35,6 +35,7 @@ import { btn, IconTile, MODAL_BODY, MODAL_CARD, ModalHeader, PageHeader, Refresh
 import { toast } from "sonner";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
+import { TabPills } from "../../components/admin/TabPills";
 import { OrderProgress } from "../../components/admin/OrderProgress";
 import { describeAction, type PendingAction } from "../../lib/orderActions";
 import {
@@ -70,7 +71,7 @@ function customerNote(o: Order): string | null {
 }
 
 export const Route = createFileRoute("/admin/orders")({
-  // ?tab=... picks which list is shown. The sidebar (Orders ▸ Received / Ready / ...) and the "order ready"
+  // ?tab=... picks which list is shown. The pills at the top of this page (Received / Ready / ...) and the "order ready"
   // toast both link here, so the list always matches the address bar and the browser's Back button.
   validateSearch: (search: Record<string, unknown>): { tab?: OrdersTab } => ({
     tab: ORDERS_TABS.includes(search.tab as OrdersTab) ? (search.tab as OrdersTab) : undefined,
@@ -81,12 +82,13 @@ export const Route = createFileRoute("/admin/orders")({
   component: AdminOrdersPage,
 });
 
-const ORDERS_TABS = ["new", "ready", "completed", "cancelled", "pending_payment", "all"] as const;
+const ORDERS_TABS = ["new", "ready", "road", "completed", "cancelled", "pending_payment", "all"] as const;
 type OrdersTab = (typeof ORDERS_TABS)[number];
 
 const STATUS_TABS: { label: string; value: OrdersTab }[] = [
   { label: "Received", value: "new" },
   { label: "Ready", value: "ready" },
+  { label: "On the road", value: "road" },
   { label: "Completed", value: "completed" },
   { label: "Cancelled", value: "cancelled" },
   { label: "Unpaid", value: "pending_payment" },
@@ -160,13 +162,14 @@ type TimingLine = { text: string; tone: TimingTone };
 
 /**
  * Food status: ONE plain word for where an order is, used by the table row and the details panel so they never
- * disagree. Not accepted · Accepted · Preparing · Ready · Delivered / Collected · Cancelled · Waiting for payment.
+ * disagree. Not accepted · Accepted · Preparing · Ready · On the road · Delivered / Collected · Cancelled · Waiting for payment.
  * A not-yet-accepted order also shows how long it has been waiting, turning red after 15 minutes.
  */
 function foodStatusOf(o: Order, now: number): { label: string; className: string } {
   if (o.status === "cancelled") return { label: "Cancelled", className: STATUS_BADGE.cancelled };
   if (o.status === "completed") return { label: completedLabel(o.delivery_type), className: STATUS_BADGE.completed };
   if (o.status === "pending_payment") return { label: "Waiting for payment", className: STATUS_BADGE.pending_payment };
+  if (isOnTheRoad(o)) return { label: "On the road", className: TONE.neutral };
   if (isReadyForDispatch(o)) return { label: readyLabel(o), className: TONE.success };
   if (o.kitchen_status === "preparing") return { label: "Preparing", className: TONE.neutral };
   if (o.accepted_at) return { label: "Accepted", className: TONE.neutral };
@@ -257,7 +260,7 @@ function FulfilmentCell({ order }: { order: Order }) {
         <div className="text-[11px] text-neutral-300">
           {order.status === "completed"
             ? `Delivered by ${rider}`
-            : `${rider}${order.out_for_delivery_at ? ` · out since ${fmtClock(order.out_for_delivery_at)}` : " · out for delivery"}`}
+            : `${rider}${order.out_for_delivery_at ? ` · on the road since ${fmtClock(order.out_for_delivery_at)}` : " · on the road"}`}
         </div>
       )}
       {isDelivery && !rider && live && isReadyForDispatch(order) && (
@@ -382,7 +385,7 @@ function AdminOrdersPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   // Matches found by searching the *whole* history on the server (beyond what is loaded).
   const [searchExtra, setSearchExtra] = useState<Order[]>([]);
-  // Which list is showing comes from the address (?tab=...), chosen in the sidebar under Orders.
+  // Which list is showing comes from the address (?tab=...), chosen with the pills at the top of this page.
   const { tab: tabFromLink } = Route.useSearch();
   const activeTab: OrdersTab = tabFromLink ?? "new";
   // Re-evaluated every 30 s, and at the exact moment an order's ready time passes, so "ready in 12 min",
@@ -681,7 +684,9 @@ function AdminOrdersPage() {
   // Filtered orders
   const filteredOrders = allOrders.filter((order) => {
     if (activeTab === "ready") {
-      if (!isReadyForDispatch(order)) return false;
+      if (!isWaitingToLeave(order)) return false;
+    } else if (activeTab === "road") {
+      if (!isOnTheRoad(order)) return false;
     } else if (activeTab !== "all" && order.status !== activeTab) return false;
     if (paymentFilter !== "all" && order.payment_status !== paymentFilter) return false;
     if (deliveryFilter !== "all" && order.delivery_type !== deliveryFilter) return false;
@@ -711,43 +716,30 @@ function AdminOrdersPage() {
           </button>
         </PageHeader>
 
-        {/* Lists (the sidebar's Orders menu opens the same ones) and search, on one row */}
+        {/* Lists (pills with live counts) and search, on one row */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Order lists" className="adm-scroll flex max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-card p-1">
-            {STATUS_TABS.map((t) => {
+          <TabPills
+            to="/admin/orders"
+            label="Order lists"
+            active={activeTab}
+            tabs={STATUS_TABS.map((t) => {
               const n =
                 t.value === "all"
                   ? orders.length
                   : t.value === "ready"
-                    ? orders.filter(isReadyForDispatch).length
-                    : orders.filter((o) => o.status === t.value).length;
-              const on = activeTab === t.value;
-              return (
-                <Link
-                  key={t.value}
-                  to="/admin/orders"
-                  search={{ tab: t.value } as never}
-                  aria-current={on ? "page" : undefined}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-semibold whitespace-nowrap transition-colors ${
-                    on ? "bg-[#282345] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  }`}
-                >
-                  {t.label}
-                  <span
-                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
-                      t.value === "ready" && n > 0
-                        ? "bg-[#059669] text-white"
-                        : on
-                          ? "bg-white/15 text-white"
-                          : "bg-secondary text-foreground"
-                    }`}
-                  >
-                    {hasMore && t.value === "all" ? `${n}+` : n}
-                  </span>
-                </Link>
-              );
+                    ? orders.filter(isWaitingToLeave).length
+                    : t.value === "road"
+                      ? orders.filter(isOnTheRoad).length
+                      : orders.filter((o) => o.status === t.value).length;
+              return {
+                value: t.value,
+                label: t.label,
+                count: hasMore && t.value === "all" ? `${n}+` : n,
+                readyTone: t.value === "ready",
+                hideIfEmpty: t.value === "pending_payment",
+              };
             })}
-          </nav>
+          />
 
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
             <div className="relative min-w-[14rem] flex-1 sm:max-w-sm">
@@ -829,7 +821,8 @@ function AdminOrdersPage() {
                       `Hello ${order.customer_name}, about your Mithara order ${order.order_number} (${STATUS_LABEL[order.status]}).`
                     )}`;
 
-                    const ready = isReadyForDispatch(order);
+                    const ready = isWaitingToLeave(order);
+                    const onRoad = isOnTheRoad(order);
 
                     return (
                       <tr
@@ -948,6 +941,7 @@ function AdminOrdersPage() {
                                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${outcome ? OUTCOME_CLASS[outcome.tone] : food.className}`}
                               >
                                 {!outcome && ready && <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+                                {!outcome && onRoad && <Truck className="h-3.5 w-3.5" aria-hidden="true" />}
                                 {outcome ? outcome.statusLabel : food.label}
                               </span>
                             );
@@ -1061,7 +1055,7 @@ function AdminOrdersPage() {
                       ? `Accepted${readyBy}`
                       : "Kitchen hasn't accepted this order yet"
                   : o.out_for_delivery_by
-                    ? `Out for delivery${o.out_for_delivery_by_name ? ` · ${o.out_for_delivery_by_name}` : ""}`
+                    ? `On the road${o.out_for_delivery_by_name ? ` · ${o.out_for_delivery_by_name}` : ""}`
                     : "Ready · waiting for a delivery person";
               return (
                 <section className="rounded-xl border border-border bg-secondary/50 p-4">

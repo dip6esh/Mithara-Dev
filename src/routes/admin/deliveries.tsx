@@ -1,7 +1,7 @@
 import { useNow } from "../../hooks/useNow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, Undo2, Wallet } from "lucide-react";
+import { CheckCircle2, ChefHat, Clock, Loader2, MapPin, PackageCheck, Phone, Timer, Undo2, Wallet } from "lucide-react";
 import { EmptyState, LOADING_TEXT, MODAL_BODY, MODAL_CARD, ModalHeader, PageHeader, RefreshButton, StatusChip, btn } from "../../components/admin/ui";
 import { toast } from "sonner";
 import { playLateOrderSound } from "../../lib/orderSound";
@@ -25,6 +25,8 @@ import { PAID_VIA_LABEL } from "../../lib/orderFlow";
 import { describeAction, type PendingAction } from "../../lib/orderActions";
 import { NOT_READY_MESSAGE, canHandOver, etaLabel, formatAge, isAccepted, minutesSince } from "../../lib/kitchen";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
+import { TabPills } from "../../components/admin/TabPills";
+import { canAccess } from "../../lib/roles";
 import { withSortedItems } from "../../lib/orderItems";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
@@ -59,7 +61,7 @@ import {
 } from "../../lib/deliveryStats";
 import type { Order, PaidVia } from "../../lib/types";
 
-/** Which list of the Deliveries page is showing, chosen in the sidebar under Deliveries (?tab=...). */
+/** Which list of the Deliveries page is showing, chosen with the pills at the top of the page (?tab=...). */
 type DeliveryTab = "coming" | "ready" | "road" | "pickups" | "done";
 const DELIVERY_TABS: readonly DeliveryTab[] = ["coming", "ready", "road", "pickups", "done"];
 
@@ -395,15 +397,35 @@ function DeliveriesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Deliveries">
+        {/* Shortcuts. Rider cash (Payments) is also in the sidebar, with the number of riders still holding money. */}
+        {canAccess(roles, "delivery-tracking") && (
+          <Link to="/admin/delivery-tracking" className={btn.secondary}>
+            <Timer className="h-4 w-4" aria-hidden="true" />
+            <span>History</span>
+          </Link>
+        )}
+        {canAccess(roles, "settle-up") && (
+          <Link to="/admin/settle-up" className={btn.secondary}>
+            <Wallet className="h-4 w-4" aria-hidden="true" />
+            <span>Rider cash</span>
+          </Link>
+        )}
         <RefreshButton onClick={() => void load(false)} loading={loading} />
       </PageHeader>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
-        <h2 className="font-serif text-lg font-semibold text-foreground">{TAB_INFO[tab].title}</h2>
-        {tabCount !== null && (
-          <StatusChip tone={tab === "ready" && tabCount > 0 ? "done" : "neutral"}>{tabCount}</StatusChip>
-        )}
-      </div>
+      {/* Which list is showing: the same pills as Orders and Returns, with live counts. */}
+      <TabPills
+        to="/admin/deliveries"
+        label="Delivery lists"
+        active={tab}
+        tabs={[
+          { value: "coming", label: "Coming up", count: comingUp.length },
+          { value: "ready", label: "Ready", count: readyNow.length, readyTone: true },
+          { value: "road", label: "On the road", count: onRoad.length },
+          { value: "pickups", label: "Return pickups", count: pickups.tasks.length },
+          { value: "done", label: "Completed" },
+        ]}
+      />
 
       {!cashBalance && (roles.includes("owner") || roles.includes("manager")) && (
         <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">

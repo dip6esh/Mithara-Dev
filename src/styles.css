@@ -647,3 +647,29 @@ html:has(.admin-theme) { background-color: #f5f3fa; }
 .adm-nav-scroll::-webkit-scrollbar-thumb { background-color: transparent; border: 2px solid transparent; background-clip: content-box; border-radius: 999px; }
 .adm-nav-scroll:hover::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .28); }
 .adm-nav-scroll::-webkit-scrollbar-thumb:hover { background-color: rgba(211, 156, 84, .9); }
+
+
+/* ---- Admin sidebar: logo hover and soft fade-in ---- */
+@keyframes adm-fade-in {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.adm-fade-in { animation: adm-fade-in 0.28s ease-out both; }
+
+/* The logo symbol (only the symbol, not the "Mithara" text) spins smoothly while the pointer is on it, and when the pointer leaves it spins back and settles
+   (a tiny overshoot, then rest). The same transition runs both ways, so the return is just as smooth. */
+.adm-logo {
+  transition: transform 0.8s cubic-bezier(0.34, 1.25, 0.64, 1), filter 0.4s ease;
+  will-change: transform;
+}
+@media (hover: hover) {
+  .adm-logo-hit:hover .adm-logo {
+    transform: rotate(360deg) scale(1.08);
+    filter: drop-shadow(0 0 8px rgba(211, 156, 84, 0.5));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm-fade-in { animation: none; }
+  .adm-logo { transition: filter 0.4s ease; }
+  .adm-logo-hit:hover .adm-logo { transform: none; }
+}

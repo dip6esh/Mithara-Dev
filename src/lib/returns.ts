@@ -698,8 +698,8 @@ export function returnBadgesOf(s: OrderReturnSummary | undefined): ReturnBadge[]
 
 export const RETURN_BADGE_CLASS: Record<ReturnBadge["tone"], string> = {
   good: TONE.success,
-  warn: TONE.neutral,
-  info: TONE.neutral,
+  warn: TONE.warn,
+  info: TONE.info,
 };
 
 /* ------------- one honest picture of an order after a return (Orders screen) ------------- */
@@ -723,12 +723,13 @@ export type ReturnOutcome = {
   fullyReturned: boolean;
 };
 
+// Colour tells the story at a glance: grey = money went back, violet = swapped, amber = still open, red = refund owed.
 export const OUTCOME_CLASS: Record<OutcomeTone, string> = {
   refunded: TONE.neutral,
-  exchanged: TONE.neutral,
+  exchanged: TONE.info,
   partial: TONE.neutral,
   due: TONE.danger,
-  progress: TONE.neutral,
+  progress: TONE.warn,
 };
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;

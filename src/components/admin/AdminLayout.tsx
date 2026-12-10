@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Menu as MenuIcon,
   X,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Timer,
@@ -24,7 +23,7 @@ import {
 } from "lucide-react";
 import { useAuth, signOut, refreshStaffRoles } from "../../lib/auth";
 import { prefetchForRoles } from "../../lib/prefetch";
-import { fetchPickupData } from "../../lib/returns";
+import { fetchRiderAccounts, ridersHoldingMoney } from "../../lib/cashSettlement";
 import {
   canAccess,
   roleSummary,
@@ -49,37 +48,30 @@ import logoText from "../../assets/mithara-logo.png";
 import logoIcon from "../../assets/mithara-icon.png";
 
 /**
- * A sub-menu line shown under a sidebar item while that item is open. `tab` is the ?tab= value the page opens on
- * (the pages read it from the address, so the sidebar, the browser's Back button and shared links all agree).
+ * The sidebar is one flat list: no sub-menus. Pages that have several lists (Orders, Returns, Deliveries) show them as
+ * pills at the top of the page, with live counts (see TabPills). The sidebar only carries a small badge on the three
+ * items where someone is waiting on you.
  */
-type NavChild = {
-  label: string;
-  href: string;
-  tab?: string;
-  /** The list the page shows when no ?tab= is given. */
-  isDefault?: boolean;
-  /** Live number shown on the line. `d_*` are the delivery lists. */
-  count?: "received" | "ready" | "awaiting" | "d_coming" | "d_ready" | "d_road" | "d_pickups";
-  /** Only listed while it has something in it (or while it is the open one). */
-  hideIfEmpty?: boolean;
-};
+type NavBadge = "received" | "d_ready" | "returns" | "settle";
 
 type NavItem = {
   label: string;
   href: string;
   icon: typeof LayoutDashboard;
   section: AdminSection;
-  children?: NavChild[];
-  /** Sits under this sidebar item (by href) when the person can open both; stands alone otherwise. */
-  nestUnder?: string;
-  /** The shorter name used once it sits inside the parent's sub-menu. */
-  nestedLabel?: string;
+  /** Small live number on the item: what is waiting for this person. */
+  badge?: NavBadge;
+  /** Also lit up while on these pages (an item that is made of several pages, e.g. Payments). */
+  alsoActive?: string[];
+  /** Not listed in the sidebar when this person can open this page (by href): it is a button on that page instead.
+   *  Stands alone in the sidebar for people who cannot open that page (e.g. the Counter's Settle-up). */
+  livesUnder?: string;
 };
 
 const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   // Grouped the way an order actually travels, so things that belong together sit together:
-  // order comes in -> kitchen cooks it -> delivery takes it out (and the delivery history sits right under it).
-  // After the sale come returns and bills. Customers and sales figures, then shop setup, follow.
+  // order comes in -> kitchen cooks it -> delivery takes it out.
+  // Money (Payments) comes next, then customers and sales figures, then shop setup.
   {
     title: "Overview",
     items: [{ label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard, section: "dashboard" }],
@@ -87,82 +79,33 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   {
     title: "Orders & delivery",
     items: [
-      {
-        label: "Orders",
-        href: "/admin/orders",
-        icon: ShoppingBag,
-        section: "orders",
-        children: [
-          { label: "Received", href: "/admin/orders", tab: "new", isDefault: true, count: "received" },
-          { label: "Ready", href: "/admin/orders", tab: "ready", count: "ready" },
-          { label: "Completed", href: "/admin/orders", tab: "completed" },
-          { label: "Cancelled", href: "/admin/orders", tab: "cancelled" },
-          { label: "Unpaid", href: "/admin/orders", tab: "pending_payment", count: "awaiting", hideIfEmpty: true },
-          { label: "All", href: "/admin/orders", tab: "all" },
-        ],
-      },
+      { label: "Orders", href: "/admin/orders", icon: ShoppingBag, section: "orders", badge: "received" },
       { label: "Kitchen", href: "/admin/kitchen", icon: ChefHat, section: "kitchen" },
-      {
-        label: "Deliveries",
-        href: "/admin/deliveries",
-        icon: Truck,
-        section: "deliveries",
-        // In the order a delivery person thinks about the day: what is coming, what to take now, what is on the road.
-        children: [
-          { label: "Coming up", href: "/admin/deliveries", tab: "coming", count: "d_coming" },
-          { label: "Ready", href: "/admin/deliveries", tab: "ready", isDefault: true, count: "d_ready" },
-          { label: "On the road", href: "/admin/deliveries", tab: "road", count: "d_road" },
-          { label: "Return pickups", href: "/admin/deliveries", tab: "pickups", count: "d_pickups" },
-          { label: "Done", href: "/admin/deliveries", tab: "done" },
-        ],
-      },
+      { label: "Deliveries", href: "/admin/deliveries", icon: Truck, section: "deliveries", badge: "d_ready" },
+      // A return belongs to an order, so it sits with them.
+      { label: "Returns", href: "/admin/returns", icon: Undo2, section: "returns", badge: "returns" },
+      // Delivery history is a button in the Deliveries page header for anyone who can open Deliveries.
       {
         label: "Delivery history",
         href: "/admin/delivery-tracking",
         icon: Timer,
         section: "delivery-tracking",
-        nestUnder: "/admin/deliveries",
-        nestedLabel: "History",
-      },
-      {
-        // Rider cash and refunds paid by riders. Sits under Deliveries when the person can open both; stands alone for the Counter.
-        label: "Settle-up",
-        href: "/admin/settle-up",
-        icon: Wallet,
-        section: "settle-up",
-        nestUnder: "/admin/deliveries",
-        nestedLabel: "Settle-up",
+        livesUnder: "/admin/deliveries",
       },
     ],
   },
   {
-    title: "Returns",
+    title: "Money",
     items: [
+      // One place for money: Rider cash (cash and UPI riders are carrying: the Settle-up page) and Invoices.
+      // The number is how many riders still hold money that is not settled. The pages share one pill row (PaymentsTabs).
       {
-        label: "Returns",
-        href: "/admin/returns",
-        icon: Undo2,
-        section: "returns",
-        children: [
-          { label: "Pending", href: "/admin/returns", tab: "action", isDefault: true },
-          { label: "Closed", href: "/admin/returns", tab: "completed" },
-          { label: "Cancelled", href: "/admin/returns", tab: "cancelled" },
-          { label: "All", href: "/admin/returns", tab: "all" },
-        ],
-      },
-      {
-        label: "Invoices",
-        href: "/admin/invoices",
-        icon: FileText,
-        section: "invoices",
-        // Bills belong with orders: this moves into the Orders sub-menu when the person can open both
-        // (Owner, Manager and Counter all can). The Cash / Online switch is on the page itself.
-        nestUnder: "/admin/orders",
-        nestedLabel: "Invoices",
-        children: [
-          { label: "Cash", href: "/admin/invoices", tab: "cash", isDefault: true },
-          { label: "Online", href: "/admin/invoices", tab: "online" },
-        ],
+        label: "Payments",
+        href: "/admin/settle-up",
+        icon: Wallet,
+        section: "settle-up",
+        badge: "settle",
+        alsoActive: ["/admin/invoices"],
       },
     ],
   },
@@ -194,40 +137,25 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     return allowed
       .map((g) => ({
         ...g,
-        // A "nestUnder" item moves into its parent's sub-menu when this person can open the parent too.
-        items: g.items
-          .filter((i) => !(i.nestUnder && allowedHrefs.has(i.nestUnder)))
-          .map((i) => {
-            const nested = allowed
-              .flatMap((x) => x.items)
-              .filter((n) => n.nestUnder === i.href)
-              .map((n): NavChild => ({ label: n.nestedLabel ?? n.label, href: n.href }));
-            return nested.length ? { ...i, children: [...(i.children ?? []), ...nested] } : i;
-          }),
+        // A "livesUnder" item leaves the sidebar when this person can open the page it lives under.
+        items: g.items.filter((i) => !(i.livesUnder && allowedHrefs.has(i.livesUnder))),
       }))
       .filter((g) => g.items.length > 0);
   }, [roles]);
   const currentPath = useRouterState({ select: (s) => s.location.pathname });
-  // The list picked inside a page (?tab=...), so the matching sub-menu line can light up.
-  const currentTab = useRouterState({
-    select: (s) => {
-      const t = (s.location.search as Record<string, unknown> | undefined)?.tab;
-      return typeof t === "string" ? t : undefined;
-    },
-  });
   // The page on screen (changes only when the new page is ready), used to replay the entrance animation once.
   const shownPath = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [newOrdersCount, setNewOrdersCount] = useState<number>(0);
-  const [readyCount, setReadyCount] = useState<number>(0);
-  const [awaitingCount, setAwaitingCount] = useState<number>(0);
-  const [deliveryCounts, setDeliveryCounts] = useState({ coming: 0, ready: 0, road: 0, pickups: 0 });
-  // The counts effect below runs once; these refs let it see who is logged in and what they may open.
-  const deliveryAccessRef = useRef({ allowed: false, onlyMine: false, myId: null as string | null });
-  deliveryAccessRef.current = {
-    allowed: canAccess(roles, "deliveries"),
-    onlyMine: roles.includes("delivery"),
-    myId: user?.id ?? null,
+  const [deliveryReady, setDeliveryReady] = useState<number>(0);
+  const [returnsOpen, setReturnsOpen] = useState<number>(0);
+  const [ridersToSettle, setRidersToSettle] = useState<number>(0);
+  // The counts effect below runs once; this ref lets it see what the logged-in person may open.
+  const accessRef = useRef({ deliveries: false, returns: false, settle: false });
+  accessRef.current = {
+    deliveries: canAccess(roles, "deliveries"),
+    returns: canAccess(roles, "returns"),
+    settle: canAccess(roles, "settle-up"),
   };
   const [manualClosed, setManualClosed] = useState<boolean>(false);
   const [cutoffTime, setCutoffTime] = useState<string>("");
@@ -247,6 +175,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   }).closed;
   // Desktop only: collapse the sidebar to an icon rail. Remembered between visits.
   const [collapsed, setCollapsed] = useState(false);
+  // Animations switch on only after the saved state is applied, so a remembered "collapsed" sidebar does not
+  // visibly slide shut every time a page loads.
+  const [sidebarReady, setSidebarReady] = useState(false);
 
   useEffect(() => {
     try {
@@ -254,6 +185,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     } catch {
       /* storage unavailable — default to expanded */
     }
+    const raf = requestAnimationFrame(() => setSidebarReady(true));
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   const toggleCollapsed = () => {
@@ -269,102 +202,34 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   };
   const c = collapsed;
 
-  // Which menu items with a sub-menu are open (by href). The person can open / close each one with its arrow;
-  // the item you navigate into opens by itself. Remembered between visits.
-  const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("mithara-admin-nav-open");
-      // First visit on this computer: start with Orders open, so its counts (Received, Ready) are in view.
-      if (raw === null) setOpenMap((prev) => ({ "/admin/orders": true, ...prev }));
-      else {
-        const saved = JSON.parse(raw);
-        if (saved && typeof saved === "object") setOpenMap((prev) => ({ ...saved, ...prev }));
-      }
-    } catch {
-      /* storage unavailable or unreadable: start with everything closed */
-    }
-  }, []);
-  const changeOpen = (fn: (prev: Record<string, boolean>) => Record<string, boolean>) =>
-    setOpenMap((prev) => {
-      const next = fn(prev);
-      try {
-        localStorage.setItem("mithara-admin-nav-open", JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  const toggleOpen = (href: string) => changeOpen((prev) => ({ ...prev, [href]: !prev[href] }));
-  // Going to a page opens the menu item it belongs to (so you always see where you are).
-  useEffect(() => {
-    const owner = navGroups
-      .flatMap((g) => g.items)
-      .find(
-        (i) =>
-          (i.children?.length ?? 0) > 1 &&
-          [i.href, ...(i.children ?? []).map((k) => k.href)].some((h) => currentPath === h || currentPath.startsWith(h + "/")),
-      );
-    if (owner) changeOpen((prev) => (prev[owner.href] ? prev : { ...prev, [owner.href]: true }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPath, navGroups]);
-
   // Cursor-follow glow on every .adm-card.
 
   useEffect(() => {
-    // The number on the Orders menu item: orders received and not yet handed over.
+    // The numbers on the sidebar: orders received and not yet handed over, deliveries ready to take, open returns.
     const fetchCount = async () => {
-      const head = () => supabase.from("orders").select("*", { count: "exact", head: true });
-      const [received, ready, awaiting] = await Promise.all([
-        head().eq("status", "new"),
-        head().eq("status", "new").eq("kitchen_status", "ready"), // marked ready by the kitchen, not handed over yet
-        head().eq("status", "pending_payment"),
+      const head = (table: string) => supabase.from(table).select("*", { count: "exact", head: true });
+      const [received, ready, open] = await Promise.all([
+        head("orders").eq("status", "new"),
+        accessRef.current.deliveries
+          ? head("orders").eq("delivery_type", "delivery").eq("status", "new").eq("kitchen_status", "ready").is("out_for_delivery_by", null)
+          : Promise.resolve(null),
+        accessRef.current.returns
+          ? head("order_returns").in("status", ["pending_refund", "pending_replacement", "pending_exchange"])
+          : Promise.resolve(null),
       ]);
       if (received.count !== null) setNewOrdersCount(received.count);
-      if (ready.count !== null) setReadyCount(ready.count);
-      if (awaiting.count !== null) setAwaitingCount(awaiting.count);
-
-      // Numbers for the Deliveries lists: one small lookup of the open home deliveries, counted here.
-      const acc = deliveryAccessRef.current;
-      if (acc.allowed) {
-        const { data } = await supabase
-          .from("orders")
-          .select("kitchen_status, accepted_at, out_for_delivery_by")
-          .eq("delivery_type", "delivery")
-          .eq("status", "new")
-          .limit(300);
-        if (data) {
-          let coming = 0;
-          let ready = 0;
-          let road = 0;
-          for (const r of data) {
-            const isReady = r.kitchen_status === "ready";
-            const accepted = !!r.accepted_at || r.kitchen_status === "preparing" || isReady;
-            if (!accepted) continue; // not accepted by the kitchen yet: delivery staff do not see it
-            if (!isReady) coming++;
-            else if (!r.out_for_delivery_by) ready++;
-            else if (!acc.onlyMine || r.out_for_delivery_by === acc.myId) road++;
-          }
-          setDeliveryCounts((prev) => ({ ...prev, coming, ready, road }));
-        }
-      }
-    };
-
-    // Items to collect from customers (a heavier lookup, so only on the 30-second refresh).
-    const fetchPickupCount = async () => {
-      if (!deliveryAccessRef.current.allowed) return;
-      try {
-        const pk = await fetchPickupData();
-        setDeliveryCounts((prev) => ({ ...prev, pickups: pk.tasks.length }));
-      } catch {
-        /* the Return pickups line simply shows no number */
+      if (ready && ready.count !== null) setDeliveryReady(ready.count);
+      if (open && open.count !== null) setReturnsOpen(open.count);
+      // Riders who are holding cash / UPI (or are owed refunds) that has not been settled with the shop.
+      if (accessRef.current.settle) {
+        const accounts = await fetchRiderAccounts();
+        if (accounts) setRidersToSettle(ridersHoldingMoney(accounts).length);
       }
     };
 
     const fetchQuickStats = async () => {
       await fetchCount();
       await fetchHoliday();
-      void fetchPickupCount();
     };
 
     const fetchHoliday = async () => {
@@ -398,7 +263,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     const onSaved = () => void fetchHoliday();
     window.addEventListener("mithara:settings-saved", onSaved);
 
-    // Keep the Orders number live: any order being added, handed over, cancelled or deleted (here, on another
+    // Keep the sidebar numbers live: any order or return being added, handed over, cancelled or deleted (here, on another
     // screen, or straight in the database) re-counts after a moment. The 30 s refresh above is only a backup.
     let countTimer: ReturnType<typeof setTimeout> | undefined;
     const scheduleCount = () => {
@@ -410,6 +275,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       ordersChannel = supabase
         .channel(`admin-nav-orders-${Math.random().toString(36).slice(2)}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, scheduleCount)
+        .on("postgres_changes", { event: "*", schema: "public", table: "order_returns" }, scheduleCount)
+        .on("postgres_changes", { event: "*", schema: "public", table: "cod_collections" }, scheduleCount)
         .subscribe();
     } catch {
       /* the 30 s refresh still keeps it current */
@@ -517,7 +384,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
         {/* Sidebar */}
         <aside
-          className={`fixed inset-y-0 left-0 z-50 flex w-[17rem] max-w-[85vw] flex-col bg-[#282345] text-white transition-[transform,width] duration-300 ease-out lg:sticky lg:top-0 lg:h-[100dvh] lg:shrink-0 lg:translate-x-0 ${
+          className={`fixed inset-y-0 left-0 z-50 flex w-[17rem] max-w-[85vw] flex-col bg-[#282345] text-white ${
+            sidebarReady ? "transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none" : ""
+          } lg:sticky lg:top-0 lg:h-[100dvh] lg:shrink-0 lg:translate-x-0 ${
             c ? "lg:w-[4.75rem]" : "lg:w-[17rem]"
           } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
@@ -538,12 +407,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </button>
 
           {/* Brand */}
-          <div className="relative flex h-20 items-center justify-between px-5">
-            <div className="flex items-center gap-3">
-              <img src={logoIcon} alt="" className="h-10 w-10 object-contain" />
-              <div className={`flex flex-col leading-none ${c ? "lg:hidden" : ""}`}>
-                <img src={logoText} alt="Mithara" className="h-4 w-auto object-contain" />
-                <span className="mt-1.5 text-xs font-medium text-white/60">
+          <div className="relative flex h-20 items-center justify-between overflow-hidden px-[1.375rem]">
+            <div className="flex items-center gap-2.5">
+              {/* The still box is what the pointer touches, so the spinning symbol never flickers at its corners. */}
+              <span className="adm-logo-hit inline-flex h-8 w-8 shrink-0">
+                <img src={logoIcon} alt="" className="adm-logo h-full w-full object-contain" />
+              </span>
+              <div className={`flex flex-col leading-none transition-opacity duration-200 motion-reduce:transition-none ${c ? "lg:opacity-0" : ""}`}>
+                <img src={logoText} alt="Mithara" className="h-[13px] w-auto object-contain" />
+                <span className="mt-1 text-[11px] font-medium text-white/60">
                   Admin
                 </span>
               </div>
@@ -561,142 +433,91 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           <nav className="adm-nav-scroll relative flex-1 space-y-6 overflow-x-hidden overflow-y-auto px-3 py-4">
             {navGroups.map((group) => (
               <div key={group.title}>
-                <p
-                  className={`mb-2 px-3 text-xs font-medium text-white/55 ${
-                    c ? "lg:hidden" : ""
-                  }`}
-                >
-                  {group.title}
-                </p>
-                {c && <div className="mx-3 mb-3 hidden h-px bg-white/10 lg:block" aria-hidden />}
+                {/* Same height in both states, so nothing below it moves while the sidebar opens or closes. */}
+                <div className="relative mb-2 h-4 px-3">
+                  <p
+                    className={`truncate text-xs leading-4 font-medium text-white/55 transition-opacity duration-200 motion-reduce:transition-none ${
+                      c ? "lg:opacity-0" : ""
+                    }`}
+                  >
+                    {group.title}
+                  </p>
+                  <div
+                    className={`absolute inset-x-3 top-1/2 hidden h-px bg-white/10 transition-opacity duration-200 motion-reduce:transition-none lg:block ${
+                      c ? "opacity-100" : "opacity-0"
+                    }`}
+                    aria-hidden
+                  />
+                </div>
                 <div className="space-y-1">
                   {group.items.map((item) => {
-                    const kids = item.children ?? [];
-                    const hasKids = kids.length > 1;
-                    const kidOnPage = (k: NavChild) => currentPath === k.href || currentPath.startsWith(k.href + "/");
-                    const ownPage = currentPath === item.href || currentPath.startsWith(item.href + "/");
-                    const open = hasKids && !!openMap[item.href];
-                    const defaultTab = kids.find((k) => k.isDefault)?.tab;
-                    const shownTab = currentTab ?? defaultTab;
-                    const kidActive = (k: NavChild) => kidOnPage(k) && (k.tab === undefined || k.tab === shownTab);
-                    const hasActiveKid = hasKids && kids.some(kidActive);
-                    // Own page without a highlighted sub-line (e.g. a single-line item), or a closed item that holds the open page.
-                    const highlight = (ownPage && !hasActiveKid) || (hasActiveKid && !open);
+                    const on = [item.href, ...(item.alsoActive ?? [])].some((h) => currentPath === h || currentPath.startsWith(h + "/"));
                     const Icon = item.icon;
-                    const subId = `nav-sub-${item.href.replace(/\W+/g, "-")}`;
-                    const countFor = (k: NavChild) =>
-                      k.count === "received"
+                    const n =
+                      item.badge === "received"
                         ? newOrdersCount
-                        : k.count === "ready"
-                          ? readyCount
-                          : k.count === "awaiting"
-                            ? awaitingCount
-                            : k.count === "d_coming"
-                              ? deliveryCounts.coming
-                              : k.count === "d_ready"
-                                ? deliveryCounts.ready
-                                : k.count === "d_road"
-                                  ? deliveryCounts.road
-                                  : k.count === "d_pickups"
-                                    ? deliveryCounts.pickups
-                                    : 0;
+                        : item.badge === "d_ready"
+                          ? deliveryReady
+                          : item.badge === "returns"
+                            ? returnsOpen
+                            : item.badge === "settle"
+                              ? ridersToSettle
+                              : 0;
+                    const badgeMeaning =
+                      item.badge === "received"
+                        ? "received"
+                        : item.badge === "d_ready"
+                          ? "ready to take"
+                          : item.badge === "settle"
+                            ? n === 1
+                              ? "rider to settle"
+                              : "riders to settle"
+                            : "need action";
                     return (
-                      <div key={item.href}>
-                        <div className="relative">
-                          <Link
-                            to={item.href}
-                            onClick={() => setMobileOpen(false)}
-                            title={c ? item.label : undefined}
-                            aria-label={item.label}
-                            className={`group relative flex items-center justify-between overflow-hidden rounded-xl py-2.5 pl-4 text-[15px] font-semibold transition-colors duration-200 ${
-                              hasKids ? "pr-11" : "pr-3"
-                            } ${
-                              highlight
-                                ? "bg-[#d39c54] text-[#1c1733]"
-                                : open || hasActiveKid
-                                  ? "text-white"
-                                  : "text-white/75 hover:bg-white/5 hover:text-white"
+                      <Link
+                        key={item.href}
+                        to={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        title={c ? (n > 0 ? `${item.label} (${n} ${badgeMeaning})` : item.label) : undefined}
+                        aria-label={n > 0 ? `${item.label}, ${n} ${badgeMeaning}` : item.label}
+                        aria-current={on ? "page" : undefined}
+                        className={`group relative flex items-center justify-between overflow-hidden rounded-xl py-2.5 pr-3 pl-4 text-[15px] font-semibold transition-colors duration-200 ${
+                          on ? "bg-[#d39c54] text-[#1c1733]" : "text-white/75 hover:bg-white/5 hover:text-white"
+                        }`}
+                      >
+                        <span className="flex items-center gap-3">
+                          <Icon
+                            className={`h-5 w-5 shrink-0 transition-colors duration-200 ${
+                              on ? "text-[#1c1733]" : "text-white/55 group-hover:text-[#ebb976]"
                             }`}
+                          />
+                          <span
+                            className={`whitespace-nowrap transition-opacity duration-200 motion-reduce:transition-none ${c ? "lg:opacity-0" : ""}`}
                           >
-                            <span className="flex items-center gap-3">
-                              <Icon
-                                className={`h-5 w-5 shrink-0 transition-colors duration-200 ${
-                                  highlight ? "text-[#1c1733]" : open || hasActiveKid ? "text-[#ebb976]" : "text-white/55 group-hover:text-[#ebb976]"
-                                }`}
-                              />
-                              <span className={`whitespace-nowrap ${c ? "lg:hidden" : ""}`}>{item.label}</span>
-                            </span>
-                            {/* No number on the Orders line itself: a bare number there does not say what it counts.
-                                The counts sit on the lines inside the menu (Received, Ready), and new orders also
-                                arrive as the pop-up with sound. */}
-                            {/* Narrow icon-only sidebar: no sub-menu there, so keep the dot. */}
-                            {item.href === "/admin/orders" && newOrdersCount > 0 && c && (
-                              <span className="absolute top-1.5 right-2 hidden h-2.5 w-2.5 rounded-full bg-[#d39c54] ring-2 ring-[#282345] lg:block" />
-                            )}
-                          </Link>
-
-                          {hasKids && (
-                            <button
-                              type="button"
-                              onClick={() => toggleOpen(item.href)}
-                              aria-label={`${open ? "Close" : "Open"} ${item.label} menu`}
-                              aria-expanded={open}
-                              aria-controls={subId}
-                              className={`absolute top-1/2 right-1.5 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
-                                highlight ? "text-[#1c1733]" : "text-white/55 hover:text-white"
-                              } ${
-                                c ? "lg:hidden" : ""
-                              }`}
-                            >
-                              <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
-                            </button>
-                          )}
-
-                        </div>
-
-                        {hasKids && (
-                          <div
-                            id={subId}
-                            inert={!open}
-                            className={`grid transition-[grid-template-rows] duration-200 ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"} ${
-                              c ? "lg:hidden" : ""
-                            }`}
+                            {item.label}
+                          </span>
+                        </span>
+                        {/* Small number: what is waiting. The pills on each page say what the number is made of. */}
+                        {n > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold transition-opacity duration-200 motion-reduce:transition-none ${
+                              c ? "lg:opacity-0" : ""
+                            } ${on ? "bg-[#1c1733] text-white" : item.badge === "d_ready" ? "bg-[#059669] text-white" : "bg-[#d39c54] text-[#1c1733]"}`}
                           >
-                            <div className="overflow-hidden">
-                              <div className="mt-1 mb-1 ml-[26px] space-y-0.5 border-l border-white/10 pl-2">
-                                {kids.map((k) => {
-                                  const n = countFor(k);
-                                  const on = kidActive(k);
-                                  if (k.hideIfEmpty && n === 0 && !on) return null;
-                                  return (
-                                    <Link
-                                      key={`${k.href}:${k.tab ?? ""}`}
-                                      to={k.href}
-                                      search={(k.tab ? { tab: k.tab } : undefined) as never}
-                                      onClick={() => setMobileOpen(false)}
-                                      aria-current={on ? "page" : undefined}
-                                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors duration-200 ${
-                                        on ? "bg-white/10 font-semibold text-white" : "text-white/65 hover:bg-white/5 hover:text-white"
-                                      }`}
-                                    >
-                                      <span className="truncate">{k.label}</span>
-                                      {k.count && n > 0 && (
-                                        <span
-                                          className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${
-                                            k.count === "ready" || k.count === "d_ready" ? "bg-[#059669] text-white" : "bg-[#d39c54] text-[#1c1733]"
-                                          }`}
-                                        >
-                                          {n}
-                                        </span>
-                                      )}
-                                    </Link>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          </div>
+                            {n}
+                          </span>
                         )}
-                      </div>
+                        {/* Narrow icon-only sidebar: a dot instead of the number. */}
+                        {n > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className={`absolute top-1.5 right-2 hidden h-2.5 w-2.5 rounded-full ring-2 ring-[#282345] transition-opacity duration-200 motion-reduce:transition-none lg:block ${
+                              c ? "opacity-100" : "opacity-0"
+                            } ${item.badge === "d_ready" ? "bg-[#059669]" : "bg-[#d39c54]"}`}
+                          />
+                        )}
+                      </Link>
                     );
                   })}
                 </div>
@@ -710,7 +531,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-gold text-sm font-bold text-[#1c1733]">
                 {initial}
               </div>
-              <div className={`min-w-0 flex-1 ${c ? "lg:hidden" : ""}`}>
+              <div className={`min-w-0 flex-1 ${c ? "lg:hidden" : "adm-fade-in"}`}>
                 <p className="truncate text-[13px] font-semibold text-white">
                   {shownName}
                 </p>
@@ -728,12 +549,13 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
         </aside>
 
-        {mobileOpen && (
-          <div
-            className="fixed inset-0 z-40 bg-[#1c1733]/50 lg:hidden"
-            onClick={() => setMobileOpen(false)}
-          />
-        )}
+        <div
+          aria-hidden
+          className={`fixed inset-0 z-40 bg-[#1c1733]/50 transition-opacity duration-300 motion-reduce:transition-none lg:hidden ${
+            mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
+          onClick={() => setMobileOpen(false)}
+        />
 
         {/* Content */}
         <div className="flex min-w-0 flex-1 flex-col">

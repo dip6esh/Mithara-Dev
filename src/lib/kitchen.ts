@@ -78,6 +78,18 @@ export const isMissingKitchenColumn = (err: unknown) => {
 export const isReadyForDispatch = (o: Pick<Order, "status" | "kitchen_status">) =>
   o.status === "new" && o.kitchen_status === "ready";
 
+/**
+ * A home delivery that a delivery person has taken and is now carrying (not yet marked delivered).
+ * Same meaning as the Deliveries page's "On the road" list. The kitchen status stays "ready" until delivery, so this
+ * is the only place that says "it has left": every screen uses it so they cannot disagree.
+ */
+export const isOnTheRoad = (o: Pick<Order, "status" | "kitchen_status" | "delivery_type" | "out_for_delivery_by">) =>
+  isReadyForDispatch(o) && o.delivery_type === "delivery" && !!o.out_for_delivery_by;
+
+/** Ready and still waiting to leave: a pickup waiting for the customer, or a delivery waiting for someone to take it. */
+export const isWaitingToLeave = (o: Pick<Order, "status" | "kitchen_status" | "delivery_type" | "out_for_delivery_by">) =>
+  isReadyForDispatch(o) && !isOnTheRoad(o);
+
 /** The only moment an order may be handed over: still open and marked ready by the kitchen. */
 export const canHandOver = (o: Pick<Order, "status" | "kitchen_status">) => isReadyForDispatch(o);
 
@@ -90,8 +102,8 @@ export const DELIVERY_ONLY_MESSAGE =
 export const NOT_READY_MESSAGE = "The kitchen has not marked this order ready yet, so it cannot be completed yet.";
 
 /** Wording shared by the kitchen board and the Orders list. */
-export const readyLabel = (o: Pick<Order, "delivery_type">) =>
-  o.delivery_type === "pickup" ? "Ready for pickup" : "Ready for delivery";
+export const readyLabel = (o: Pick<Order, "delivery_type"> & Partial<Pick<Order, "out_for_delivery_by">>) =>
+  o.delivery_type === "pickup" ? "Ready for pickup" : o.out_for_delivery_by ? "On the road" : "Ready for delivery";
 
 /**
  * Item-by-item progress. Orders with more than one item get a checklist: each item is ticked off as it is

@@ -27,9 +27,10 @@ import { PayRefundDialog } from "../../components/admin/ReturnCaseDialog";
 import { ExchangeFinishDialog } from "../../components/admin/ExchangeFinishDialog";
 import { ReceiveAtStoreDialog } from "../../components/admin/ReceiveAtStoreDialog";
 import { ReturnProgress } from "../../components/admin/ReturnProgress";
+import { TabPills } from "../../components/admin/TabPills";
 
 export const Route = createFileRoute("/admin/returns")({
-  // ?tab=... picks the list; the sidebar (Returns ▸ Pending / Closed / ...) links here.
+  // ?tab=... picks the list; the pills at the top of this page (Pending / Completed / ...) link here.
   validateSearch: (search: Record<string, unknown>): { tab?: Tab } => ({
     tab: (["action", "completed", "cancelled", "all"] as const).includes(search.tab as Tab)
       ? (search.tab as Tab)
@@ -130,7 +131,7 @@ function ReturnsPage() {
 
   const tabs: Array<{ id: Tab; label: string; n: number }> = [
     { id: "action", label: "Pending", n: counts.action },
-    { id: "completed", label: "Closed", n: counts.completed },
+    { id: "completed", label: "Completed", n: counts.completed },
     { id: "cancelled", label: "Cancelled", n: counts.cancelled },
     { id: "all", label: "All", n: counts.all },
   ];
@@ -169,16 +170,13 @@ function ReturnsPage() {
         </div>
       )}
 
-      {/* Which list is showing. It is picked from the sidebar: Returns ▸ Pending / Closed / Cancelled ... */}
-      {(() => {
-        const cur = tabs.find((t) => t.id === tab) ?? tabs[0];
-        return (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
-            <h2 className="font-serif text-lg font-semibold text-foreground">{cur.label}</h2>
-            <StatusChip>{cur.n}</StatusChip>
-          </div>
-        );
-      })()}
+      {/* Which list is showing: the same pills as Orders and Deliveries, with live counts. */}
+      <TabPills
+        to="/admin/returns"
+        label="Return lists"
+        active={tab}
+        tabs={tabs.map((t) => ({ value: t.id, label: t.label, count: t.n, readyTone: false }))}
+      />
 
       {loading && cases.length === 0 ? (
         <EmptyState>{LOADING_TEXT}</EmptyState>

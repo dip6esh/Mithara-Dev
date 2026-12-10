@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { useReturnsRealtime } from "../../hooks/useAdminOrders";
 import { CASH_ACCOUNTS_CACHE_KEY, CASH_HISTORY_CACHE_KEY, RETURN_BALANCES_CACHE_KEY, RETURN_HISTORY_CACHE_KEY, useCachedState } from "../../lib/adminCache";
-import { fetchCashSettlements, fetchRiderAccounts, type CashSettlementRow, type RiderAccount } from "../../lib/cashSettlement";
+import { fetchCashSettlements, fetchRiderAccounts, ridersHoldingMoney, type CashSettlementRow, type RiderAccount } from "../../lib/cashSettlement";
+import { PaymentsTabs } from "../../components/admin/PaymentsTabs";
 import { CashSettleSection } from "../../components/admin/CashSettleSection";
 import { EmptyState, PageHeader, RefreshButton, btn } from "../../components/admin/ui";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
@@ -13,7 +14,7 @@ import { formatINR } from "../../lib/enquiry";
 import { fetchDeliveryBalances, settleDeliveryRefunds, type DeliveryBalance } from "../../lib/returns";
 
 /**
- * Settle-up: the cash riders collected on delivery and the refunds they paid out of pocket, counted against
+ * Payments ▸ Rider cash (the Settle-up page): the cash riders collected on delivery and the refunds they paid out of pocket, counted against
  * what the shop owes them. It used to be a tab inside Returns; it sits with Deliveries now because it is about riders.
  * Open to the Owner, Manager and Counter (not to delivery staff).
  */
@@ -89,9 +90,11 @@ function SettleUpPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Settle-up" subtitle="Cash riders collected on delivery and refunds they paid, counted against what the shop owes them.">
+      <PageHeader title="Payments" subtitle="Cash riders collected on delivery and refunds they paid, counted against what the shop owes them.">
         <RefreshButton onClick={() => void refresh()} loading={loading} />
       </PageHeader>
+
+      <PaymentsTabs active="rider-cash" riders={accounts ? ridersHoldingMoney(accounts).length : undefined} />
 
       {accounts ? (
         <CashSettleSection accounts={accounts} history={cashHistory} onChanged={loadBalances} />

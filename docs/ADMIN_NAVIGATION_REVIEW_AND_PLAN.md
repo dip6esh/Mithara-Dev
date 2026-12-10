@@ -1,5 +1,7 @@
 # Mithara admin: navigation review and development plan
 
+> Update: the sidebar sub-menus were removed and the order cycle is planned in `ORDER_LIFECYCLE_AND_SIDEBAR_PLAN.md` (Step 1 built, Steps 2 and 3 planned).
+
 Product notes from December 9, 2026, based on project version 92
 
 ## Purpose

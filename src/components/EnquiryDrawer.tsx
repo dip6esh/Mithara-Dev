@@ -28,6 +28,7 @@ import {
 } from "./ui/sheet";
 import { useEnquiry } from "./EnquiryProvider";
 import { QtyStepper } from "./QtyStepper";
+import { getStockLeft } from "../lib/stockLimits";
 import {
   MAX_ITEM_NOTE,
   MAX_NOTES,
@@ -278,7 +279,9 @@ function SummaryCard({
 }
 
 function LineRow({ line }: { line: EnquiryLine }) {
-  const { setQty, setNote, removeLine, storeClosed } = useEnquiry();
+  const { setQty, setNote, removeLine, storeClosed, getMaxQty, notifyStockLimit } = useEnquiry();
+  const left = getStockLeft(line.name);
+  const maxQty = getMaxQty(line.key, line.name);
   const [noteOpen, setNoteOpen] = React.useState(line.note.trim() !== "");
   const label = line.variant ? `${line.name}, ${line.variant}` : line.name;
   const meta = [line.category, line.variant].filter(Boolean).join(" · ");
@@ -303,11 +306,24 @@ function LineRow({ line }: { line: EnquiryLine }) {
         </div>
       </div>
 
+      {left !== null && left <= 0 && (
+        <p role="alert" className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-foreground">
+          Sold out for today. Please remove this item to continue.
+        </p>
+      )}
+      {left !== null && left > 0 && (left <= 10 || line.qty >= maxQty) && (
+        <p className="mt-2 text-xs font-medium text-accent">
+          {line.qty >= maxQty ? `That is all we have today: ${left} available.` : `Only ${left} left today.`}
+        </p>
+      )}
+
       <div className="mt-3 flex items-center justify-between gap-2">
         <QtyStepper
           value={line.qty}
           label={label}
           blockIncrease={storeClosed}
+          max={maxQty}
+          onLimit={() => notifyStockLimit(line.name)}
           onChange={(n) => setQty(line.key, n)}
         />
         <div className="flex items-center">
@@ -357,6 +373,11 @@ export function EnquiryDrawer() {
   const router = useRouter();
   const { user } = useAuth();
   const { open, setOpen, lines, totalQty, estimate, clearAll } = useEnquiry();
+  // An item that sold out while it sat in the cart: the order cannot go through until it is removed.
+  const hasSoldOutLine = lines.some((l) => {
+    const left = getStockLeft(l.name);
+    return left !== null && left <= 0;
+  });
 
   const [step, setStep] = React.useState<Step>("cart");
   const [confirmClear, setConfirmClear] = React.useState(false);
@@ -1191,7 +1212,7 @@ export function EnquiryDrawer() {
               <button
                 type="button"
                 onClick={handlePay}
-                disabled={paying || !!payUnavailable || store.closed}
+                disabled={paying || !!payUnavailable || store.closed || hasSoldOutLine}
                 className={primaryButton}
               >
                 {paying ? (

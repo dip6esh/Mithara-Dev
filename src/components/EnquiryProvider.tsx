@@ -13,6 +13,7 @@ import {
   type EnquiryLine,
 } from "../lib/enquiry";
 import { isStoreClosed, useStoreSettings } from "../lib/settings";
+import { getStockLeft, useStockVersion } from "../lib/stockLimits";
 import { toast } from "sonner";
 
 type AddInput = {
@@ -40,6 +41,10 @@ type EnquiryContextValue = {
   setOpen: (open: boolean) => void;
 
   getQty: (key: string) => number;
+  /** Most of this line the customer can have: today's stock for the item, less what its other pack sizes already take. */
+  getMaxQty: (key: string, name: string) => number;
+  /** Tells the customer why they cannot add more of this item. */
+  notifyStockLimit: (name: string) => void;
   addLine: (input: AddInput) => void;
   setQty: (key: string, qty: number) => void;
   setNote: (key: string, note: string) => void;
@@ -114,12 +119,70 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
   const linesRef = React.useRef(lines);
   linesRef.current = lines;
 
+  // Today's stock can change while the page is open (the menu refreshes by itself), so cart limits follow it.
+  const stockVersion = useStockVersion();
+
+  /** Most of line `key` allowed by today's stock. Pack sizes of one item share one stock, so they are added together. */
+  const capFor = React.useCallback((list: EnquiryLine[], name: string, key: string): number => {
+    const left = getStockLeft(name);
+    if (left === null) return MAX_QTY;
+    const others = list.filter((l) => l.name === name && l.key !== key).reduce((sum, l) => sum + l.qty, 0);
+    return Math.max(0, Math.min(MAX_QTY, left - others));
+  }, []);
+
+  const notifyStockLimit = React.useCallback(
+    (name: string) => {
+      const left = getStockLeft(name);
+      const msg = left !== null && left > 0 ? `Only ${left} of ${name} available today.` : `${name} is sold out for today.`;
+      toast.error(msg, { id: `stock-${name}` });
+      announce(msg);
+    },
+    [announce],
+  );
+
+  // A cart saved earlier (or stock that just dropped) can hold more than is left. Trim it to what is available and say
+  // so, instead of letting the customer find out when they place the order. Items that are fully sold out are not
+  // removed here (the cart marks them), so a late-loading or stale number can never empty a cart by itself.
+  React.useEffect(() => {
+    if (!hydrated) return;
+    const list = linesRef.current;
+    const names = Array.from(new Set(list.map((l) => l.name)));
+    let next = list;
+    const told: string[] = [];
+    for (const name of names) {
+      const left = getStockLeft(name);
+      if (left === null || left <= 0) continue;
+      let excess = next.filter((l) => l.name === name).reduce((sum, l) => sum + l.qty, 0) - left;
+      if (excess <= 0) continue;
+      told.push(`${name} (${left} left)`);
+      // Take the excess off the most recently added pack sizes first.
+      const reduced = [...next].reverse().map((l) => {
+        if (l.name !== name || excess <= 0) return l;
+        const cut = Math.min(excess, l.qty);
+        excess -= cut;
+        return { ...l, qty: l.qty - cut };
+      });
+      next = reduced.reverse().filter((l) => l.qty > 0);
+    }
+    if (told.length > 0) {
+      setLines(next);
+      toast.info(`Your cart was updated to match today's stock: ${told.join(", ")}.`, { id: "stock-trim" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, stockVersion]);
+
   const addLine = React.useCallback(
     (input: AddInput) => {
       if (refuseIfClosed()) return;
       const key = makeKey(input.category, input.name, input.variantId);
       const current = linesRef.current;
       const existing = current.find((l) => l.key === key);
+
+      // Stock: never let the cart hold more than is available today.
+      if (capFor(current, input.name, key) < (existing?.qty ?? 0) + 1) {
+        notifyStockLimit(input.name);
+        return;
+      }
 
       if (!existing && current.length >= MAX_LINES) {
         announce("Your enquiry list is full. Please send it first or remove an item.");
@@ -128,10 +191,11 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
 
       setLines((prev) => {
         const found = prev.find((l) => l.key === key);
+        const cap = capFor(prev, input.name, key);
         if (found) {
-          return prev.map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, l.qty + 1) } : l));
+          return prev.map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, cap, l.qty + 1) } : l));
         }
-        if (prev.length >= MAX_LINES) return prev;
+        if (prev.length >= MAX_LINES || cap < 1) return prev;
         return [
           ...prev,
           {
@@ -153,7 +217,7 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
           : `Added ${input.name} to your enquiry list`,
       );
     },
-    [announce, refuseIfClosed],
+    [announce, refuseIfClosed, capFor, notifyStockLimit],
   );
 
   const setQty = React.useCallback(
@@ -161,13 +225,21 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
       // While closed the customer may still lower quantities or remove items, but not add more.
       const existing = linesRef.current.find((l) => l.key === key);
       if (existing && qty > existing.qty && refuseIfClosed()) return;
-      setLines((prev) =>
-        qty < 1
-          ? prev.filter((l) => l.key !== key)
-          : prev.map((l) => (l.key === key ? { ...l, qty: clampQty(qty) } : l)),
-      );
+      // The line may have been added a moment ago and not be in the list yet, so the name can come from the key.
+      const name = existing?.name ?? key.split("|")[1] ?? "";
+      if (qty > (existing?.qty ?? 0) && capFor(linesRef.current, name, key) < qty) notifyStockLimit(name);
+      setLines((prev) => {
+        if (qty < 1) return prev.filter((l) => l.key !== key);
+        const cap = capFor(prev, name, key);
+        return prev.map((l) => {
+          if (l.key !== key) return l;
+          const target = clampQty(qty);
+          // Going up stops at today's stock; going down is always allowed, even if the stock has dropped below the line.
+          return { ...l, qty: target > l.qty ? Math.min(target, Math.max(l.qty, cap)) : target };
+        });
+      });
     },
-    [refuseIfClosed],
+    [refuseIfClosed, capFor, notifyStockLimit],
   );
 
   const setNote = React.useCallback((key: string, note: string) => {
@@ -206,6 +278,8 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
       open,
       setOpen,
       getQty: (key) => qtyByKey.get(key) ?? 0,
+      getMaxQty: (key, name) => capFor(lines, name, key),
+      notifyStockLimit,
       addLine,
       setQty,
       setNote,
@@ -214,7 +288,7 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
       form,
       updateForm,
     };
-  }, [lines, hydrated, store.closed, store.reason, open, form, addLine, setQty, setNote, removeLine, clearAll, updateForm]);
+  }, [lines, hydrated, store.closed, store.reason, open, form, addLine, setQty, setNote, removeLine, clearAll, updateForm, capFor, notifyStockLimit, stockVersion]);
 
   return (
     <EnquiryContext.Provider value={value}>

@@ -51,6 +51,8 @@ export type Cancellation = {
   refund_notes: string | null;
   refund_paid_at: string | null;
   refund_paid_by_name: string | null;
+  /** Database update 039: the order had already been delivered / collected when it was cancelled. */
+  was_delivered?: boolean;
 };
 
 const COLUMNS =
@@ -61,14 +63,14 @@ const COLUMNS =
  * read alongside the orders so the table can show "Refund due" and the popup can show what happened.
  */
 export async function fetchCancellationMap(): Promise<Record<string, Cancellation>> {
-  const { data, error } = await supabase
-    .from("order_cancellations")
-    .select(COLUMNS)
-    .order("cancelled_at", { ascending: false })
-    .limit(300);
+  const read = (cols: string) =>
+    supabase.from("order_cancellations").select(cols).order("cancelled_at", { ascending: false }).limit(300);
+  // Ask for the newest column first; if update 039 has not been run yet, fall back to the older list.
+  let { data, error } = await read(`${COLUMNS}, was_delivered`);
+  if (error) ({ data, error } = await read(COLUMNS));
   if (error) throw error;
   const map: Record<string, Cancellation> = {};
-  for (const r of (data ?? []) as Cancellation[]) map[r.order_id] = r;
+  for (const r of (data ?? []) as unknown as Cancellation[]) map[r.order_id] = r;
   return map;
 }
 

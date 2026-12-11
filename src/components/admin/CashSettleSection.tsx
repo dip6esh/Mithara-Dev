@@ -126,7 +126,19 @@ export function CashSettleSection({
   );
 }
 
-function SettleDialog({ account, onClose, onDone }: { account: RiderAccount; onClose: () => void; onDone: () => void | Promise<void> }) {
+/** The one settle-up step. Used by the Payments page and by the order window, so both follow exactly the same rules. */
+export function SettleDialog({
+  account,
+  onClose,
+  onDone,
+  highlightOrderId,
+}: {
+  account: RiderAccount;
+  onClose: () => void;
+  onDone: () => void | Promise<void>;
+  /** The order the person came from, marked in the list so it is clear this settles the rider's WHOLE account. */
+  highlightOrderId?: string;
+}) {
   const expected = round2(account.net_to_hand_in);
   const payingRider = expected < 0;
   const [amount, setAmount] = useState(String(Math.abs(expected)));
@@ -183,6 +195,9 @@ function SettleDialog({ account, onClose, onDone }: { account: RiderAccount; onC
                 <div key={o.order_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                   <span className="text-foreground">
                     #{o.order_number} <span className="text-xs text-muted-foreground">· {COLLECTED_INTO_LABEL[o.collected_into]}</span>
+                    {highlightOrderId === o.order_id && (
+                      <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-foreground">this order</span>
+                    )}
                   </span>
                   <span className="font-medium tabular-nums text-foreground">{formatINR(o.amount_inr)}</span>
                 </div>

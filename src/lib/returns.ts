@@ -611,6 +611,8 @@ export type OrderReturnSummary = {
   exchangeDone: boolean;
   /** An old item still has to be collected from the customer. */
   pickupPending: boolean;
+  /** An old item has been collected but not yet received at the store. */
+  awaitingStore?: boolean;
   /** Number of non-cancelled cases. */
   cases: number;
 };
@@ -622,13 +624,14 @@ type SummaryRow = {
   resolution?: ReturnResolution | null;
   pickup_required?: boolean | null;
   pickup_status?: PickupStatus | null;
+  received_at_store_at?: string | null;
 };
 
 /** One light query for every order's return state. Empty when returns are not set up or this role cannot see them. */
 export async function fetchReturnSummaries(): Promise<Record<string, OrderReturnSummary>> {
   let res = await supabase
     .from("order_returns")
-    .select("order_id, status, amount_inr, resolution, pickup_required, pickup_status")
+    .select("order_id, status, amount_inr, resolution, pickup_required, pickup_status, received_at_store_at")
     .neq("status", "cancelled")
     .order("created_at", { ascending: false })
     .limit(2000);
@@ -675,6 +678,7 @@ export async function fetchReturnSummaries(): Promise<Record<string, OrderReturn
       s.refundPendingInr += amount;
     }
     if (r.pickup_required && r.pickup_status === "pending") s.pickupPending = true;
+    if (r.pickup_required && r.pickup_status === "picked_up" && !r.received_at_store_at) s.awaitingStore = true;
   }
   return out;
 }
@@ -689,6 +693,7 @@ export type ReturnBadge = { label: string; tone: "good" | "warn" | "info" };
 export function returnBadgesOf(s: OrderReturnSummary | undefined): ReturnBadge[] {
   if (!s || s.cases === 0) return [];
   const out: ReturnBadge[] = [];
+  if (s.awaitingStore) out.push({ label: "Receive at store", tone: "warn" });
   if (s.replacementPending) out.push({ label: "Replacement pending", tone: "warn" });
   if (s.replacementDone) out.push({ label: "Replaced", tone: "info" });
   if (s.exchangePending) out.push({ label: "Exchange pending", tone: "warn" });
@@ -739,11 +744,11 @@ const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
  * Returns null when nothing money-related happened, so the normal order labels are used untouched.
  * A return never changes the fact that the order was handed over and paid; it changes how the order is described:
  *   fully refunded  ->  "Returned · refunded"  /  "Refunded ₹X"      (paid ₹X, now ₹0)
- *   part refunded   ->  "Completed · part returned" / "Paid · ₹Y refunded"  (net ₹Z)
+ *   part refunded   ->  "Delivered · part returned" / "Paid · ₹Y refunded"  (net ₹Z)
  *   refund recorded ->  "Return in progress" / "Paid · refund due ₹Y"
  */
 export function returnOutcomeOf(
-  order: Pick<Order, "status" | "payment_status" | "total_inr">,
+  order: Pick<Order, "status" | "payment_status" | "total_inr"> & Partial<Pick<Order, "delivery_type">>,
   s: OrderReturnSummary | undefined,
 ): ReturnOutcome | null {
   if (!s || s.cases === 0 || order.status !== "completed" || order.payment_status !== "paid") return null;
@@ -767,7 +772,7 @@ export function returnOutcomeOf(
   if (returned > 0) {
     const more = due > 0 ? ` · ${inr(due)} refund due` : "";
     const what = refunded > 0 && credit <= 0 ? `${inr(refunded)} refunded` : refunded <= 0 ? `${inr(credit)} exchanged` : `${inr(returned)} returned`;
-    return { ...base, tone: "partial", statusLabel: "Completed · part returned", paymentLabel: `Paid · ${what}`, paymentDetail: `Now ${inr(net)}${more}` };
+    return { ...base, tone: "partial", statusLabel: `${order.delivery_type === "pickup" ? "Collected" : "Delivered"} · part returned`, paymentLabel: `Paid · ${what}`, paymentDetail: `Now ${inr(net)}${more}` };
   }
   // Only a pending refund so far: nothing has gone back yet.
   return { ...base, tone: "due", statusLabel: "Return in progress", paymentLabel: `Paid · ${inr(due)} refund due`, paymentDetail: "Return recorded, not refunded yet" };
@@ -784,6 +789,11 @@ export function outcomeSentence(o: ReturnOutcome, total: number): string {
 
 export type ReturnStep = { label: string; done: boolean; at?: string | null; who?: string | null };
 
+/** A return whose old item the rider has collected but the store has not yet confirmed back. The step that was easy to lose. */
+export const awaitingStoreReceipt = (
+  c: Pick<ReturnCase, "pickup_required" | "status" | "pickup_status" | "received_at_store_at">,
+) => !!c.pickup_required && c.status !== "cancelled" && c.pickup_status === "picked_up" && !c.received_at_store_at;
+
 /** The stages a return goes through, in order, so it can never be mistaken for the order's own progress. */
 export function returnStepsOf(c: ReturnCase): ReturnStep[] {
   const steps: ReturnStep[] = [{ label: "Return recorded", done: true, at: c.created_at, who: c.created_by_name }];
@@ -797,4 +807,28 @@ export function returnStepsOf(c: ReturnCase): ReturnStep[] {
   else if (c.resolution === "exchange") steps.push({ label: "Exchange settled", done, at: c.completed_at, who: c.exchange_settled_by_name });
   else steps.push({ label: "Refund paid", done, at: refund?.paid_at ?? c.completed_at, who: refund?.paid_by_name });
   return steps;
+}
+
+
+/**
+ * The one line that says what happened to an order that was already delivered / collected, for the Orders table and
+ * the order window. Money first (returned / part returned / refund due), then swaps with no money (replacement,
+ * exchange), then a pickup still to do. Null = nothing happened after delivery, so the normal status shows.
+ * `fromMoney` = the line already says the money part, so the small badges under it are not needed.
+ */
+export function afterSaleStatusOf(
+  order: Pick<Order, "status" | "payment_status" | "total_inr"> & Partial<Pick<Order, "delivery_type">>,
+  s: OrderReturnSummary | undefined,
+): { label: string; className: string; fromMoney: boolean } | null {
+  if (!s || s.cases === 0 || order.status !== "completed") return null;
+  const o = returnOutcomeOf(order, s);
+  if (o) return { label: o.statusLabel, className: OUTCOME_CLASS[o.tone], fromMoney: true };
+  const word = order.delivery_type === "pickup" ? "Collected" : "Delivered";
+  if (s.awaitingStore) return { label: `${word} · item to receive at store`, className: TONE.warn, fromMoney: false };
+  if (s.replacementPending) return { label: `${word} · replacement pending`, className: TONE.warn, fromMoney: false };
+  if (s.exchangePending) return { label: `${word} · exchange pending`, className: TONE.warn, fromMoney: false };
+  if (s.pickupPending) return { label: `${word} · return pickup pending`, className: TONE.warn, fromMoney: false };
+  if (s.replacementDone) return { label: `${word} · replaced`, className: TONE.info, fromMoney: false };
+  if (s.exchangeDone) return { label: `${word} · exchanged`, className: TONE.info, fromMoney: false };
+  return null;
 }

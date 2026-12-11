@@ -12,6 +12,7 @@ import {
   PAID_FROM_LABEL,
   REASON_LABEL,
   REFUND_TONE_CLASS,
+  awaitingStoreReceipt,
   caseStatusLabel,
   cancelReturnCase,
   fetchReturnCases,
@@ -32,7 +33,7 @@ import { TabPills } from "../../components/admin/TabPills";
 export const Route = createFileRoute("/admin/returns")({
   // ?tab=... picks the list; the pills at the top of this page (Pending / Completed / ...) link here.
   validateSearch: (search: Record<string, unknown>): { tab?: Tab } => ({
-    tab: (["action", "completed", "cancelled", "all"] as const).includes(search.tab as Tab)
+    tab: (["action", "receive", "completed", "cancelled", "all"] as const).includes(search.tab as Tab)
       ? (search.tab as Tab)
       : undefined,
   }),
@@ -40,7 +41,7 @@ export const Route = createFileRoute("/admin/returns")({
   component: ReturnsPage,
 });
 
-type Tab = "action" | "completed" | "cancelled" | "all";
+type Tab = "action" | "receive" | "completed" | "cancelled" | "all";
 
 const fmtDateTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : "—";
@@ -98,19 +99,22 @@ function ReturnsPage() {
     let action = 0;
     let completed = 0;
     let cancelled = 0;
+    let receive = 0;
     let refundsOwed = 0;
     for (const r of cases) {
       if (needsAction(r)) action += 1;
+      if (awaitingStoreReceipt(r)) receive += 1;
       if (r.status === "completed") completed += 1;
       if (r.status === "cancelled") cancelled += 1;
       if (r.status === "pending_refund") refundsOwed += Number(r.amount_inr);
     }
-    return { action, completed, cancelled, all: cases.length, refundsOwed };
+    return { action, receive, completed, cancelled, all: cases.length, refundsOwed };
   }, [cases]);
 
   const shown = useMemo(() => {
     if (tab === "all") return cases;
     if (tab === "action") return cases.filter(needsAction);
+    if (tab === "receive") return cases.filter(awaitingStoreReceipt);
     return cases.filter((c) => c.status === tab);
   }, [cases, tab]);
 
@@ -131,6 +135,7 @@ function ReturnsPage() {
 
   const tabs: Array<{ id: Tab; label: string; n: number }> = [
     { id: "action", label: "Pending", n: counts.action },
+    { id: "receive", label: "To receive", n: counts.receive },
     { id: "completed", label: "Completed", n: counts.completed },
     { id: "cancelled", label: "Cancelled", n: counts.cancelled },
     { id: "all", label: "All", n: counts.all },
@@ -175,14 +180,18 @@ function ReturnsPage() {
         to="/admin/returns"
         label="Return lists"
         active={tab}
-        tabs={tabs.map((t) => ({ value: t.id, label: t.label, count: t.n, readyTone: false }))}
+        tabs={tabs.map((t) => ({ value: t.id, label: t.label, count: t.n, alertTone: t.id === "receive" }))}
       />
 
       {loading && cases.length === 0 ? (
         <EmptyState>{LOADING_TEXT}</EmptyState>
       ) : shown.length === 0 ? (
         <EmptyState>
-          {tab === "action" ? "Nothing needs action. To start a return, open an order in Orders." : "Nothing here yet"}
+          {tab === "action"
+            ? "Nothing needs action. To start a return, open an order in Orders."
+            : tab === "receive"
+              ? "No collected items are waiting at the door. When a rider collects an item, it shows here until the store confirms it arrived."
+              : "Nothing here yet"}
         </EmptyState>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -305,12 +314,9 @@ function ReturnsPage() {
                 {c.status === "cancelled" && <p className="mt-1 text-xs text-muted-foreground">Cancelled {fmtDateTime(c.cancelled_at)}</p>}
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {c.pickup_required && c.status !== "cancelled" && c.pickup_status === "picked_up" && !c.received_at_store_at && (
-                    <button
-                      onClick={() => setReceiving(c)}
-                      className={btn.secondary}
-                    >
-                      Item received at store
+                  {awaitingStoreReceipt(c) && (
+                    <button onClick={() => setReceiving(c)} className={`${btn.primary} inline-flex items-center gap-1.5`}>
+                      <PackageCheck className="h-4 w-4" aria-hidden="true" /> Item received at store
                     </button>
                   )}
                   {c.status === "pending_exchange" && c.exchange?.delivery_type === "delivery" ? (

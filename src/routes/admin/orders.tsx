@@ -36,6 +36,9 @@ import { toast } from "sonner";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 import { TabPills } from "../../components/admin/TabPills";
+import { Tip } from "../../components/admin/Tip";
+import { fetchRiderAccounts, fetchRiderHeldMap, type RiderAccount } from "../../lib/cashSettlement";
+import { SettleDialog } from "../../components/admin/CashSettleSection";
 import { OrderProgress } from "../../components/admin/OrderProgress";
 import { describeAction, type PendingAction } from "../../lib/orderActions";
 import {
@@ -57,6 +60,7 @@ import {
   fetchExchangeCaseForOrder,
   fetchReturnSummaries,
   outcomeSentence,
+  afterSaleStatusOf,
   returnBadgesOf,
   returnOutcomeOf,
   type OrderReturnSummary,
@@ -182,6 +186,26 @@ function foodStatusOf(o: Order, now: number): { label: string; className: string
   };
 }
 
+/**
+ * The headline word for an order in the table and the order window. Same as the food status, except when the order
+ * was already delivered and then returned, replaced, exchanged or cancelled: then it says so ("Delivered · replaced",
+ * "Returned · refunded", "Cancelled after delivery"), so a delivered order never looks like a clean one.
+ */
+function headlineStatusOf(
+  o: Order,
+  now: number,
+  summary: OrderReturnSummary | undefined,
+  cancel: Cancellation | undefined,
+): { label: string; className: string; fromMoney: boolean } {
+  const food = foodStatusOf(o, now);
+  if (o.status === "cancelled" && cancel?.was_delivered) {
+    return { label: "Cancelled after delivery", className: food.className, fromMoney: false };
+  }
+  const after = afterSaleStatusOf(o, summary);
+  if (after) return after;
+  return { ...food, fromMoney: false };
+}
+
 /** The kitchen's preparation timing as one or two short lines (empty when nothing applies). */
 function prepTimingOf(o: Order, now: number): TimingLine[] {
   if (o.status === "completed") {
@@ -211,18 +235,17 @@ function prepTimingOf(o: Order, now: number): TimingLine[] {
   return [];
 }
 
-/** "Prep time" column: when the food will be (or was) ready, and how late it is. */
+/** "Prep time" column, ONE line: "12 min left", "Late 5 min", "Ready since 3:10". The exact times are in the hover text. */
 function PrepTimeCell({ order, now }: { order: Order; now: number }) {
   const lines = prepTimingOf(order, now);
   if (lines.length === 0) return <span className="text-neutral-600">—</span>;
+  const last = lines[lines.length - 1];
+  const text = last.tone === "late" ? last.text.replace("Delayed by", "Late") : last.text;
+  const tone = last.tone === "muted" && lines.length > 1 ? "warn" : last.tone;
   return (
-    <div className="space-y-0.5">
-      {lines.map((l) => (
-        <div key={l.text} className={`text-xs ${TIMING_CLASS[l.tone]}`}>
-          {l.text}
-        </div>
-      ))}
-    </div>
+    <Tip text={lines.map((l) => l.text).join(" · ")} className={`text-xs font-medium ${TIMING_CLASS[tone]}`}>
+      {text}
+    </Tip>
   );
 }
 
@@ -233,40 +256,33 @@ function FulfilmentCell({ order }: { order: Order }) {
   const place = isDelivery ? [a?.area || a?.city, a?.pincode].filter(Boolean).join(" · ") : "";
   const rider = order.out_for_delivery_by_name;
   const live = order.status === "new";
+  // ONE line in the table; everything else is in the hover text and the order window.
+  const hover = [
+    place,
+    order.needed_by && order.status !== "completed" && order.status !== "cancelled" ? `Needed by ${fmtClock(order.needed_by)}` : "",
+    order.status === "completed" && order.delivered_at ? `${completedLabel(order.delivery_type)} ${fmtClock(order.delivered_at)}` : "",
+    isDelivery && rider && order.status !== "cancelled"
+      ? order.status === "completed"
+        ? `Delivered by ${rider}`
+        : `${rider}${order.out_for_delivery_at ? ` on the road since ${fmtClock(order.out_for_delivery_at)}` : " on the road"}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <div className="space-y-0.5">
-      <div className="flex items-center gap-1.5 text-neutral-200">
-        {isDelivery ? (
-          <Truck className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
-        ) : (
-          <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
-        )}
-        <span className="font-medium capitalize">{order.delivery_type}</span>
-      </div>
-      {order.needed_by && order.status !== "completed" && order.status !== "cancelled" && (
-        <div className="text-[11px] font-semibold text-foreground">Needed by {fmtClock(order.needed_by)}</div>
+    <Tip text={hover} className="flex items-center gap-1.5 text-neutral-200">
+      {isDelivery ? (
+        <Truck className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
+      ) : (
+        <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
       )}
-      {place && (
-        <div className="flex items-center gap-1 text-[11px] text-neutral-400" title={place}>
-          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span className="truncate">{place}</span>
-        </div>
-      )}
-      {order.status === "completed" && order.delivered_at && (
-        <div className="text-[11px] text-neutral-400">{completedLabel(order.delivery_type)} {fmtClock(order.delivered_at)}</div>
-      )}
-      {isDelivery && rider && order.status !== "cancelled" && (
-        <div className="text-[11px] text-neutral-300">
-          {order.status === "completed"
-            ? `Delivered by ${rider}`
-            : `${rider}${order.out_for_delivery_at ? ` · on the road since ${fmtClock(order.out_for_delivery_at)}` : " · on the road"}`}
-        </div>
-      )}
+      <span className="font-medium capitalize">{order.delivery_type}</span>
+      {isDelivery && rider && order.status !== "cancelled" && <span className="max-w-[7rem] truncate text-neutral-300">· {rider}</span>}
       {isDelivery && !rider && live && isReadyForDispatch(order) && (
-        <div className="text-[11px] font-semibold text-rose-300">No rider yet</div>
+        <span className="font-semibold text-rose-300">· no rider yet</span>
       )}
-    </div>
+    </Tip>
   );
 }
 
@@ -294,7 +310,10 @@ function orderNotesOf(order: Order): string[] {
   ];
 }
 
-/** "Items" column: first two items, "+N more" and the total quantity. */
+/**
+ * "Items" column, ONE line: the first items, "+N", then two small flags: a note mark when the kitchen has a note to
+ * read (hover for it) and "3/5" while the kitchen is preparing (items done / total).
+ */
 function ItemsCell({ order }: { order: Order }) {
   const items = order.order_items ?? [];
   const shown = items
@@ -302,66 +321,35 @@ function ItemsCell({ order }: { order: Order }) {
     .map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ""} × ${i.qty}`)
     .join(", ");
   const more = items.length - 2;
-  const totalQty = items.reduce((n, i) => n + i.qty, 0);
-
-  return (
-    <>
-      <div className="truncate" title={items.map((i) => `${i.name} × ${i.qty}`).join(", ")}>
-        {shown || "—"}
-      </div>
-      {items.length > 1 && (
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          {more > 0 ? `+${more} more · ` : ""}
-          {totalQty} in total
-        </div>
-      )}
-    </>
-  );
-}
-
-/** "Kitchen notes" column: the notes the kitchen must not miss, or a dash when there are none. */
-function NotesCell({ order }: { order: Order }) {
   const notes = orderNotesOf(order);
-  if (notes.length === 0) return <span className="text-neutral-600">—</span>;
+  const open =
+    order.status === "new" &&
+    !isReadyForDispatch(order) &&
+    !("accepted_at" in order && !order.accepted_at && order.kitchen_status !== "preparing");
+  const p = open ? itemProgress(order) : null;
+  const full = items.map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ""} × ${i.qty}`).join(", ");
+
   return (
-    <div className="space-y-0.5" title={notes.join("\n")}>
-      {notes.slice(0, 2).map((n) => (
-        <div key={n} className="flex items-start gap-1 text-[11px] font-medium text-neutral-200">
-          <MessageSquare className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" aria-hidden="true" />
-          <span className="line-clamp-2">{n}</span>
-        </div>
-      ))}
-      {notes.length > 2 && <div className="text-[10px] text-neutral-400">+{notes.length - 2} more</div>}
+    <div className="flex items-center gap-1.5">
+      <Tip text={full} className="min-w-0 truncate">
+        {shown || "—"}
+        {more > 0 ? ` +${more}` : ""}
+      </Tip>
+      {notes.length > 0 && (
+        <Tip text={`Kitchen notes:\n${notes.join("\n")}`} className="shrink-0">
+          <MessageSquare className="h-3.5 w-3.5 text-amber-300" aria-label="Has kitchen notes" />
+        </Tip>
+      )}
+      {p?.tracked && (
+        <Tip
+          text={`${p.done} of ${p.total} items prepared`}
+          className="shrink-0 rounded-full bg-secondary px-1.5 text-[11px] font-semibold text-foreground tabular-nums"
+        >
+          {p.done}/{p.total}
+        </Tip>
+      )}
     </div>
   );
-}
-
-/** "Items prepared" column: "Not accepted yet", or "3/5 items prepared" with a thin bar. */
-function KitchenProgressCell({ order }: { order: Order }) {
-  const dash = <span className="text-neutral-600">—</span>;
-  if (order.status !== "new" || isReadyForDispatch(order)) return dash;
-
-  // Not accepted yet: nothing is being prepared, so no item count (the Food status badge says "Not accepted").
-  if ("accepted_at" in order && !order.accepted_at && order.kitchen_status !== "preparing") return dash;
-
-  const p = itemProgress(order);
-  if (p.tracked) {
-    const pct = Math.round((p.done / p.total) * 100);
-    return (
-      <div className="w-32">
-        <div className="text-xs font-semibold text-foreground">
-          {p.done}/{p.total} items prepared
-        </div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary">
-          <div className="h-full rounded-full bg-[#282345]" style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-    );
-  }
-  if (order.kitchen_status === "preparing") {
-    return <div className="text-xs font-semibold text-foreground">In the kitchen</div>;
-  }
-  return dash;
 }
 
 function AdminOrdersPage() {
@@ -372,6 +360,10 @@ function AdminOrdersPage() {
   const [returnMap, setReturnMap] = useCachedState<Record<string, OrderReturnSummary>>("admin:orders:returns", {});
   // Why each recent order was cancelled and where its refund stands (one small query, read with the orders).
   const [cancelMap, setCancelMap] = useCachedState<Record<string, Cancellation>>("admin:orders:cancellations", {});
+  /** Money a rider took at the door and has not settled yet, by order id. */
+  const [heldMap, setHeldMap] = useCachedState<Record<string, { amount: number; rider: string | null; userId?: string }>>("admin:orders:held", {});
+  /** The rider being settled with, opened from an order window (same dialog as Payments ▸ Rider cash). */
+  const [settling, setSettling] = useState<{ account: RiderAccount; orderId: string } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [refundTarget, setRefundTarget] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(() => !hasCache("admin:orders:list"));
@@ -406,6 +398,21 @@ function AdminOrdersPage() {
   const canReverse = canReverseOrders(roles);
   // Refunds: Owner, Manager and Counter.
   const canRefund = canAccess(roles, "returns");
+  const canSettle = canAccess(roles, "settle-up");
+  const openSettle = async (userId: string, orderId: string) => {
+    try {
+      const accounts = await fetchRiderAccounts();
+      const account = accounts?.find((a) => a.user_id === userId);
+      if (!account) {
+        toast.info("Nothing is left to settle with this rider.");
+        fetchRiderHeldMap().then(setHeldMap).catch(() => undefined);
+        return;
+      }
+      setSettling({ account, orderId });
+    } catch {
+      toast.error("Could not open settle-up. Try again, or use Payments.");
+    }
+  };
 
   // New order (phone / walk-in) dialog
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -427,6 +434,7 @@ function AdminOrdersPage() {
       // Refunds / replacements / exchanges change in their own tables, so read them alongside the orders.
       fetchReturnSummaries().then(setReturnMap).catch(() => undefined);
       fetchCancellationMap().then(setCancelMap).catch(() => undefined);
+      fetchRiderHeldMap().then(setHeldMap).catch(() => undefined);
       const paidIds = page.filter((o) => o.payment_status === "paid" && o.status !== "cancelled").map((o) => o.id);
       fetchInvoiceMap(paidIds).then(async (map) => {
         setInvoiceMap(map);
@@ -785,14 +793,12 @@ function AdminOrdersPage() {
                   <th className="whitespace-nowrap py-3 px-4 font-semibold">Customer</th>
                   <th className="whitespace-nowrap py-3 px-4 font-semibold">Contact</th>
                   <th className="whitespace-nowrap py-3 px-4 font-semibold">Items</th>
-                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Kitchen notes</th>
                   <th className="whitespace-nowrap py-3 px-4 font-semibold">Fulfilment</th>
                   <th className="whitespace-nowrap py-3 px-4 font-semibold">Prep time</th>
                   <th className="whitespace-nowrap py-3 px-4 font-semibold">Total</th>
-                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Payment status</th>
-                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Payment mode</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Payment</th>
                   <th className="whitespace-nowrap py-3 px-4 font-semibold">Food status</th>
-                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Items prepared</th>
+                  <th className="whitespace-nowrap py-3 px-4 font-semibold">Source</th>
                   <th className="whitespace-nowrap py-3 px-4 font-semibold text-center">WhatsApp</th>
                   <th className="whitespace-nowrap py-3 px-4 font-semibold text-center">Details</th>
                 </tr>
@@ -800,13 +806,13 @@ function AdminOrdersPage() {
               <tbody className="divide-y divide-border">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={14} className="py-16 text-center text-muted-foreground">
+                    <td colSpan={12} className="py-16 text-center text-muted-foreground">
                       Loading…
                     </td>
                   </tr>
                 ) : filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={14} className="py-16 text-center">
+                    <td colSpan={12} className="py-16 text-center">
                       <div className="flex flex-col items-center gap-3">
                         <IconTile icon={ShoppingBag} size="lg" />
                         <p className="text-sm font-semibold text-foreground">No orders found</p>
@@ -832,145 +838,128 @@ function AdminOrdersPage() {
                         }`}
                         onClick={() => setSelectedOrder(order)}
                       >
-                        <td className="relative whitespace-nowrap py-4 px-4">
+                        <td className="relative whitespace-nowrap py-3.5 px-4">
                           {ready && <span className="absolute inset-y-0 left-0 w-1 bg-[#059669]" aria-hidden="true" />}
-                          <div className="font-semibold text-[#282345]">
-                            {order.order_number}
-                          </div>
-                          <div className="mt-0.5 text-xs text-muted-foreground">
+                          <span className="font-semibold text-[#282345]">{order.order_number}</span>
+                          <span className="ml-2 text-xs text-muted-foreground">
                             {new Date(order.created_at).toLocaleDateString("en-IN", {
                               day: "numeric",
                               month: "short",
                               hour: "2-digit",
                               minute: "2-digit",
                             })}
-                          </div>
+                          </span>
                         </td>
 
-                        <td className="whitespace-nowrap py-4 px-4">
-                          <div className="font-semibold text-foreground">
+                        <td className="whitespace-nowrap py-3.5 px-4">
+                          <Tip text={order.customer_name} className="block max-w-[11rem] truncate font-semibold text-foreground">
                             {order.customer_name}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {SOURCE_LABEL[order.source ?? "website"]} order
-                            {order.created_by_name && order.source !== "website" ? ` · ${order.created_by_name}` : ""}
-                          </div>
+                          </Tip>
                         </td>
 
-                        <td className="whitespace-nowrap py-4 px-4 text-neutral-300">
+                        <td className="whitespace-nowrap py-3.5 px-4 text-neutral-300">
                           {order.customer_phone || <span className="text-neutral-600">—</span>}
                         </td>
 
-                        <td className="py-4 px-4 text-neutral-300">
+                        <td className="py-3.5 px-4 text-neutral-300">
                           <div className="w-64">
                             <ItemsCell order={order} />
                           </div>
                         </td>
 
-                        <td className="py-4 px-4">
-                          <div className="w-56">
-                            <NotesCell order={order} />
-                          </div>
-                        </td>
-
-                        <td className="whitespace-nowrap py-4 px-4 min-w-[9rem]">
+                        <td className="whitespace-nowrap py-3.5 px-4 min-w-[9rem]">
                           <FulfilmentCell order={order} />
                         </td>
 
-                        <td className="whitespace-nowrap py-4 px-4 min-w-[9rem]">
+                        <td className="whitespace-nowrap py-3.5 px-4 min-w-[7rem]">
                           <PrepTimeCell order={order} now={now} />
                         </td>
 
-                        <td className="whitespace-nowrap py-4 px-4">
+                        <td className="whitespace-nowrap py-3.5 px-4">
                           {(() => {
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
-                            return (
-                              <>
-                                <span className={`font-bold tabular-nums ${outcome ? "text-muted-foreground line-through" : "text-foreground"}`}>
-                                  {formatINR(order.total_inr)}
-                                </span>
-                                {outcome && (
-                                  <div className="text-xs font-bold text-foreground tabular-nums">Net {formatINR(outcome.netInr)}</div>
-                                )}
-                              </>
+                            return outcome ? (
+                              <Tip text={`Was ${formatINR(order.total_inr)}, now ${formatINR(outcome.netInr)} after returns`}>
+                                <span className="text-xs text-muted-foreground tabular-nums line-through">{formatINR(order.total_inr)}</span>{" "}
+                                <span className="font-bold text-foreground tabular-nums">{formatINR(outcome.netInr)}</span>
+                              </Tip>
+                            ) : (
+                              <span className="font-bold text-foreground tabular-nums">{formatINR(order.total_inr)}</span>
                             );
                           })()}
                         </td>
 
-                        <td className="whitespace-nowrap py-4 px-4">
+                        <td className="whitespace-nowrap py-3.5 px-4">
                           {(() => {
                             const pay = paymentSummary(order);
                             const outcome = returnOutcomeOf(order, returnMap[order.id]);
-                            // Status only: paid or not. HOW it is paid is in the next column.
+                            // One line: the chip says paid / refunded / refund due; next to it, how it was paid (or the money a rider still holds).
                             const cx = cancelledPaymentChip(order, cancelMap[order.id]);
                             const label = cx ? cx.label : outcome ? outcome.paymentLabel : pay.tone === "paid" ? "Paid" : pay.label;
+                            const mode = paymentModeOf(order);
+                            const how = pay.tone === "paid" ? mode.detail || mode.label : mode.label;
+                            const held = order.status !== "cancelled" ? heldMap[order.id] : undefined;
                             return (
-                              <>
-                                <span
+                              <span className="inline-flex items-center gap-2">
+                                <Tip
+                                  text={[outcome?.paymentDetail, `${mode.label}${mode.detail ? ` · ${mode.detail}` : ""}`].filter(Boolean).join(" · ")}
                                   className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${cx ? (cx.tone === "danger" ? TONE.danger : TONE.neutral) : outcome ? OUTCOME_CLASS[outcome.tone] : PAYMENT_TONE_CLASS[pay.tone]}`}
                                 >
                                   {label}
-                                </span>
-                                {outcome && <div className="mt-1 text-xs text-muted-foreground">{outcome.paymentDetail}</div>}
-                              </>
-                            );
-                          })()}
-                        </td>
-
-                        <td className="whitespace-nowrap py-4 px-4">
-                          {(() => {
-                            const mode = paymentModeOf(order);
-                            return (
-                              <>
-                                <div className="font-semibold text-foreground">{mode.label}</div>
-                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                  <span>{mode.detail}</span>
-                                  {order.payment_mode === "demo" && order.payment_method !== "cash" && <DemoBadge />}
-                                </div>
-                              </>
-                            );
-                          })()}
-                        </td>
-
-                        <td className="whitespace-nowrap py-4 px-4">
-                          {(() => {
-                            const outcome = returnOutcomeOf(order, returnMap[order.id]);
-                            const food = foodStatusOf(order, now);
-                            return (
-                              <span
-                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${outcome ? OUTCOME_CLASS[outcome.tone] : food.className}`}
-                              >
-                                {!outcome && ready && <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-                                {!outcome && onRoad && <Truck className="h-3.5 w-3.5" aria-hidden="true" />}
-                                {outcome ? outcome.statusLabel : food.label}
+                                </Tip>
+                                {held ? (
+                                  <Tip
+                                    text={`${held.rider ?? "A rider"} took ${formatINR(held.amount)} at the door and has not settled it yet.\nSee Payments, then Rider cash.`}
+                                    className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${TONE.warn}`}
+                                  >
+                                    Rider holds {formatINR(held.amount)}
+                                  </Tip>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">
+                                    {how}
+                                    {order.payment_mode === "demo" && order.payment_method !== "cash" && (
+                                      <>
+                                        {" "}
+                                        <DemoBadge />
+                                      </>
+                                    )}
+                                  </span>
+                                )}
                               </span>
                             );
                           })()}
-                          {returnBadgesOf(returnMap[order.id]).length > 0 && (
-                            <div className="mt-1.5 flex flex-wrap gap-1">
-                              {returnBadgesOf(returnMap[order.id]).map((b) => (
-                                <span
-                                  key={b.label}
-                                  className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${RETURN_BADGE_CLASS[b.tone]}`}
-                                >
-                                  {b.label}
-                                </span>
-                              ))}
-                            </div>
-                          )}
                         </td>
 
-                        <td className="whitespace-nowrap py-4 px-4 min-w-[9rem]">
-                          <KitchenProgressCell order={order} />
+                        <td className="whitespace-nowrap py-3.5 px-4">
+                          {(() => {
+                            const head = headlineStatusOf(order, now, returnMap[order.id], cancelMap[order.id]);
+                            const extra = head.fromMoney ? returnBadgesOf(returnMap[order.id]).map((b) => b.label) : [];
+                            return (
+                              <Tip
+                                text={extra.length > 0 ? `${head.label} · ${extra.join(" · ")}` : undefined}
+                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${head.className}`}
+                              >
+                                {ready && <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+                                {onRoad && <Truck className="h-3.5 w-3.5" aria-hidden="true" />}
+                                {head.label}
+                              </Tip>
+                            );
+                          })()}
                         </td>
 
-                        <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                        <td className="whitespace-nowrap py-3.5 px-4 text-xs text-muted-foreground">
+                          <Tip text={order.created_by_name && order.source !== "website" ? `Entered by ${order.created_by_name}` : undefined}>
+                            {SOURCE_LABEL[order.source ?? "website"]}
+                          </Tip>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-center">
                             <WhatsAppButton href={waUrl} size="sm" />
                           </div>
                         </td>
 
-                        <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                        <td className="py-3.5 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                           <button
                             onClick={() => setSelectedOrder(order)}
                             title="View complete order details"
@@ -1027,8 +1016,9 @@ function AdminOrdersPage() {
 
           // Food status: one plain word for where the order is.
           const food = foodStatusOf(o, now);
-          const foodLabel = outcome ? outcome.statusLabel : food.label;
-          const foodClass = outcome ? OUTCOME_CLASS[outcome.tone] : food.className;
+          const head = headlineStatusOf(o, now, returnMap[o.id], cancelMap[o.id]);
+          const foodLabel = head.label;
+          const foodClass = head.className;
           const kitchenText =
             o.status === "completed"
               ? "Done"
@@ -1233,7 +1223,7 @@ function AdminOrdersPage() {
                     {o.is_exchange && <StatusChip tone="neutral">Exchange</StatusChip>}
                     {o.is_replacement && <StatusChip tone="neutral">Replacement</StatusChip>}
                     {o.payment_mode === "demo" && o.payment_method !== "cash" && <DemoBadge />}
-                    {badges.map((b) => (
+                    {head.fromMoney && badges.map((b) => (
                       <span key={b.label} className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${RETURN_BADGE_CLASS[b.tone]}`}>
                         {b.label}
                       </span>
@@ -1381,6 +1371,29 @@ function AdminOrdersPage() {
                         ? (o.delivery_type === "pickup" ? "Pays at pickup" : "Cash on delivery")
                         : "Paying online"}
                   </p>
+                  {(() => {
+                    const held = o.status !== "cancelled" ? heldMap[o.id] : undefined;
+                    if (!held) return null;
+                    const who = held.rider ?? "The rider";
+                    return (
+                      <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs ${TONE.warn}`}>
+                        <span className="font-medium">
+                          {who} took {formatINR(held.amount)} at the door and has not handed it in yet.
+                        </span>
+                        {canSettle && held.userId ? (
+                          <button
+                            type="button"
+                            onClick={() => void openSettle(held.userId!, o.id)}
+                            className="shrink-0 rounded-full bg-[#282345] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1c1733]"
+                          >
+                            Settle up with {who}
+                          </button>
+                        ) : (
+                          <span className="shrink-0 text-[11px]">Settle in Payments ▸ Rider cash</span>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {paid && o.status !== "cancelled" && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/60 px-3 py-2 text-xs">
                       <span className="text-muted-foreground">
@@ -1538,6 +1551,19 @@ function AdminOrdersPage() {
           onDone={() => {
             setRefundTarget(null);
             fetchOrders(true);
+          }}
+        />
+      )}
+
+      {settling && (
+        <SettleDialog
+          account={settling.account}
+          highlightOrderId={settling.orderId}
+          onClose={() => setSettling(null)}
+          onDone={async () => {
+            setSettling(null);
+            // The "Rider holds" notes and the sidebar number clear at once, here and on the Payments page.
+            await fetchOrders(true);
           }}
         />
       )}

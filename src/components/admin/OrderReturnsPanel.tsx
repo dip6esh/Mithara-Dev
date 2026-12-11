@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { FileText, Undo2 } from "lucide-react";
+import { FileText, PackageCheck, Undo2 } from "lucide-react";
 import { formatINR } from "../../lib/enquiry";
 import {
   METHOD_LABEL,
   REASON_LABEL,
+  awaitingStoreReceipt,
   caseStatusLabel,
   fetchCasesForOrder,
   remainingQtyByItem,
@@ -12,6 +13,7 @@ import {
 } from "../../lib/returns";
 import type { Order } from "../../lib/types";
 import { ReturnCaseDialog } from "./ReturnCaseDialog";
+import { ReceiveAtStoreDialog } from "./ReceiveAtStoreDialog";
 import { ReturnProgress } from "./ReturnProgress";
 import { useReturnsRealtime } from "../../hooks/useAdminOrders";
 
@@ -22,6 +24,7 @@ import { useReturnsRealtime } from "../../hooks/useAdminOrders";
 export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChanged?: () => void }) {
   const [cases, setCases] = useState<ReturnCase[]>([]);
   const [open, setOpen] = useState(false);
+  const [receiving, setReceiving] = useState<ReturnCase | null>(null);
 
   const load = useCallback(() => {
     fetchCasesForOrder(order.id)
@@ -108,6 +111,22 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
                     : "waiting for the delivery team"}
                 </p>
               )}
+              {/* The step that used to be hard to find: the rider has the item, the store has to confirm it arrived. */}
+              {awaitingStoreReceipt(c) && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2">
+                  <p className="text-amber-200">
+                    Item collected{c.pickup_by_name ? ` by ${c.pickup_by_name}` : ""}. Waiting to be received at the store.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setReceiving(c)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-[#1c1733] transition hover:bg-amber-300"
+                  >
+                    <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    Item received at store
+                  </button>
+                </div>
+              )}
               {c.refund_at_door && c.status === "pending_refund" && (
                 <p className="mt-1 text-neutral-400">To be refunded on delivery by the delivery person.</p>
               )}
@@ -151,6 +170,22 @@ export function OrderReturnsPanel({ order, onChanged }: { order: Order; onChange
             </li>
           ))}
         </ul>
+      )}
+
+      {receiving && (
+        <ReceiveAtStoreDialog
+          caseId={receiving.id}
+          caseNumber={receiving.case_number}
+          orderNumber={receiving.order_number}
+          customerName={receiving.customer_name}
+          collectedBy={receiving.pickup_by_name ?? null}
+          onClose={() => setReceiving(null)}
+          onDone={() => {
+            setReceiving(null);
+            load();
+            onChanged?.();
+          }}
+        />
       )}
 
       {open && (

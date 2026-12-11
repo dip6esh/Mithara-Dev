@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import type { MenuDefaults, MenuItem } from "../components/ProductDetail";
+import { setStockLeft } from "./stockLimits";
 
 /**
  * The menu a website page shows: always the live menu managed in Admin > Menu (items, photos, pack sizes, prices).
@@ -117,6 +118,7 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
       weight: p.weight ?? undefined,
       image: p.image_url ?? undefined,
       imageAlt: p.image_alt ?? undefined,
+      stockLeft: p.daily_stock !== null ? Math.max(0, p.stock_remaining ?? p.daily_stock) : null,
       soldOut: p.status === "sold_out" || (mine.length > 0 && variantList.length === 0) || (p.daily_stock !== null && p.stock_remaining !== null && p.stock_remaining <= 0),
     };
   });
@@ -150,6 +152,8 @@ export function useWebsiteMenu(category: Category): WebsiteMenu {
       if (!next) next = memo.get(category) ?? { menu: [], defaults: {}, loading: false };
       next = { ...next, loading: false };
       memo.set(category, next);
+      // The cart and the add buttons read today's stock from here.
+      setStockLeft(next.menu);
       if (alive) setState(next);
     };
     void refresh();

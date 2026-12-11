@@ -179,3 +179,24 @@ export async function settleRiderAccount(userId: string, received: number, note?
   if (error) throw new Error(friendlyCashError(error));
   return data as { settlement_id: string; orders: number; expected: number; received: number; difference: number };
 }
+
+
+/**
+ * Per order: cash (or UPI to the rider's own number) that a rider took at the door and has not yet settled with the
+ * shop. UPI paid to the shop's own QR is not here, because that money is already the shop's. Empty if cash settle-up
+ * is not set up or this person may not see it, so the Orders table simply shows nothing extra.
+ */
+export async function fetchRiderHeldMap(): Promise<Record<string, { amount: number; rider: string | null; userId?: string }>> {
+  const { data, error } = await supabase
+    .from("cod_collections")
+    .select("order_id, amount_inr, delivery_name, delivery_user_id")
+    .is("settled_at", null)
+    .in("collected_into", ["cash", "personal_upi"])
+    .limit(2000);
+  if (error || !data) return {};
+  const out: Record<string, { amount: number; rider: string | null; userId?: string }> = {};
+  for (const r of data as Array<{ order_id: string; amount_inr: number | string; delivery_name: string | null; delivery_user_id: string | null }>) {
+    out[r.order_id] = { amount: Number(r.amount_inr) || 0, rider: r.delivery_name, userId: r.delivery_user_id ?? undefined };
+  }
+  return out;
+}

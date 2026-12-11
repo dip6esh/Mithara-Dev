@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { useEnquiry } from "./EnquiryProvider";
 import { QtyStepper } from "./QtyStepper";
 import { formatINR, makeKey, parsePricing } from "../lib/enquiry";
+import { getStockLeft } from "../lib/stockLimits";
 
 /**
  * Icon-only "add to cart" button for each menu card.
@@ -31,7 +32,7 @@ export function EnquiryControl({
   variants?: VariantOption[];
   className?: string;
 }) {
-  const { getQty, addLine, setQty, setOpen, storeClosed, storeClosedReason } = useEnquiry();
+  const { getQty, getMaxQty, notifyStockLimit, addLine, setQty, setOpen, storeClosed, storeClosedReason } = useEnquiry();
   const pricing = React.useMemo(() => {
     if (variants && variants.length > 0) {
       const single = variants.length === 1 && variants[0].id === "std";
@@ -43,9 +44,11 @@ export function EnquiryControl({
 
   const rows = pricing.options.map((o) => {
     const key = makeKey(category, name, o.id);
-    return { option: o, key, qty: getQty(key) };
+    return { option: o, key, qty: getQty(key), max: getMaxQty(key, name) };
   });
   const total = rows.reduce((s, r) => s + r.qty, 0);
+  // Today's stock for this item (all its pack sizes share it). null = no daily limit.
+  const left = getStockLeft(name);
   const quickAdd = !pricing.tiered && total === 0;
   // Closed and nothing of this item in the cart yet: the button cannot add anything.
   const locked = storeClosed && total === 0;
@@ -145,6 +148,12 @@ export function EnquiryControl({
             </p>
           )}
 
+          {left !== null && left > 0 && (left <= 10 || total >= left) && (
+            <p role="status" className="mt-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-foreground">
+              {total >= left ? `That is all we have today: ${left} available.` : `Only ${left} left today.`}
+            </p>
+          )}
+
           {storeClosed && (
             <p role="status" className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-foreground">
               {storeClosedReason || "We are closed right now."} You can lower quantities, but not add more.
@@ -175,6 +184,8 @@ export function EnquiryControl({
                     value={r.qty}
                     label={rowLabel}
                     blockIncrease={storeClosed}
+                    max={r.max}
+                    onLimit={() => notifyStockLimit(name)}
                     onChange={(n) => change(r, n)}
                   />
                 </li>

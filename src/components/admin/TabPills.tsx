@@ -10,6 +10,8 @@ export type TabPillItem = {
   count?: number | string;
   /** Green number while it is above zero: "this is ready for someone to take". */
   readyTone?: boolean;
+  /** Amber number while it is above zero: "someone has to act on these". */
+  alertTone?: boolean;
   /** Only shown while it has something in it (or while it is the open one). */
   hideIfEmpty?: boolean;
 };
@@ -53,7 +55,11 @@ export function TabPills({
             {t.count !== undefined && (
               <span
                 className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
-                  t.readyTone && n !== null && n > 0 ? "bg-[#059669] text-white" : on ? "bg-white/15 text-white" : "bg-secondary text-foreground"
+                  t.readyTone && n !== null && n > 0
+                    ? "bg-[#059669] text-white"
+                    : t.alertTone && n !== null && n > 0
+                      ? "bg-[#d39c54] text-[#1c1733]"
+                      : on ? "bg-white/15 text-white" : "bg-secondary text-foreground"
                 }`}
               >
                 {t.count}

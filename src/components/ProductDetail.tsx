@@ -19,6 +19,8 @@ export type MenuItem = {
   imageAlt?: string;
   /** Set by the live menu when the item is marked Sold out in Admin > Menu. */
   soldOut?: boolean;
+  /** Units left today (shared by every pack size). null / missing = no daily limit. */
+  stockLeft?: number | null;
   /**
    * Variants (pack sizes, sizes, flavours...) from the live menu: each with its own price and optional photo.
    * When absent (the built-in menu), the variants are read from the `price` text as before.

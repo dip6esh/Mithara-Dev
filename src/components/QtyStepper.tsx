@@ -13,6 +13,8 @@ export function QtyStepper({
   label,
   min = 1,
   blockIncrease = false,
+  max = MAX_QTY,
+  onLimit,
 }: {
   value: number;
   onChange: (next: number) => void;
@@ -20,7 +22,12 @@ export function QtyStepper({
   min?: 0 | 1;
   /** Shop closed: quantities can go down but not up. */
   blockIncrease?: boolean;
+  /** Most the customer can have (today's stock). The + button stops here and a typed number is cut back to it. */
+  max?: number;
+  /** Called when the customer tries to go past `max` (typing a bigger number), so the page can say why. */
+  onLimit?: () => void;
 }) {
+  const cap = Math.max(0, Math.min(MAX_QTY, max));
   const [text, setText] = React.useState(String(value));
   React.useEffect(() => setText(String(value)), [value]);
 
@@ -30,7 +37,9 @@ export function QtyStepper({
       setText(String(value)); // ignore empty / zero, never delete by typing
       return;
     }
-    const next = Math.min(MAX_QTY, n);
+    if (n > cap && n > value) onLimit?.();
+    // Never push a quantity up past the cap; if it is already over (stock dropped), allow only going down.
+    const next = Math.min(n, Math.max(cap, Math.min(value, n)), MAX_QTY);
     if (blockIncrease && next > value) {
       setText(String(value)); // closed: no increases
       return;
@@ -79,7 +88,8 @@ export function QtyStepper({
         type="button"
         className={btn}
         aria-label={`Increase quantity of ${label}`}
-        disabled={value >= MAX_QTY || blockIncrease}
+        disabled={value >= cap || blockIncrease}
+        title={value >= cap && cap < MAX_QTY ? `Only ${cap} available today` : undefined}
         onClick={() => onChange(value + 1)}
       >
         <Plus className="h-4 w-4" aria-hidden="true" />

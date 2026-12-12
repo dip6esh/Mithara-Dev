@@ -53,6 +53,11 @@ export type ProductVariant = {
   ingredients?: string[] | null;
   allergens?: string[] | null;
   allergen_notes?: string | null;
+  /** Migration 040: stock is kept per pack size. daily_stock null = unlimited. Missing = update 040 not run yet. */
+  daily_stock?: number | null;
+  stock_remaining?: number | null;
+  stock_reset_at?: string | null;
+  low_stock_alert_at?: number | null;
   created_at: string;
   updated_at: string;
 };

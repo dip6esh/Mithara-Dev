@@ -6,15 +6,17 @@
 import { supabase } from "./supabase";
 import { previewDeliveryFee, previewTax, type StoreSettings } from "./settings";
 import type { CustomerAddress } from "./types";
+import { stockLeftToday } from "./variantStock";
 
-export type StaffMenuVariant = { variantId: string; label: string; price: number; available: boolean };
+/** `left` = portions of THIS size left today (null = no daily limit for it). */
+export type StaffMenuVariant = { variantId: string; label: string; price: number; available: boolean; left: number | null };
 export type StaffMenuItem = {
   key: string;
   category: string;
   name: string;
   /** Sold out for today (menu switch, or the daily portions are used up). */
   soldOut: boolean;
-  /** Portions left today when the item has a daily limit. */
+  /** The fewest portions left among its sizes that can still be ordered (null = none of them has a daily limit). */
   left: number | null;
   /** Photo for the item tile (the item's own photo, else its first size's photo), or null. */
   image: string | null;
@@ -39,9 +41,11 @@ type VariantRow = {
   is_available: boolean;
   category: string;
   image_url: string | null;
+  // Stock of this size (database update 040); absent before that update.
+  daily_stock?: number | null;
+  stock_remaining?: number | null;
+  stock_reset_at?: string | null;
 };
-
-const todayIst = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 /** The live menu as staff need it: every item that is on sale, with its sizes and prices. */
 export async function fetchStaffMenu(): Promise<StaffMenuItem[]> {
@@ -53,7 +57,12 @@ export async function fetchStaffMenu(): Promise<StaffMenuItem[]> {
       .order("category", { ascending: true })
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
-    supabase.from("product_variants").select("item_name, variant_id, label, price_inr, sort_order, is_available, category, image_url"),
+    // Ask for each size's own stock; if database update 040 has not been run, fall back to the plain list.
+    (async () => {
+      const cols = "item_name, variant_id, label, price_inr, sort_order, is_available, category, image_url";
+      const withStock = await supabase.from("product_variants").select(`${cols}, daily_stock, stock_remaining, stock_reset_at`);
+      return withStock.error ? supabase.from("product_variants").select(cols) : withStock;
+    })(),
   ]);
   if (error || vErr || !products) throw new Error("Could not load the menu. Please try again.");
   const vs = (variants ?? []) as VariantRow[];
@@ -62,22 +71,25 @@ export async function fetchStaffMenu(): Promise<StaffMenuItem[]> {
       const mine = vs
         .filter((v) => v.item_name.toLowerCase() === p.name.toLowerCase() && v.category.toLowerCase() === p.category.toLowerCase())
         .sort((a, b) => a.sort_order - b.sort_order);
-      let left: number | null = null;
-      if (p.daily_stock !== null) {
-        const newDay = !p.stock_reset_at || new Date(p.stock_reset_at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) < todayIst();
-        left = newDay ? p.daily_stock : (p.stock_remaining ?? p.daily_stock);
-      }
+      // Stock is per size. An old item with no sizes carrying stock still uses the item's own number.
+      const sizesHaveStock = mine.some((v) => "daily_stock" in v);
+      const itemLeft = sizesHaveStock ? null : stockLeftToday(p);
       const list: StaffMenuVariant[] = mine.map((v) => ({
         variantId: v.variant_id,
         label: v.variant_id === "std" ? "" : (v.label || v.variant_id),
         price: Number(v.price_inr),
         available: v.is_available,
+        left: sizesHaveStock ? stockLeftToday(v) : itemLeft,
       }));
+      const orderable = list.filter((v) => v.available);
+      const lefts = orderable.map((v) => v.left).filter((n): n is number => n !== null && n > 0);
+      const left = lefts.length > 0 ? Math.min(...lefts) : null;
+      const allOut = orderable.length > 0 && orderable.every((v) => v.left !== null && v.left <= 0);
       return {
         key: `${p.category}::${p.name}`,
         category: p.category,
         name: p.name,
-        soldOut: p.status === "sold_out" || list.every((v) => !v.available) || (left !== null && left <= 0),
+        soldOut: p.status === "sold_out" || list.every((v) => !v.available) || allOut,
         left,
         image: p.image_url || mine.find((v) => v.image_url)?.image_url || null,
         variants: list,

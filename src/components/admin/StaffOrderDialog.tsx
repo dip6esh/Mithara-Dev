@@ -27,6 +27,8 @@ type CartLine = {
   name: string;
   variantId: string;
   variantLabel: string;
+  /** Portions of this size left today when the line was added (null = no daily limit). */
+  left: number | null;
   price: number;
   qty: number;
   note: string;
@@ -150,11 +152,18 @@ function MenuTile({
               <button
                 key={v.variantId}
                 type="button"
-                disabled={!v.available}
+                disabled={!v.available || (v.left !== null && v.left <= 0)}
                 onClick={() => onPick(v)}
                 className="flex w-full items-center justify-between gap-2 rounded-lg border border-border px-2 py-1.5 text-left text-xs transition-colors hover:border-[#282345] hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <span className="truncate">{v.label || "Regular"}</span>
+                <span className="min-w-0">
+                  <span className="block truncate">{v.label || "Regular"}</span>
+                  {v.available && v.left !== null && v.left <= 5 && (
+                    <span className={`block text-[10px] font-medium ${v.left <= 0 ? "text-rose-500" : "text-muted-foreground"}`}>
+                      {v.left <= 0 ? "Sold out" : `${v.left} left`}
+                    </span>
+                  )}
+                </span>
                 <span className="shrink-0 font-semibold tabular-nums">{formatINR(v.price)}</span>
               </button>
             ))}
@@ -254,14 +263,27 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
 
   const addLine = (item: StaffMenuItem, v: StaffMenuItem["variants"][number]) => {
     const key = `${item.key}::${v.variantId}`;
+    const inCart = cart.find((l) => l.key === key)?.qty ?? 0;
+    // Today's stock of this size: the order would be refused when it is saved, so stop here and say why.
+    if (v.left !== null && inCart + 1 > v.left) {
+      const what = `${item.name}${v.label ? ` (${v.label})` : ""}`;
+      toast.error(v.left <= 0 ? `${what} is sold out for today.` : `Only ${v.left} of ${what} left today.`, { id: `stock-${key}` });
+      return;
+    }
     setCart((c) => {
       const i = c.findIndex((l) => l.key === key);
       if (i >= 0) return c.map((l, n) => (n === i ? { ...l, qty: l.qty + 1 } : l));
-      return [...c, { key, itemKey: item.key, category: item.category, name: item.name, variantId: v.variantId, variantLabel: v.label, price: v.price, qty: 1, note: "" }];
+      return [...c, { key, itemKey: item.key, category: item.category, name: item.name, variantId: v.variantId, variantLabel: v.label, left: v.left, price: v.price, qty: 1, note: "" }];
     });
   };
-  const setQty = (key: string, delta: number) =>
+  const setQty = (key: string, delta: number) => {
+    const line = cart.find((l) => l.key === key);
+    if (line && delta > 0 && line.left !== null && line.qty + delta > line.left) {
+      toast.error(`Only ${line.left} of ${line.name}${line.variantLabel ? ` (${line.variantLabel})` : ""} left today.`, { id: `stock-${key}` });
+      return;
+    }
     setCart((c) => c.flatMap((l) => (l.key !== key ? [l] : l.qty + delta <= 0 ? [] : [{ ...l, qty: l.qty + delta }])));
+  };
 
   // One tap adds an item with a single size; an item with several sizes opens its size list.
   const tapItem = (item: StaffMenuItem) => {

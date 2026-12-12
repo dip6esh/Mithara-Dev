@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
-import { Order, Product } from "../../lib/types";
+import { Order, Product, ProductVariant } from "../../lib/types";
+import { productStockOf } from "../../lib/variantStock";
 import { completedLabel, countsAsSale, paymentSummary } from "../../lib/orderFlow";
 import { useOrdersRealtime, useProductsRealtime } from "../../hooks/useAdminOrders";
 import { CheckCircle2, ChevronDown, ChefHat, IndianRupee, ShoppingBag, Wallet, TrendingUp, Truck, Crown, UtensilsCrossed, ClipboardList } from "lucide-react";
@@ -63,15 +64,17 @@ const CATEGORY_LABEL: Record<string, string> = { kunafa: "Kunafa", baklava: "Bak
 
 type StockLevel = "out" | "low" | "ok" | "untracked";
 
-function stockLevel(p: Product): { level: StockLevel; pct: number } {
-  const soldOut =
-    p.status === "sold_out" || (p.stock_remaining !== null && p.stock_remaining <= 0);
-  if (soldOut) return { level: "out", pct: 0 };
-  if (p.daily_stock && p.stock_remaining !== null) {
-    const pct = Math.min(100, Math.round((p.stock_remaining / p.daily_stock) * 100));
-    return { level: pct <= 25 ? "low" : "ok", pct };
-  }
-  return { level: "untracked", pct: 100 };
+/** Daily stock is kept per pack size, so an item is "low" when any of its limited sizes is, and "out" when all are. */
+
+function stockLevel(p: Product, variants: ProductVariant[]): { level: StockLevel; pct: number; text: string } {
+  const st = productStockOf(p, variants);
+  if (p.status === "sold_out" || st.level === "out") return { level: "out", pct: 0, text: "Sold out" };
+  if (st.level === "unlimited") return { level: "untracked", pct: 100, text: "In stock" };
+  // The size that needs attention first: one that has sold out, otherwise the one with the least left.
+  const worst = [...st.sizes].sort((a, b) => Number(b.level === "out") - Number(a.level === "out") || a.pct - b.pct)[0];
+  const where = st.sizes.length > 1 && worst.label ? ` · ${worst.label}` : "";
+  const text = worst.level === "out" ? `${worst.label || "Sold"} sold out` : `${worst.left} left${where}`;
+  return { level: st.level === "low" ? "low" : "ok", pct: worst.pct, text };
 }
 
 function AdminDashboardPage() {
@@ -81,6 +84,7 @@ function AdminDashboardPage() {
   const firstName = displayName?.trim().split(/\s+/)[0];
   const [orders, setOrders] = useCachedState<Order[]>("admin:dashboard:orders", []);
   const [products, setProducts] = useCachedState<Product[]>("admin:dashboard:products", []);
+  const [variants, setVariants] = useCachedState<ProductVariant[]>("admin:dashboard:variants", []);
   // Refunds paid in the last days (credit notes): they come off the sales figures on the day they were paid.
   const [refunds, setRefunds] = useState<Array<{ total_inr: number; issued_at: string }>>([]);
   // Returning to this page shows the last data straight away and refreshes it quietly.
@@ -106,6 +110,13 @@ function AdminDashboardPage() {
       if (productsRes.error) throw productsRes.error;
       setOrders(ordersRes.data || []);
       setProducts(productsRes.data || []);
+      {
+        // Each pack size's own stock (database update 040). Without the update the item's own numbers are used.
+        const cols = "id, product_id, category, item_name, variant_id, label, is_available, sort_order";
+        let vr = await supabase.from("product_variants").select(`${cols}, daily_stock, stock_remaining, stock_reset_at, low_stock_alert_at`);
+        if (vr.error) vr = await supabase.from("product_variants").select(cols);
+        setVariants((vr.data ?? []) as unknown as ProductVariant[]);
+      }
       setRefunds(refundRows);
       void refreshStockAlerts();
     } catch (err: any) {
@@ -186,15 +197,15 @@ function AdminDashboardPage() {
   const stockIssues = products
     .filter((p) => p.status === "active" || p.status === "sold_out")
     .filter((p) => {
-      const l = stockLevel(p).level;
+      const l = stockLevel(p, variants).level;
       return l === "out" || l === "low";
     })
-    .sort((a, b) => urgency[stockLevel(a).level] - urgency[stockLevel(b).level]);
-  const soldOutCount = stockIssues.filter((p) => stockLevel(p).level === "out").length;
+    .sort((a, b) => urgency[stockLevel(a, variants).level] - urgency[stockLevel(b, variants).level]);
+  const soldOutCount = stockIssues.filter((p) => stockLevel(p, variants).level === "out").length;
   // Short menu list: what needs restocking first, then everything else that is on sale.
   const menuList = products
     .filter((p) => p.status === "active" || p.status === "sold_out")
-    .sort((a, b) => urgency[stockLevel(a).level] - urgency[stockLevel(b).level] || a.sort_order - b.sort_order);
+    .sort((a, b) => urgency[stockLevel(a, variants).level] - urgency[stockLevel(b, variants).level] || a.sort_order - b.sort_order);
   const MENU_ROWS = 7;
 
   const ORDER_ROWS = 6;
@@ -563,7 +574,7 @@ function AdminDashboardPage() {
             <>
               <ul className="-mt-2 divide-y divide-border">
                 {menuList.slice(0, MENU_ROWS).map((p) => {
-                  const { level } = stockLevel(p);
+                  const { level, text } = stockLevel(p, variants);
                   return (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
                       <Link to="/admin/menu" className="min-w-0">
@@ -576,9 +587,9 @@ function AdminDashboardPage() {
                       {level === "out" ? (
                         <StatusChip tone="problem">Sold out</StatusChip>
                       ) : level === "low" ? (
-                        <StatusChip tone="attention">{p.stock_remaining} left</StatusChip>
+                        <StatusChip tone="attention">{text}</StatusChip>
                       ) : (
-                        <StatusChip tone="done">{level === "ok" ? `${p.stock_remaining} left` : "In stock"}</StatusChip>
+                        <StatusChip tone="done">{level === "ok" ? text : "In stock"}</StatusChip>
                       )}
                     </li>
                   );

@@ -28,7 +28,7 @@ import {
 } from "./ui/sheet";
 import { useEnquiry } from "./EnquiryProvider";
 import { QtyStepper } from "./QtyStepper";
-import { getStockLeft } from "../lib/stockLimits";
+import { stockRuleFor } from "../lib/stockLimits";
 import {
   MAX_ITEM_NOTE,
   MAX_NOTES,
@@ -280,7 +280,7 @@ function SummaryCard({
 
 function LineRow({ line }: { line: EnquiryLine }) {
   const { setQty, setNote, removeLine, storeClosed, getMaxQty, notifyStockLimit } = useEnquiry();
-  const left = getStockLeft(line.name);
+  const left = stockRuleFor(line.name, line.variantId).left;
   const maxQty = getMaxQty(line.key, line.name);
   const [noteOpen, setNoteOpen] = React.useState(line.note.trim() !== "");
   const label = line.variant ? `${line.name}, ${line.variant}` : line.name;
@@ -323,7 +323,7 @@ function LineRow({ line }: { line: EnquiryLine }) {
           label={label}
           blockIncrease={storeClosed}
           max={maxQty}
-          onLimit={() => notifyStockLimit(line.name)}
+          onLimit={() => notifyStockLimit(line.name, line.variantId, line.variant)}
           onChange={(n) => setQty(line.key, n)}
         />
         <div className="flex items-center">
@@ -375,7 +375,7 @@ export function EnquiryDrawer() {
   const { open, setOpen, lines, totalQty, estimate, clearAll } = useEnquiry();
   // An item that sold out while it sat in the cart: the order cannot go through until it is removed.
   const hasSoldOutLine = lines.some((l) => {
-    const left = getStockLeft(l.name);
+    const left = stockRuleFor(l.name, l.variantId).left;
     return left !== null && left <= 0;
   });
 

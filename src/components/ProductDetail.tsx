@@ -19,7 +19,7 @@ export type MenuItem = {
   imageAlt?: string;
   /** Set by the live menu when the item is marked Sold out in Admin > Menu. */
   soldOut?: boolean;
-  /** Units left today (shared by every pack size). null / missing = no daily limit. */
+  /** Old items that have no sizes saved: units left for the whole item. Sizes carry their own number in `variants`. */
   stockLeft?: number | null;
   /**
    * Variants (pack sizes, sizes, flavours...) from the live menu: each with its own price and optional photo.
@@ -28,7 +28,15 @@ export type MenuItem = {
   variants?: MenuVariant[];
 };
 
-export type MenuVariant = { id: string; label: string; amount: number | null; image?: string; imageAlt?: string };
+export type MenuVariant = {
+  id: string;
+  label: string;
+  amount: number | null;
+  image?: string;
+  imageAlt?: string;
+  /** Units of THIS size left today. null = no daily limit for it; missing = not known. */
+  stockLeft?: number | null;
+};
 
 export type MenuDefaults = {
   dietary?: string[];

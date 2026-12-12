@@ -5,7 +5,14 @@ import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { playStockAlertSound } from "../../lib/orderSound";
 import { refreshDailyStock } from "../../lib/dailyStock";
-import { sortStockAlerts, stockAlertFor, type StockAlertItem, type StockAlertLevel } from "../../lib/stockAlert";
+import {
+  sortStockAlerts,
+  stockAlertFor,
+  variantAlertFor,
+  type StockAlertItem,
+  type StockAlertLevel,
+  type VariantAlertRow,
+} from "../../lib/stockAlert";
 
 /* ------------------------------------------------------------------ */
 /*  Shared state, outside React so it survives moving between pages.     */
@@ -32,18 +39,34 @@ function describe(i: StockAlertItem): string {
 /** Reads stock and updates the alert list. Sound + toast only when an item newly gets worse while the page is open. */
 export async function refreshStockAlerts(): Promise<void> {
   await refreshDailyStock(); // a new day starts with full stock
-  const { data, error } = await supabase
-    .from("products")
-    .select("id, name, category, status, daily_stock, stock_remaining, low_stock_alert_at")
-    .not("daily_stock", "is", null)
-    .not("low_stock_alert_at", "is", null)
-    .neq("status", "deleted");
-  // Before migration 009 the column does not exist and this errors: simply no alerts, nothing else breaks.
-  if (error || !data) return;
+  // Stock is kept per pack size (database update 040). An item that has no sizes saved yet still uses its own numbers.
+  const [productsRes, variantsRes] = await Promise.all([
+    supabase
+      .from("products")
+      .select("id, name, category, status, daily_stock, stock_remaining, low_stock_alert_at")
+      .not("daily_stock", "is", null)
+      .not("low_stock_alert_at", "is", null)
+      .neq("status", "deleted"),
+    supabase
+      .from("product_variants")
+      .select(
+        "id, product_id, item_name, category, variant_id, label, is_available, daily_stock, stock_remaining, stock_reset_at, low_stock_alert_at, products(status)",
+      )
+      .limit(2000),
+  ]);
+  // Before migration 009 the item column does not exist and this errors: simply no alerts, nothing else breaks.
+  if (productsRes.error && variantsRes.error) return;
 
-  const next = sortStockAlerts(
-    (data as any[]).map((p) => stockAlertFor(p)).filter((x): x is StockAlertItem => x !== null),
-  );
+  const variantRows = (variantsRes.error ? [] : (variantsRes.data ?? [])) as unknown as VariantAlertRow[];
+  // Items that have any saved size are alerted per size, never by the item's old single number.
+  const itemsWithSizes = new Set(variantRows.map((v) => v.product_id).filter(Boolean) as string[]);
+  const sizeAlerts = variantRows.map((v) => variantAlertFor(v)).filter((x): x is StockAlertItem => x !== null);
+  const itemAlerts = ((productsRes.data ?? []) as any[])
+    .filter((p) => !itemsWithSizes.has(p.id))
+    .map((p) => stockAlertFor(p))
+    .filter((x): x is StockAlertItem => x !== null);
+
+  const next = sortStockAlerts([...sizeAlerts, ...itemAlerts]);
   const nextLevels = new Map(next.map((i) => [i.id, i.level] as const));
 
   if (previous) {
@@ -91,6 +114,7 @@ export function LowStockWatcher() {
       channel = supabase
         .channel(`admin-low-stock-${Math.random().toString(36).slice(2)}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "products" }, soon)
+        .on("postgres_changes", { event: "*", schema: "public", table: "product_variants" }, soon)
         .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, soon)
         .subscribe();
     } catch {

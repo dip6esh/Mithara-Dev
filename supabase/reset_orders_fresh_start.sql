@@ -73,4 +73,16 @@ update public.products
        stock_reset_at  = now()
  where daily_stock is not null;
 
+-- Per pack size (database update 040): skipped quietly if that update has not been run yet.
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'product_variants' and column_name = 'daily_stock') then
+    update public.product_variants
+       set stock_remaining = daily_stock,
+           stock_reset_at  = now()
+     where daily_stock is not null;
+  end if;
+end $$;
+
 commit;

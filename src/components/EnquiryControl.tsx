@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { useEnquiry } from "./EnquiryProvider";
 import { QtyStepper } from "./QtyStepper";
 import { formatINR, makeKey, parsePricing } from "../lib/enquiry";
-import { getStockLeft } from "../lib/stockLimits";
+import { stockRuleFor } from "../lib/stockLimits";
 
 /**
  * Icon-only "add to cart" button for each menu card.
@@ -47,8 +47,6 @@ export function EnquiryControl({
     return { option: o, key, qty: getQty(key), max: getMaxQty(key, name) };
   });
   const total = rows.reduce((s, r) => s + r.qty, 0);
-  // Today's stock for this item (all its pack sizes share it). null = no daily limit.
-  const left = getStockLeft(name);
   const quickAdd = !pricing.tiered && total === 0;
   // Closed and nothing of this item in the cart yet: the button cannot add anything.
   const locked = storeClosed && total === 0;
@@ -148,12 +146,6 @@ export function EnquiryControl({
             </p>
           )}
 
-          {left !== null && left > 0 && (left <= 10 || total >= left) && (
-            <p role="status" className="mt-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-foreground">
-              {total >= left ? `That is all we have today: ${left} available.` : `Only ${left} left today.`}
-            </p>
-          )}
-
           {storeClosed && (
             <p role="status" className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-foreground">
               {storeClosedReason || "We are closed right now."} You can lower quantities, but not add more.
@@ -163,6 +155,8 @@ export function EnquiryControl({
           <ul className="mt-3 space-y-3">
             {rows.map((r) => {
               const rowLabel = r.option.label ? `${name}, ${r.option.label}` : name;
+              // Each pack size has its own stock for today.
+              const left = stockRuleFor(name, r.option.id).left;
               return (
                 <li key={r.option.id} className="flex items-center justify-between gap-3">
                   {r.option.image && (
@@ -178,6 +172,12 @@ export function EnquiryControl({
                     {r.option.amount != null && (
                       <p className="text-xs text-muted-foreground">{formatINR(r.option.amount)}</p>
                     )}
+                    {left !== null && left <= 0 && <p className="text-xs font-semibold text-destructive">Sold out today</p>}
+                    {left !== null && left > 0 && (left <= 10 || r.qty >= r.max) && (
+                      <p role="status" className="text-xs font-medium text-accent">
+                        {r.qty >= r.max ? `That is all we have today: ${left}` : `Only ${left} left today`}
+                      </p>
+                    )}
                   </div>
                   <QtyStepper
                     min={0}
@@ -185,7 +185,7 @@ export function EnquiryControl({
                     label={rowLabel}
                     blockIncrease={storeClosed}
                     max={r.max}
-                    onLimit={() => notifyStockLimit(name)}
+                    onLimit={() => notifyStockLimit(name, r.option.id, r.option.label)}
                     onChange={(n) => change(r, n)}
                   />
                 </li>

@@ -13,7 +13,7 @@ import {
   type EnquiryLine,
 } from "../lib/enquiry";
 import { isStoreClosed, useStoreSettings } from "../lib/settings";
-import { getStockLeft, useStockVersion } from "../lib/stockLimits";
+import { stockRuleFor, useStockVersion } from "../lib/stockLimits";
 import { toast } from "sonner";
 
 type AddInput = {
@@ -44,7 +44,7 @@ type EnquiryContextValue = {
   /** Most of this line the customer can have: today's stock for the item, less what its other pack sizes already take. */
   getMaxQty: (key: string, name: string) => number;
   /** Tells the customer why they cannot add more of this item. */
-  notifyStockLimit: (name: string) => void;
+  notifyStockLimit: (name: string, variantId: string, variantLabel?: string) => void;
   addLine: (input: AddInput) => void;
   setQty: (key: string, qty: number) => void;
   setNote: (key: string, note: string) => void;
@@ -62,6 +62,9 @@ export function useEnquiry(): EnquiryContextValue {
   if (!ctx) throw new Error("useEnquiry must be used inside <EnquiryProvider>");
   return ctx;
 }
+
+/** The pack-size id is the last part of a cart line's key (category|name|variantId). */
+const variantIdOfKey = (key: string) => key.split("|")[2] ?? "std";
 
 export function EnquiryProvider({ children }: { children: React.ReactNode }) {
   // Server and first client render are always empty, so hydration can never mismatch.
@@ -122,19 +125,25 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
   // Today's stock can change while the page is open (the menu refreshes by itself), so cart limits follow it.
   const stockVersion = useStockVersion();
 
-  /** Most of line `key` allowed by today's stock. Pack sizes of one item share one stock, so they are added together. */
+  /**
+   * Most of line `key` allowed by today's stock. Each pack size has its own stock. Only an old item with no sizes saved
+   * has one number for the whole item, and then its sizes are added together.
+   */
   const capFor = React.useCallback((list: EnquiryLine[], name: string, key: string): number => {
-    const left = getStockLeft(name);
-    if (left === null) return MAX_QTY;
-    const others = list.filter((l) => l.name === name && l.key !== key).reduce((sum, l) => sum + l.qty, 0);
-    return Math.max(0, Math.min(MAX_QTY, left - others));
+    const rule = stockRuleFor(name, variantIdOfKey(key));
+    if (rule.left === null) return MAX_QTY;
+    const others = rule.shared
+      ? list.filter((l) => l.name === name && l.key !== key).reduce((sum, l) => sum + l.qty, 0)
+      : 0;
+    return Math.max(0, Math.min(MAX_QTY, rule.left - others));
   }, []);
 
   const notifyStockLimit = React.useCallback(
-    (name: string) => {
-      const left = getStockLeft(name);
-      const msg = left !== null && left > 0 ? `Only ${left} of ${name} available today.` : `${name} is sold out for today.`;
-      toast.error(msg, { id: `stock-${name}` });
+    (name: string, variantId: string, variantLabel?: string) => {
+      const left = stockRuleFor(name, variantId).left;
+      const what = variantLabel ? `${name} (${variantLabel})` : name;
+      const msg = left !== null && left > 0 ? `Only ${left} of ${what} available today.` : `${what} is sold out for today.`;
+      toast.error(msg, { id: `stock-${name}|${variantId}` });
       announce(msg);
     },
     [announce],
@@ -146,18 +155,25 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (!hydrated) return;
     const list = linesRef.current;
-    const names = Array.from(new Set(list.map((l) => l.name)));
+    // Lines that share a limit: one size on its own, or (old items) all sizes of the item together.
+    const bucketOf = (l: EnquiryLine) => {
+      const rule = stockRuleFor(l.name, l.variantId);
+      return { id: rule.shared ? l.name : `${l.name}|${l.variantId}`, left: rule.left };
+    };
+    const buckets = Array.from(new Set(list.map((l) => bucketOf(l).id)));
     let next = list;
     const told: string[] = [];
-    for (const name of names) {
-      const left = getStockLeft(name);
+    for (const id of buckets) {
+      const members = next.filter((l) => bucketOf(l).id === id);
+      const left = members.length > 0 ? bucketOf(members[0]).left : null;
       if (left === null || left <= 0) continue;
-      let excess = next.filter((l) => l.name === name).reduce((sum, l) => sum + l.qty, 0) - left;
+      let excess = members.reduce((sum, l) => sum + l.qty, 0) - left;
       if (excess <= 0) continue;
-      told.push(`${name} (${left} left)`);
-      // Take the excess off the most recently added pack sizes first.
+      const first = members[0];
+      told.push(`${first.name}${first.variant && !stockRuleFor(first.name, first.variantId).shared ? ` (${first.variant})` : ""} (${left} left)`);
+      // Take the excess off the most recently added lines first.
       const reduced = [...next].reverse().map((l) => {
-        if (l.name !== name || excess <= 0) return l;
+        if (bucketOf(l).id !== id || excess <= 0) return l;
         const cut = Math.min(excess, l.qty);
         excess -= cut;
         return { ...l, qty: l.qty - cut };
@@ -180,7 +196,7 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
 
       // Stock: never let the cart hold more than is available today.
       if (capFor(current, input.name, key) < (existing?.qty ?? 0) + 1) {
-        notifyStockLimit(input.name);
+        notifyStockLimit(input.name, input.variantId, input.variant);
         return;
       }
 
@@ -227,7 +243,7 @@ export function EnquiryProvider({ children }: { children: React.ReactNode }) {
       if (existing && qty > existing.qty && refuseIfClosed()) return;
       // The line may have been added a moment ago and not be in the list yet, so the name can come from the key.
       const name = existing?.name ?? key.split("|")[1] ?? "";
-      if (qty > (existing?.qty ?? 0) && capFor(linesRef.current, name, key) < qty) notifyStockLimit(name);
+      if (qty > (existing?.qty ?? 0) && capFor(linesRef.current, name, key) < qty) notifyStockLimit(name, variantIdOfKey(key), existing?.variant);
       setLines((prev) => {
         if (qty < 1) return prev.filter((l) => l.key !== key);
         const cap = capFor(prev, name, key);

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { refreshDailyStock } from "../../lib/dailyStock";
+import { productStockOf } from "../../lib/variantStock";
 import { useProductsRealtime } from "../../hooks/useAdminOrders";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { Product, ProductCategory, ProductStatus, ProductVariant } from "../../lib/types";
@@ -322,13 +323,6 @@ function TagInput({
 const isUsableImage = (url?: string | null) =>
   !!url && (url.startsWith("http") || url.startsWith("/") || url.startsWith("data:"));
 
-function stockInfo(p: Product): { level: "out" | "low" | "ok" | "unlimited"; pct: number; left: number } {
-  if (p.daily_stock === null || p.daily_stock === undefined) return { level: "unlimited", pct: 100, left: 0 };
-  const left = p.stock_remaining ?? p.daily_stock;
-  if (left <= 0) return { level: "out", pct: 0, left: 0 };
-  const pct = Math.min(100, Math.round((left / (p.daily_stock || 1)) * 100));
-  return { level: pct <= 25 ? "low" : "ok", pct, left };
-}
 
 function CardImage({ product }: { product: Product }) {
   const [failed, setFailed] = useState(false);
@@ -402,6 +396,9 @@ function CardSkeleton() {
 
 function AdminMenuPage() {
   const [products, setProducts] = useCachedState<Product[]>("admin:menu:products", []);
+  /** Every pack size with its own daily stock (database update 040). Empty until loaded. */
+  const [stockVariants, setStockVariants] = useCachedState<ProductVariant[]>("admin:menu:stock-variants", []);
+  const stockOf = (p: Product) => productStockOf(p, stockVariants);
   const [isLoading, setIsLoading] = useState(() => !hasCache("admin:menu:products"));
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -442,6 +439,12 @@ function AdminMenuPage() {
 
       if (error) throw error;
       setProducts(data || []);
+      // Stock is kept per pack size. If database update 040 has not been run, the stock columns are missing and the
+      // item's own old numbers are shown instead.
+      const cols = "id, product_id, category, item_name, variant_id, label, is_available, sort_order";
+      let vr = await supabase.from("product_variants").select(`${cols}, daily_stock, stock_remaining, stock_reset_at, low_stock_alert_at`);
+      if (vr.error) vr = await supabase.from("product_variants").select(cols);
+      setStockVariants((vr.data ?? []) as unknown as ProductVariant[]);
     } catch (err: any) {
       console.error(err);
       toast.error("Failed to load products");
@@ -578,13 +581,22 @@ function AdminMenuPage() {
             ingredients: (v.ingredients ?? []).join(", "),
             allergens: (v.allergens ?? []).join(", "),
             allergen_notes: v.allergen_notes ?? "",
+            daily_stock: v.daily_stock === null || v.daily_stock === undefined ? "" : String(v.daily_stock),
+            low_stock_alert_at: v.low_stock_alert_at === null || v.low_stock_alert_at === undefined ? "" : String(v.low_stock_alert_at),
+            saved_daily_stock: v.daily_stock === null || v.daily_stock === undefined ? "" : String(v.daily_stock),
           })),
         );
       } else {
         const parsed = parsePricing(p.price_label || "");
         setEditVariants(
           parsed.options.map((o) =>
-            blankVariant({ label: o.id === "std" ? "" : o.label, price: o.amount !== null ? String(Math.round(o.amount)) : "" }),
+            blankVariant({
+              label: o.id === "std" ? "" : o.label,
+              price: o.amount !== null ? String(Math.round(o.amount)) : "",
+              // An old item that has no saved sizes yet: carry its single stock number over to the size(s).
+              daily_stock: p.daily_stock === null || p.daily_stock === undefined ? "" : String(p.daily_stock),
+              low_stock_alert_at: p.low_stock_alert_at === null || p.low_stock_alert_at === undefined ? "" : String(p.low_stock_alert_at),
+            }),
           ),
         );
       }
@@ -615,8 +627,6 @@ function AdminMenuPage() {
         sort_order: (p.sort_order || 0) + 1,
         allergens: p.allergens,
         status: "draft",
-        daily_stock: p.daily_stock,
-        stock_remaining: p.daily_stock,
       };
       const details = {
         ingredients: p.ingredients ?? [],
@@ -656,7 +666,16 @@ function AdminMenuPage() {
           allergen_notes: v.allergen_notes ?? null,
         }));
       if (copies.length > 0) {
-        let { error: cErr } = await supabase.from("product_variants").insert(copies);
+        // Each copied size keeps its own daily stock, full again for the new item (database update 040).
+        const stockOfCopy = ((srcVariants ?? []) as ProductVariant[])
+          .filter((v) => v.item_name.toLowerCase() === p.name.toLowerCase())
+          .map((v) => ({
+            daily_stock: v.daily_stock ?? null,
+            stock_remaining: v.daily_stock ?? null,
+            low_stock_alert_at: v.low_stock_alert_at ?? null,
+          }));
+        let { error: cErr } = await supabase.from("product_variants").insert(copies.map((c, i) => ({ ...c, ...stockOfCopy[i] })));
+        if (cErr && isMissingColumnError(cErr)) ({ error: cErr } = await supabase.from("product_variants").insert(copies));
         if (cErr && isMissingColumnError(cErr)) {
           ({ error: cErr } = await supabase.from("product_variants").insert(copies.map(({ image_url, image_alt, quantity_label, weight, ingredients, allergens, allergen_notes, ...rest }) => rest)));
         }
@@ -707,17 +726,6 @@ function AdminMenuPage() {
       return;
     }
 
-    const alertAt =
-      editingProduct.daily_stock !== null && editingProduct.daily_stock !== undefined
-        ? (editingProduct.low_stock_alert_at ?? null)
-        : null; // no daily limit, so no alert
-    if (alertAt !== null && (!Number.isInteger(alertAt) || alertAt < 0 || alertAt > Number(editingProduct.daily_stock))) {
-      toast.error(`The low-stock alert number must be between 0 and the daily limit (${editingProduct.daily_stock}).`);
-      return;
-    }
-    // Only send the column when it matters, so saving keeps working on a database that has not run migration 009.
-    const includeAlert = alertAt !== null || "low_stock_alert_at" in editingProduct;
-
     const variantProblem = checkVariants(editVariants);
     if (variantProblem) {
       toast.error(variantProblem);
@@ -750,23 +758,8 @@ function AdminMenuPage() {
         is_featured: Boolean(editingProduct.is_featured),
         sort_order: Number(editingProduct.sort_order) || 0,
         allergens: editingProduct.allergens || [],
-        daily_stock:
-          editingProduct.daily_stock !== null && editingProduct.daily_stock !== undefined
-            ? Number(editingProduct.daily_stock)
-            : null,
         updated_at: new Date().toISOString(),
       };
-      // Orders lower stock_remaining all day. Saving other changes (name, price, photo...) must not put
-      // sold portions back, so stock is only reset when the daily limit itself was edited (or for a new item).
-      const original = editingProduct.id ? products.find((p) => p.id === editingProduct.id) : undefined;
-      const limitChanged = !original || (original.daily_stock ?? null) !== (editingProduct.daily_stock ?? null);
-      if (limitChanged) {
-        (payload as Record<string, unknown>).stock_remaining =
-          editingProduct.daily_stock !== null && editingProduct.daily_stock !== undefined
-            ? Number(editingProduct.daily_stock)
-            : null;
-      }
-
       // Website detail fields (migration 004).
       const details = {
         ingredients: cleanList(editingProduct.ingredients),
@@ -785,14 +778,7 @@ function AdminMenuPage() {
           ? supabase.from("products").update(body).eq("id", editingProduct.id)
           : supabase.from("products").insert(body);
 
-      const alertBody = includeAlert ? { low_stock_alert_at: alertAt } : {};
-      let { error } = await write({ ...payload, ...details, ...alertBody });
-      let alertSkipped = false;
-      if (error && includeAlert && isMissingColumnError(error)) {
-        // Migration 009 is not applied yet: save everything else.
-        alertSkipped = true;
-        ({ error } = await write({ ...payload, ...details }));
-      }
+      let { error } = await write({ ...payload, ...details });
       if (error && isMissingColumnError(error)) {
         // The database hasn't had migration 004 applied yet: still save the core fields so nothing is lost.
         ({ error } = await write(payload));
@@ -815,6 +801,22 @@ function AdminMenuPage() {
         const single = editVariants.length === 1;
         const rows = editVariants.map((r, i) => ({
           id: r.id,
+          // This size's own daily stock. Orders lower stock_remaining all day, so saving other changes (name, price,
+          // photo...) must not put sold portions back: it only refills when the limit itself was edited (or a new size).
+          stock: (() => {
+            const t = r.daily_stock.trim();
+            const limit = t === "" ? null : Number(t);
+            const a = r.low_stock_alert_at.trim();
+            const body: Record<string, unknown> = {
+              daily_stock: limit,
+              low_stock_alert_at: limit !== null && a !== "" ? Number(a) : null,
+            };
+            if (r.saved_daily_stock === undefined || r.saved_daily_stock !== t) {
+              body.stock_remaining = limit;
+              body.stock_reset_at = limit === null ? null : now;
+            }
+            return body;
+          })(),
           body: {
             product_id: productId ?? null,
             category: cat,
@@ -846,11 +848,17 @@ function AdminMenuPage() {
         }
         let imagesSkipped = false;
         let detailsSkipped = false;
+        let stockSkipped = false;
         for (const r of rows) {
           const withImage = { ...r.body, image_url: r.image_url };
           const run = (body: Record<string, unknown>) =>
             r.id ? supabase.from("product_variants").update(body).eq("id", r.id) : supabase.from("product_variants").insert(body);
-          let { error: vErr } = await run({ ...withImage, ...r.details });
+          let { error: vErr } = await run({ ...withImage, ...r.details, ...r.stock });
+          if (vErr && isMissingColumnError(vErr)) {
+            // Database update 040 is not applied yet: keep everything else, skip this size's stock.
+            stockSkipped = stockSkipped || r.stock.daily_stock !== null;
+            ({ error: vErr } = await run({ ...withImage, ...r.details }));
+          }
           if (vErr && isMissingColumnError(vErr)) {
             // Migration 034 is not applied yet: keep the price and photo, skip the details.
             detailsSkipped = detailsSkipped || Object.values(r.details).some((v) => v !== null);
@@ -862,6 +870,7 @@ function AdminMenuPage() {
           }
           if (vErr) throw vErr;
         }
+        if (stockSkipped) toast.warning("Saved, but the daily stock of each size was skipped. Run database update 040 in Supabase first.");
         if (imagesSkipped) toast.warning("Saved, but variant photos were skipped. Run migration 031 in Supabase first.");
         if (detailsSkipped) toast.warning("Saved, but variant details were skipped. Run migration 034 in Supabase first.");
         // Photos this item no longer uses (replaced, removed, or belonging to a removed variant) leave storage too.
@@ -870,9 +879,6 @@ function AdminMenuPage() {
         if (orphaned.length > 0) void removeUnusedMenuImages(orphaned).catch(() => undefined);
       }
       toast.success(`${editingProduct.id ? "Updated" : "Created"} "${payload.name}"`);
-      if (alertSkipped && alertAt !== null) {
-        toast.warning("Saved, but the low-stock alert number was skipped. Run migration 009 in Supabase first.");
-      }
 
       setIsModalOpen(false);
       setEditingProduct(null);
@@ -1248,7 +1254,7 @@ function AdminMenuPage() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <SummaryTile index={0} icon={UtensilsCrossed} label="Total delicacies" value={products.length} tone="bg-[#282345]/8 text-[#282345]" />
           <SummaryTile index={1} icon={PackageCheck} label="Live on website" value={count((p) => p.status === "active")} tone="bg-emerald-500/10 text-emerald-600" />
-          <SummaryTile index={2} icon={PackageX} label="Sold out" value={count((p) => p.status === "sold_out" || stockInfo(p).level === "out")} tone="bg-rose-500/10 text-rose-500" />
+          <SummaryTile index={2} icon={PackageX} label="Sold out" value={count((p) => p.status === "sold_out" || stockOf(p).level === "out")} tone="bg-rose-500/10 text-rose-500" />
           <SummaryTile index={3} icon={CircleDashed} label="Hidden or draft" value={count((p) => p.status === "hidden" || p.status === "draft")} tone="bg-[#d39c54]/15 text-[#a8691d]" />
         </div>
 
@@ -1370,12 +1376,10 @@ function AdminMenuPage() {
               />
             )}
             {displayProducts.map((p, idx) => {
-              const stock = stockInfo(p);
+              const stock = stockOf(p);
               const cat = CATEGORY_STYLE[p.category] ?? CATEGORY_STYLE.kunafa;
               const isDragging = dragId === p.id;
               const dimmed = p.status === "hidden" || p.status === "draft";
-              const bar =
-                stock.level === "out" ? "bg-rose-500" : stock.level === "low" ? "bg-[#d39c54]" : "bg-emerald-500";
 
               return (
                 <article
@@ -1499,29 +1503,39 @@ function AdminMenuPage() {
                       </div>
                     )}
 
-                    {/* Stock meter */}
-                    <div className="mt-4 rounded-2xl bg-neutral-950 p-3">
-                      <div className="flex items-baseline justify-between text-[11px]">
-                        <span className="font-medium text-neutral-400">Daily stock</span>
-                        {stock.level === "unlimited" ? (
-                          <span className="font-semibold text-neutral-300">Unlimited</span>
-                        ) : stock.level === "out" ? (
-                          <span className="font-bold text-rose-400">Out of stock</span>
-                        ) : (
-                          <span className="font-semibold text-neutral-200">
-                            <span className={stock.level === "low" ? "text-neutral-400" : "text-emerald-500"}>
-                              {stock.left}
-                            </span>
-                            <span className="text-neutral-500"> / {p.daily_stock} left</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-800">
-                        <div
-                          style={{ width: `${stock.level === "unlimited" ? 100 : Math.max(stock.pct, stock.level === "out" ? 0 : 4)}%`, ["--i" as string]: idx }}
-                          className={`${entered ? "" : "adm-fill"} h-full rounded-full ${stock.level === "unlimited" ? "bg-neutral-700" : bar}`}
-                        />
-                      </div>
+                    {/* Stock meter: one line per pack size that has its own daily limit */}
+                    <div className="mt-4 space-y-3 rounded-2xl bg-neutral-950 p-3">
+                      {(stock.sizes.length === 0
+                        ? [{ id: "none", label: "", level: "unlimited" as const, left: 0, limit: 0, pct: 100, alertAt: null }]
+                        : stock.sizes
+                      ).map((sz) => {
+                        const bar = sz.level === "out" ? "bg-rose-500" : sz.level === "low" ? "bg-[#d39c54]" : "bg-emerald-500";
+                        return (
+                          <div key={sz.id}>
+                            <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                              <span className="min-w-0 truncate font-medium text-neutral-400">
+                                {sz.label ? `Stock · ${sz.label}` : "Daily stock"}
+                              </span>
+                              {sz.level === "unlimited" ? (
+                                <span className="font-semibold text-neutral-300">Unlimited</span>
+                              ) : sz.level === "out" ? (
+                                <span className="font-bold text-rose-400">Out of stock</span>
+                              ) : (
+                                <span className="shrink-0 font-semibold text-neutral-200">
+                                  <span className={sz.level === "low" ? "text-neutral-400" : "text-emerald-500"}>{sz.left}</span>
+                                  <span className="text-neutral-500"> / {sz.limit} left</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-800">
+                              <div
+                                style={{ width: `${sz.level === "unlimited" ? 100 : Math.max(sz.pct, sz.level === "out" ? 0 : 4)}%`, ["--i" as string]: idx }}
+                                className={`${entered ? "" : "adm-fill"} h-full rounded-full ${sz.level === "unlimited" ? "bg-neutral-700" : bar}`}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
                       {stock.level === "low" && (
                         <p className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-neutral-400">
                           <Flame className="h-3 w-3" /> Running low
@@ -1795,71 +1809,25 @@ function AdminMenuPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Daily Stock Limit (Leave empty for Unlimited)
-                    </label>
-                    <input
-                      type="number"
-                      value={editingProduct.daily_stock ?? ""}
-                      onChange={(e) => {
-                        const val = e.target.value ? parseInt(e.target.value, 10) : null;
-                        setEditingProduct({
-                          ...editingProduct,
-                          daily_stock: val,
-                          stock_remaining: val,
-                        });
-                      }}
-                      placeholder="e.g. 25 portions"
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Sort Order Position
-                    </label>
-                    <input
-                      type="number"
-                      value={editingProduct.sort_order ?? 1}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          sort_order: parseInt(e.target.value, 10) || 0,
-                        })
-                      }
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-neutral-300">
+                    Sort Order Position
+                  </label>
+                  <input
+                    type="number"
+                    value={editingProduct.sort_order ?? 1}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        sort_order: parseInt(e.target.value, 10) || 0,
+                      })
+                    }
+                    className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
+                  />
+                  <p className="mt-1 text-[11px] text-neutral-500">
+                    Daily stock is set for each size, in the prices section below. Every size runs out on its own.
+                  </p>
                 </div>
-
-                {editingProduct.daily_stock !== null && editingProduct.daily_stock !== undefined && (
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Low-stock alert: warn me when this many or fewer are left (leave empty for no alert)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={editingProduct.daily_stock}
-                      value={editingProduct.low_stock_alert_at ?? ""}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          low_stock_alert_at: e.target.value ? parseInt(e.target.value, 10) : null,
-                        })
-                      }
-                      placeholder={`e.g. ${Math.max(1, Math.round((editingProduct.daily_stock || 0) * 0.4))}`}
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                    />
-                    <p className="mt-1 text-[11px] text-neutral-500">
-                      Example: daily limit {editingProduct.daily_stock}, alert number{" "}
-                      {Math.max(1, Math.round((editingProduct.daily_stock || 0) * 0.4))} → the dashboard warns, with its
-                      own sound, once {Math.max(1, Math.round((editingProduct.daily_stock || 0) * 0.4))} or fewer are left.
-                    </p>
-                  </div>
-                )}
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-neutral-300">

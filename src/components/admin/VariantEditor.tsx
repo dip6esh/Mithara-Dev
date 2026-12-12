@@ -23,6 +23,12 @@ export type EditVariant = {
   ingredients: string;
   allergens: string;
   allergen_notes: string;
+  /** Daily stock of THIS size (migration 040), kept as text while typing. Empty = unlimited. */
+  daily_stock: string;
+  /** Warn when this many or fewer are left. Empty = no alert. Only used when there is a daily stock. */
+  low_stock_alert_at: string;
+  /** The daily stock this row had when the form was opened, to tell whether it was changed. Missing = a new row. */
+  saved_daily_stock?: string;
 };
 
 let counter = 0;
@@ -38,6 +44,8 @@ export const blankVariant = (over: Partial<EditVariant> = {}): EditVariant => ({
   ingredients: "",
   allergens: "",
   allergen_notes: "",
+  daily_stock: "",
+  low_stock_alert_at: "",
   ...over,
 });
 
@@ -57,6 +65,15 @@ export function checkVariants(rows: EditVariant[]): VariantProblem {
       const id = variantIdOf(r.label);
       if (ids.has(id)) return `"${r.label.trim()}" is used twice. Give each variant a different name.`;
       ids.add(id);
+    }
+  }
+  for (const [i, r] of rows.entries()) {
+    const where = single ? "The daily stock" : `Variant ${i + 1}'s daily stock`;
+    const stock = r.daily_stock.trim();
+    if (stock !== "" && (!/^\d+$/.test(stock) || Number(stock) > 100000)) return `${where} must be a whole number, or empty for unlimited.`;
+    const alert = r.low_stock_alert_at.trim();
+    if (stock !== "" && alert !== "" && (!/^\d+$/.test(alert) || Number(alert) > Number(stock))) {
+      return `${single ? "The" : `Variant ${i + 1}'s`} low-stock alert must be a whole number from 0 up to its daily stock (${stock}).`;
     }
   }
   if (!rows.some((r) => r.is_available)) return "At least one variant must be available.";
@@ -172,6 +189,37 @@ export function VariantEditor({
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
+              )}
+            </div>
+
+            {/* Daily stock of this size alone: each pack size sells out on its own. */}
+            <div className={`mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 ${single ? "" : "pl-[3.625rem]"}`}>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-neutral-300">
+                Daily stock
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={r.daily_stock}
+                  onChange={(e) => patch(r.key, { daily_stock: e.target.value.replace(/[^\d]/g, "") })}
+                  placeholder="Unlimited"
+                  aria-label={single ? "Daily stock" : `Variant ${i + 1} daily stock`}
+                  className="w-24 rounded-lg border border-neutral-800 bg-neutral-900 p-1.5 text-base text-neutral-200 sm:text-xs focus:border-amber-500 focus:outline-none"
+                />
+              </label>
+              {r.daily_stock.trim() !== "" && (
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-neutral-300">
+                  Warn me at
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={r.low_stock_alert_at}
+                    onChange={(e) => patch(r.key, { low_stock_alert_at: e.target.value.replace(/[^\d]/g, "") })}
+                    placeholder="No alert"
+                    aria-label={single ? "Low-stock alert" : `Variant ${i + 1} low-stock alert`}
+                    className="w-20 rounded-lg border border-neutral-800 bg-neutral-900 p-1.5 text-base text-neutral-200 sm:text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                  <span className="text-neutral-500">or fewer left</span>
+                </label>
               )}
             </div>
 

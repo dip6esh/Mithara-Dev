@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import type { MenuDefaults, MenuItem } from "../components/ProductDetail";
 import { setStockLeft } from "./stockLimits";
+import { stockLeftToday } from "./variantStock";
 
 /**
  * The menu a website page shows: always the live menu managed in Admin > Menu (items, photos, pack sizes, prices).
@@ -31,6 +32,7 @@ type ProductRow = {
   storage: string | null;
   daily_stock: number | null;
   stock_remaining: number | null;
+  stock_reset_at?: string | null;
 };
 type VariantRow = {
   item_name: string;
@@ -41,6 +43,10 @@ type VariantRow = {
   is_available: boolean;
   image_url: string | null;
   image_alt: string | null;
+  // This size's own stock (database update 040). Missing entirely when that update has not been run.
+  daily_stock?: number | null;
+  stock_remaining?: number | null;
+  stock_reset_at?: string | null;
 };
 
 const rupee = (n: number) => `₹${Math.round(n)}`;
@@ -72,16 +78,18 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
     supabase
       .from("products")
       .select(
-        "name, description, ingredients, allergens, allergen_notes, price_label, topping, weight, image_url, image_alt, status, dietary, temperature, shelf_life, storage, daily_stock, stock_remaining",
+        "name, description, ingredients, allergens, allergen_notes, price_label, topping, weight, image_url, image_alt, status, dietary, temperature, shelf_life, storage, daily_stock, stock_remaining, stock_reset_at",
       )
       .eq("category", category)
       .in("status", ["active", "sold_out"])
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
-    supabase
-      .from("product_variants")
-      .select("item_name, variant_id, label, price_inr, sort_order, is_available, category, image_url, image_alt")
-      .ilike("category", category),
+    // Each size's own stock comes with the sizes. Without database update 040 those columns do not exist: ask again plainly.
+    (async () => {
+      const cols = "item_name, variant_id, label, price_inr, sort_order, is_available, category, image_url, image_alt";
+      const withStock = await supabase.from("product_variants").select(`${cols}, daily_stock, stock_remaining, stock_reset_at`).ilike("category", category);
+      return withStock.error ? supabase.from("product_variants").select(cols).ilike("category", category) : withStock;
+    })(),
   ]);
   // A failed load returns null (the caller keeps what it already has). A successful load with zero rows means the
   // owner deleted/hid everything: that is a real, empty menu.
@@ -97,6 +105,8 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
       .map((s) => s.trim())
       .filter(Boolean);
     const allergens = detailed.length > 0 ? detailed : (p.allergens ?? []).map((a) => a.charAt(0).toUpperCase() + a.slice(1));
+    // Stock is kept per size once database update 040 is in. Before it, one number for the whole item is used.
+    const sizesHaveStock = mine.some((v) => "daily_stock" in v);
     const variantList = mine
       .filter((v) => v.is_available)
       .sort((a, b) => a.sort_order - b.sort_order)
@@ -106,7 +116,11 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
         amount: v.price_inr,
         image: v.image_url ?? undefined,
         imageAlt: v.image_alt ?? undefined,
+        stockLeft: sizesHaveStock ? stockLeftToday(v) : undefined,
       }));
+    const itemLeft = sizesHaveStock ? null : stockLeftToday(p);
+    // Sold out only when every size you can order is out of stock.
+    const everySizeOut = sizesHaveStock && variantList.length > 0 && variantList.every((v) => v.stockLeft !== null && v.stockLeft !== undefined && v.stockLeft <= 0);
     return {
       name: p.name,
       description: p.description ?? "",
@@ -118,8 +132,8 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
       weight: p.weight ?? undefined,
       image: p.image_url ?? undefined,
       imageAlt: p.image_alt ?? undefined,
-      stockLeft: p.daily_stock !== null ? Math.max(0, p.stock_remaining ?? p.daily_stock) : null,
-      soldOut: p.status === "sold_out" || (mine.length > 0 && variantList.length === 0) || (p.daily_stock !== null && p.stock_remaining !== null && p.stock_remaining <= 0),
+      stockLeft: itemLeft,
+      soldOut: p.status === "sold_out" || (mine.length > 0 && variantList.length === 0) || everySizeOut || (itemLeft !== null && itemLeft <= 0),
     };
   });
 

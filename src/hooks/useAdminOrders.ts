@@ -93,6 +93,8 @@ export function useProductsRealtime(refetch: () => void) {
       channel = supabase
         .channel(`admin-products-${Math.random().toString(36).slice(2)}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "products" }, schedule)
+        // Stock is kept per pack size now, so it changes on the variant rows when an order is placed.
+        .on("postgres_changes", { event: "*", schema: "public", table: "product_variants" }, schedule)
         .subscribe();
     } catch {
       /* polling below still keeps the screen up to date */

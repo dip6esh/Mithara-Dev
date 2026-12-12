@@ -4,6 +4,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { refreshDailyStock } from "../../lib/dailyStock";
 import { productStockOf } from "../../lib/variantStock";
+import { allergenLabel, allergenRows, rowsToNotes, type AllergenRow } from "../../lib/allergens";
+import { parseAllergen } from "../../components/AllergenBadges";
 import { useProductsRealtime } from "../../hooks/useAdminOrders";
 import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import { Product, ProductCategory, ProductStatus, ProductVariant } from "../../lib/types";
@@ -342,6 +344,15 @@ function CardImage({ product }: { product: Product }) {
   return (
     <div className={`relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-br ${cat.grad}`}>
       <div className="bg-pattern absolute inset-0 opacity-70" aria-hidden />
+      {/* The item points at a photo, but the file is not there (for example it was deleted in Supabase Storage). */}
+      {isUsableImage(product.image_url) && failed && (
+        <span
+          className="absolute bottom-2 left-2 z-10 rounded-full bg-rose-600/90 px-2.5 py-1 text-[10px] font-semibold text-white"
+          title="This item still points at a photo that no longer exists. Open Edit and use Remove photo, or upload a new one."
+        >
+          Photo missing
+        </span>
+      )}
       <span className="relative font-serif text-6xl font-bold text-white/90 transition-transform duration-700 group-hover:scale-125 group-hover:rotate-6">
         {product.name.charAt(0).toUpperCase()}
       </span>
@@ -1503,45 +1514,86 @@ function AdminMenuPage() {
                       </div>
                     )}
 
-                    {/* Stock meter: one line per pack size that has its own daily limit */}
-                    <div className="mt-4 space-y-3 rounded-2xl bg-neutral-950 p-3">
-                      {(stock.sizes.length === 0
-                        ? [{ id: "none", label: "", level: "unlimited" as const, left: 0, limit: 0, pct: 100, alertAt: null }]
-                        : stock.sizes
-                      ).map((sz) => {
-                        const bar = sz.level === "out" ? "bg-rose-500" : sz.level === "low" ? "bg-[#d39c54]" : "bg-emerald-500";
-                        return (
-                          <div key={sz.id}>
-                            <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                              <span className="min-w-0 truncate font-medium text-neutral-400">
-                                {sz.label ? `Stock · ${sz.label}` : "Daily stock"}
-                              </span>
-                              {sz.level === "unlimited" ? (
+                    {/* Stock box. Same height on every card, so a row of cards always lines up: one meter for a
+                        single-price item, a compact two-column grid when sizes have their own limits. */}
+                    {(() => {
+                      const barOf = (level: string) => (level === "out" ? "bg-rose-500" : level === "low" ? "bg-[#d39c54]" : "bg-emerald-500");
+                      const grid = stock.totalSizes > 1 && stock.sizes.length > 0;
+                      const shown = stock.sizes.slice(0, 4);
+                      const hiddenSizes = stock.sizes.length - shown.length;
+                      const unlimitedSizes = stock.totalSizes - stock.sizes.length;
+                      const one = stock.sizes[0];
+                      const caption =
+                        stock.level === "low" || stock.level === "out"
+                          ? null
+                          : hiddenSizes > 0
+                            ? `+${hiddenSizes} more size${hiddenSizes > 1 ? "s" : ""} with a limit`
+                            : grid && unlimitedSizes > 0
+                              ? `${unlimitedSizes} other size${unlimitedSizes > 1 ? "s" : ""} unlimited`
+                              : grid || one
+                                ? "Refills every day"
+                                : "No daily limit";
+                      return (
+                        <div className="mt-4 flex h-[8rem] flex-col justify-between rounded-2xl bg-neutral-950 p-3">
+                          <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                            <span className="font-medium text-neutral-400">{grid ? "Daily stock · by size" : "Daily stock"}</span>
+                            {!grid &&
+                              (!one ? (
                                 <span className="font-semibold text-neutral-300">Unlimited</span>
-                              ) : sz.level === "out" ? (
+                              ) : one.level === "out" ? (
                                 <span className="font-bold text-rose-400">Out of stock</span>
                               ) : (
-                                <span className="shrink-0 font-semibold text-neutral-200">
-                                  <span className={sz.level === "low" ? "text-neutral-400" : "text-emerald-500"}>{sz.left}</span>
-                                  <span className="text-neutral-500"> / {sz.limit} left</span>
+                                <span className="font-semibold text-neutral-200">
+                                  <span className={one.level === "low" ? "text-neutral-400" : "text-emerald-500"}>{one.left}</span>
+                                  <span className="text-neutral-500"> / {one.limit} left</span>
                                 </span>
-                              )}
+                              ))}
+                          </div>
+
+                          {grid ? (
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                              {shown.map((sz) => (
+                                <div key={sz.id} className="min-w-0">
+                                  <div className="flex items-baseline justify-between gap-1 text-[11px]">
+                                    <span className="min-w-0 truncate font-medium text-neutral-400">{sz.label || "Regular"}</span>
+                                    {sz.level === "out" ? (
+                                      <span className="shrink-0 font-bold text-rose-400">Out</span>
+                                    ) : (
+                                      <span className="shrink-0 font-semibold tabular-nums text-neutral-200">
+                                        <span className={sz.level === "low" ? "text-neutral-400" : "text-emerald-500"}>{sz.left}</span>
+                                        <span className="text-neutral-500">/{sz.limit}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-neutral-800">
+                                    <div
+                                      style={{ width: `${Math.max(sz.pct, sz.level === "out" ? 0 : 4)}%`, ["--i" as string]: idx }}
+                                      className={`${entered ? "" : "adm-fill"} h-full rounded-full ${barOf(sz.level)}`}
+                                    />
+                                  </div>
+                                </div>
+                              ))}
                             </div>
-                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-800">
+                          ) : (
+                            <div className="h-2 overflow-hidden rounded-full bg-neutral-800">
                               <div
-                                style={{ width: `${sz.level === "unlimited" ? 100 : Math.max(sz.pct, sz.level === "out" ? 0 : 4)}%`, ["--i" as string]: idx }}
-                                className={`${entered ? "" : "adm-fill"} h-full rounded-full ${sz.level === "unlimited" ? "bg-neutral-700" : bar}`}
+                                style={{ width: `${!one ? 100 : Math.max(one.pct, one.level === "out" ? 0 : 4)}%`, ["--i" as string]: idx }}
+                                className={`${entered ? "" : "adm-fill"} h-full rounded-full ${!one ? "bg-neutral-700" : barOf(one.level)}`}
                               />
                             </div>
-                          </div>
-                        );
-                      })}
-                      {stock.level === "low" && (
-                        <p className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-neutral-400">
-                          <Flame className="h-3 w-3" /> Running low
-                        </p>
-                      )}
-                    </div>
+                          )}
+
+                          <p className="flex min-h-[14px] items-center gap-1 text-[10px] font-medium text-neutral-500">
+                            {caption ?? (
+                              <>
+                                <Flame className="h-3 w-3 text-[#d39c54]" />
+                                <span className="text-neutral-400">{stock.level === "out" ? "Some sizes are out" : "Running low"}</span>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      );
+                    })()}
 
                     {/* Actions */}
                     <div className="mt-auto flex items-center gap-2 pt-4">
@@ -1831,7 +1883,7 @@ function AdminMenuPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Photo URL
+                    Photo
                   </label>
                   <div className="flex items-center gap-3">
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-neutral-800 bg-neutral-950">
@@ -1850,6 +1902,18 @@ function AdminMenuPage() {
                       placeholder="https://… or /images/item.jpg"
                       className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
                     />
+                    {editingProduct.image_url && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingProduct({ ...editingProduct, image_url: "" });
+                          toast.info("Photo removed. Save the item to finish; the file is deleted from storage if no other item uses it.");
+                        }}
+                        className="adm-no-lift inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Remove
+                      </button>
+                    )}
                     <label
                       className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2.5 text-xs font-medium text-neutral-200 hover:border-amber-500/50 hover:text-amber-300 ${photoUploading ? "pointer-events-none opacity-60" : ""}`}
                     >
@@ -1898,53 +1962,77 @@ function AdminMenuPage() {
                   <p className="mt-1 text-[11px] text-neutral-500">Shown on the website as a comma-separated list.</p>
                 </div>
 
-                {/* Allergens selection: presets + any custom allergen the kitchen adds */}
+                {/* Allergens: one list. Each allergen has its own optional detail, shown in brackets on the website. */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-neutral-300">
-                    Allergens
-                  </label>
+                  <label className="mb-1 block text-xs font-medium text-neutral-300">Allergens</label>
                   {(() => {
-                    const selected = editingProduct.allergens || [];
-                    const has = (a: string) => selected.some((x) => x.toLowerCase() === a.toLowerCase());
-                    // Presets first, then anything custom already on this item, so it can always be removed.
-                    const custom = selected.filter((x) => !ALLERGEN_OPTIONS.includes(x.toLowerCase()));
-                    const toggleAllergen = (alg: string) =>
+                    const rows = allergenRows(editingProduct.allergens, editingProduct.allergen_notes);
+                    const apply = (next: AllergenRow[]) =>
                       setEditingProduct({
                         ...editingProduct,
-                        allergens: has(alg)
-                          ? selected.filter((x) => x.toLowerCase() !== alg.toLowerCase())
-                          : [...selected, alg],
+                        allergens: next.map((r) => r.key),
+                        allergen_notes: rowsToNotes(next),
                       });
-                    const addCustom = () => {
-                      const val = newAllergen.trim();
-                      if (!val) return;
-                      if (!has(val)) {
-                        setEditingProduct({ ...editingProduct, allergens: [...selected, val] });
-                      }
-                      setNewAllergen("");
+                    const has = (k: string) => rows.some((r) => r.key.toLowerCase() === k.toLowerCase());
+                    const add = (name: string) => {
+                      const v = name.trim();
+                      if (!v || has(v)) return;
+                      apply([...rows, { key: v.toLowerCase(), name: v.charAt(0).toUpperCase() + v.slice(1), detail: "" }]);
                     };
+                    const setDetail = (key: string, detail: string) =>
+                      apply(rows.map((r) => (r.key === key ? { ...r, detail } : r)));
+                    const remove = (key: string) => apply(rows.filter((r) => r.key !== key));
                     return (
                       <>
-                        <div className="flex flex-wrap gap-2">
-                          {[...ALLERGEN_OPTIONS, ...custom].map((alg) => {
-                            const isSelected = has(alg);
-                            const isCustom = !ALLERGEN_OPTIONS.includes(alg);
-                            return (
-                              <button
-                                type="button"
-                                key={alg}
-                                onClick={() => toggleAllergen(alg)}
-                                className={`rounded-lg border px-2.5 py-1 text-xs font-medium capitalize transition-all ${
-                                  isSelected
-                                    ? "border-amber-500/40 bg-amber-500/20 text-amber-300"
-                                    : "border-neutral-800 bg-neutral-950 text-neutral-400 hover:text-neutral-200"
-                                }`}
-                              >
-                                {alg}
-                                {isCustom && <span className="ml-1 text-[10px] text-neutral-500">• custom ✕</span>}
-                              </button>
-                            );
-                          })}
+                        {rows.length === 0 ? (
+                          <p className="rounded-xl border border-dashed border-neutral-800 px-3 py-2.5 text-xs text-neutral-500">
+                            No allergens. Tap one below if this item contains it.
+                          </p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {rows.map((r) => (
+                              <li key={r.key} className="flex items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-950 p-2">
+                                <span className="w-24 shrink-0 truncate rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-center text-xs font-semibold text-amber-300 capitalize">
+                                  {r.name}
+                                </span>
+                                <input
+                                  type="text"
+                                  value={r.detail}
+                                  onChange={(e) => setDetail(r.key, e.target.value.replace(/[|()]/g, ""))}
+                                  placeholder={
+                                    parseAllergen(r.name).detail
+                                      ? `Website default: ${parseAllergen(r.name).detail}`
+                                      : "Detail in brackets (optional)"
+                                  }
+                                  aria-label={`${r.name} detail`}
+                                  className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-900 p-2 text-base text-neutral-200 focus:border-amber-500 focus:outline-none sm:text-xs"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => remove(r.key)}
+                                  aria-label={`Remove ${r.name}`}
+                                  title="Remove"
+                                  className="adm-no-lift shrink-0 rounded-lg border border-neutral-800 px-2.5 py-1.5 text-sm text-neutral-400 hover:border-rose-500/50 hover:text-rose-400"
+                                >
+                                  ✕
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] text-neutral-500">Add:</span>
+                          {ALLERGEN_OPTIONS.filter((o) => !has(o)).map((o) => (
+                            <button
+                              type="button"
+                              key={o}
+                              onClick={() => add(o)}
+                              className="adm-no-lift rounded-lg border border-neutral-800 bg-neutral-950 px-2.5 py-1 text-xs font-medium text-neutral-400 capitalize hover:text-neutral-200"
+                            >
+                              + {o}
+                            </button>
+                          ))}
                         </div>
                         <div className="mt-2 flex gap-2">
                           <input
@@ -1954,7 +2042,8 @@ function AdminMenuPage() {
                             onKeyDown={(e) => {
                               if (e.key === "Enter") {
                                 e.preventDefault();
-                                addCustom();
+                                add(newAllergen);
+                                setNewAllergen("");
                               }
                             }}
                             placeholder="Other allergen, e.g. Coconut, Kiwi, Alcohol…"
@@ -1963,30 +2052,29 @@ function AdminMenuPage() {
                           />
                           <button
                             type="button"
-                            onClick={addCustom}
+                            onClick={() => {
+                              add(newAllergen);
+                              setNewAllergen("");
+                            }}
                             disabled={!newAllergen.trim()}
-                            className="adm-no-lift shrink-0 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 disabled:opacity-40"
+                            className="adm-no-lift shrink-0 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             Add
                           </button>
                         </div>
+                        {rows.length > 0 && (
+                          <p className="mt-2 text-[11px] text-neutral-500">
+                            The website shows:{" "}
+                            <span className="text-neutral-300">
+                              {rows.map((r) => parseAllergen(allergenLabel(r)).displayName).join("  ·  ")}
+                            </span>
+                            <br />
+                            Leave a detail empty to show the standard wording, or type your own to replace it.
+                          </p>
+                        )}
                       </>
                     );
                   })()}
-                </div>
-
-                {/* Allergen note, topping, weight */}
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Allergen details <span className="text-neutral-500">(optional, shown beside the badges)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={editingProduct.allergen_notes || ""}
-                    onChange={(e) => setEditingProduct({ ...editingProduct, allergen_notes: e.target.value })}
-                    placeholder="e.g. Tree Nuts (Pistachio)"
-                    className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 focus:outline-none focus:border-amber-500 sm:text-xs"
-                  />
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

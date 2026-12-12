@@ -208,6 +208,9 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
   const [previewItem, setPreviewItem] = React.useState<{ name: string; description: string; src: string; alt: string } | null>(null);
   // Which variant's photo each card is showing (by item name). Nothing picked = the item's main photo.
   const [picked, setPicked] = React.useState<Record<string, string | null>>({});
+  // Photos whose file could not be loaded (deleted or moved): they are left out instead of showing a broken picture.
+  const [broken, setBroken] = React.useState<Set<string>>(() => new Set());
+  const usable = (src?: string) => (src && !broken.has(src) ? src : undefined);
   // Which card was tapped last, so it can light up right away (before the voice has started).
   const [tappedName, setTappedName] = React.useState<string | null>(null);
   const tapCard = (item: MenuItem) => {
@@ -220,7 +223,7 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         {menu.map((item, index) => {
           const pickedVariant = item.variants?.find((v) => v.id === picked[item.name]);
-          const shownImage = pickedVariant?.image ?? item.image;
+          const shownImage = usable(pickedVariant?.image) ?? usable(item.image);
           const shownAlt = pickedVariant?.image ? pickedVariant.imageAlt || `${item.name}, ${pickedVariant.label}` : item.imageAlt || item.name;
           return (
           <Reveal key={item.name} variant={index % 2 === 0 ? "from-left" : "from-right"} className="flex">
@@ -275,6 +278,7 @@ function MenuGrid({ menu, category }: { menu: MenuItem[]; category: string }) {
                     src={shownImage}
                     alt={shownAlt}
                     loading="lazy"
+                    onError={() => setBroken((cur) => new Set(cur).add(shownImage))}
                     draggable={false}
                     className="pointer-events-none h-full w-full select-none object-cover transition-transform duration-500 ease-out group-hover/img:scale-105 [-webkit-touch-callout:none] [-webkit-user-drag:none]"
                   />

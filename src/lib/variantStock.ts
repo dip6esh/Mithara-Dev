@@ -49,6 +49,8 @@ export type ProductStock = {
   sizes: SizeStock[];
   /** True while the database is still on the old one-number-per-item model (update 040 not run). */
   legacy: boolean;
+  /** How many sizes can be ordered at all (limited or not), so a card can say "2 other sizes unlimited". */
+  totalSizes: number;
 };
 
 /** Stock of a menu item, from its sizes. An item with no variant stock data falls back to the item's own old numbers. */
@@ -57,7 +59,7 @@ export function productStockOf(p: Product, all: ProductVariant[]): ProductStock 
   const hasVariantStock = vs.some((v) => "daily_stock" in v);
   if (vs.length === 0 || !hasVariantStock) {
     const m = stockMeterOf(p);
-    return { level: m.level, legacy: true, sizes: m.level === "unlimited" ? [] : [{ ...m, id: p.id, label: "", alertAt: p.low_stock_alert_at ?? null }] };
+    return { level: m.level, legacy: true, totalSizes: 1, sizes: m.level === "unlimited" ? [] : [{ ...m, id: p.id, label: "", alertAt: p.low_stock_alert_at ?? null }] };
   }
   const orderable = vs.filter((v) => v.is_available);
   const sizes: SizeStock[] = vs
@@ -69,5 +71,5 @@ export function productStockOf(p: Product, all: ProductVariant[]): ProductStock 
     else if (sizes.some((s) => s.level === "out" || s.level === "low")) level = "low";
     else level = "ok";
   }
-  return { level, sizes, legacy: false };
+  return { level, sizes, legacy: false, totalSizes: Math.max(1, orderable.length) };
 }

@@ -3,6 +3,7 @@ import { supabase } from "./supabase";
 import type { MenuDefaults, MenuItem } from "../components/ProductDetail";
 import { setStockLeft } from "./stockLimits";
 import { stockLeftToday } from "./variantStock";
+import { allergenLabel, allergenRows } from "./allergens";
 
 /**
  * The menu a website page shows: always the live menu managed in Admin > Menu (items, photos, pack sizes, prices).
@@ -99,12 +100,8 @@ async function loadLive(category: Category): Promise<{ menu: MenuItem[]; default
   const vs = (variants ?? []) as VariantRow[];
   const menu: MenuItem[] = rows.map((p) => {
     const mine = vs.filter((v) => v.item_name.toLowerCase() === p.name.toLowerCase());
-    // Allergen text: the detailed wording when there is one, otherwise the plain icon names.
-    const detailed = (p.allergen_notes ?? "")
-      .split("|")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const allergens = detailed.length > 0 ? detailed : (p.allergens ?? []).map((a) => a.charAt(0).toUpperCase() + a.slice(1));
+    // Every ticked allergen, with its detail in brackets when it has one ("Tree Nuts (Pistachio)", "Dairy").
+    const allergens = allergenRows(p.allergens, p.allergen_notes).map(allergenLabel);
     // Stock is kept per size once database update 040 is in. Before it, one number for the whole item is used.
     const sizesHaveStock = mine.some((v) => "daily_stock" in v);
     const variantList = mine

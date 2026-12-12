@@ -297,7 +297,10 @@ export function VariantEditor({
                     className="mt-0.5 w-full rounded-lg border border-neutral-800 bg-neutral-900 p-2 text-base text-neutral-200 sm:text-xs focus:border-amber-500 focus:outline-none"
                   />
                 </label>
-                <p className="text-[11px] text-neutral-500 sm:col-span-2">Leave a field empty to use the item&apos;s own value.</p>
+                <p className="text-[11px] text-neutral-500 sm:col-span-2">
+                  Leave a field empty to use the item&apos;s own value. The website currently shows the item&apos;s own allergens and ingredients
+                  (set above), not these per-size ones.
+                </p>
               </div>
             )}
           </li>

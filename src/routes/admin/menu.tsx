@@ -37,8 +37,30 @@ import {
   FileSpreadsheet,
   Upload,
   Loader2,
+  Leaf,
+  Camera,
+  Cake,
+  LayoutGrid,
+  IceCream,
+  Thermometer,
+  Snowflake,
+  Hourglass,
+  Archive,
+  Info,
+  Save,
+  Wheat,
+  Weight,
+  Sun,
+  Salad,
+  CakeSlice,
+  PencilLine,
+  SlidersHorizontal,
+  Dot,
+  FilePen,
+  type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Tip } from "../../components/admin/Tip";
 import { CountUp } from "../../components/admin/CountUp";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { MenuImportDialog } from "../../components/admin/MenuImportDialog";
@@ -95,6 +117,63 @@ const STATUS_META: Record<string, StatusMeta> = {
 const STATUS_ORDER: ProductStatus[] = ["active", "sold_out", "hidden", "draft"];
 
 /** Status badge that opens a small menu. The menu is portalled to <body> so the card's overflow can't clip it. */
+/** A field label with a small icon and, when it helps, an info mark with a hover tip instead of a line of helper text. */
+function FieldLabel({ icon: Icon, children, hint }: { icon: LucideIcon; children: React.ReactNode; hint?: string }) {
+  return (
+    <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-neutral-300">
+      <Icon className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
+      {children}
+      {hint && (
+        <Tip text={hint} className="inline-flex">
+          <Info className="h-3.5 w-3.5 text-neutral-600" aria-label="More info" />
+        </Tip>
+      )}
+    </label>
+  );
+}
+
+/** A row of icon buttons for a choice with a few fixed options (category, status). */
+function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  options: Array<{ value: T; label: string; icon: LucideIcon; hint: string; on: string }>;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1.5">
+      {options.map((o) => {
+        const Icon = o.icon;
+        const active = value === o.value;
+        return (
+          <Tip key={o.value} text={o.hint} className="block">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(o.value)}
+              className={`adm-no-lift flex w-full items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-medium transition-colors ${
+                active ? o.on : "border-neutral-800 bg-neutral-950 text-neutral-400 hover:text-neutral-200"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{o.label}</span>
+            </button>
+          </Tip>
+        );
+      })}
+    </div>
+  );
+}
+
+type EditTab = "basics" | "prices" | "details" | "serving";
+const INPUT_CLS =
+  "w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500";
+
 function StatusMenu({
   status,
   name,
@@ -417,6 +496,9 @@ function AdminMenuPage() {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editTab, setEditTab] = useState<EditTab>("basics");
+  // The form as it was when the window finished opening, to tell whether anything was changed.
+  const initialForm = useRef<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Partial<Product> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [newAllergen, setNewAllergen] = useState("");
@@ -432,6 +514,16 @@ function AdminMenuPage() {
   const [editVariantsLoading, setEditVariantsLoading] = useState(false);
   const [originalVariantIds, setOriginalVariantIds] = useState<string[]>([]);
   const [photoUploading, setPhotoUploading] = useState(false);
+  useEffect(() => {
+    if (isModalOpen) setEditTab("basics");
+    else initialForm.current = null;
+  }, [isModalOpen]);
+  useEffect(() => {
+    // Remember the form once it has finished loading, so "Unsaved changes" only shows after a real edit.
+    if (isModalOpen && editingProduct && !editVariantsLoading && initialForm.current === null) {
+      initialForm.current = JSON.stringify([editingProduct, editVariants]);
+    }
+  }, [isModalOpen, editingProduct, editVariants, editVariantsLoading]);
   const [showPrices, setShowPrices] = useState(false);
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [variantsLoading, setVariantsLoading] = useState(false);
@@ -1753,172 +1845,102 @@ function AdminMenuPage() {
         )}
 
         {/* Add/Edit Modal */}
-        {isModalOpen && editingProduct && (
+        {isModalOpen && editingProduct && (() => {
+          const nameMissing = !editingProduct.name?.trim();
+          const priceIssue = checkVariants(editVariants);
+          const dirty = initialForm.current !== null && JSON.stringify([editingProduct, editVariants]) !== initialForm.current;
+          const tabs: Array<{ id: EditTab; label: string; icon: LucideIcon; issue: boolean }> = [
+            { id: "basics", label: "Basics", icon: PencilLine, issue: nameMissing },
+            { id: "prices", label: "Prices & stock", icon: IndianRupee, issue: Boolean(priceIssue) },
+            { id: "details", label: "Ingredients", icon: Leaf, issue: false },
+            { id: "serving", label: "Serving", icon: Thermometer, issue: false },
+          ];
+          const set = (patch: Partial<Product>) => setEditingProduct({ ...editingProduct, ...patch });
+          // Pressing Save with a problem in a hidden tab opens that tab first, then the usual message appears.
+          const submit = (e: React.FormEvent) => {
+            if (nameMissing) setEditTab("basics");
+            else if (priceIssue) setEditTab("prices");
+            void handleSaveModal(e);
+          };
+          const servedChips: Array<{ label: string; icon: LucideIcon }> = [
+            { label: "Warm", icon: Flame },
+            { label: "Chilled", icon: Snowflake },
+            { label: "Room temperature", icon: Sun },
+          ];
+          return (
           <ModalBackdrop onClose={() => setIsModalOpen(false)}>
-            <div
-              className="adm-modal relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-neutral-800 bg-neutral-900 p-5 text-neutral-200 shadow-2xl sm:p-6">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="font-serif text-xl font-bold text-neutral-100">
-                    {editingProduct.id ? "Edit Delicacy" : "Create New Delicacy"}
+            <div className="adm-modal relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900 text-neutral-200 shadow-2xl">
+              {/* Header */}
+              <div className="flex items-center gap-3 px-5 pt-5 pb-3 sm:px-6">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
+                  {editingProduct.id ? <Pencil className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate font-serif text-lg font-bold text-neutral-100">
+                    {editingProduct.name?.trim() || (editingProduct.id ? "Edit item" : "New item")}
                   </h2>
-                  <p className="mt-1 text-xs text-neutral-400">
-                    Configure details that appear on the customer website
-                  </p>
+                  <p className="text-xs text-neutral-500">{editingProduct.id ? "Editing item" : "New item"}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
                   aria-label="Close"
-                  className="-mr-2 -mt-1 shrink-0 rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
+                  className="shrink-0 rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveModal} className="mt-6 space-y-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Delicacy Name *
-                    </label>
-                    <input
-                      type="text"
-                      value={editingProduct.name || ""}
-                      onChange={(e) =>
-                        setEditingProduct({ ...editingProduct, name: e.target.value })
-                      }
-                      required
-                      placeholder="e.g. Pistachio Kunafa"
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Category *
-                    </label>
-                    <select
-                      value={editingProduct.category || "kunafa"}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          category: e.target.value as ProductCategory,
-                        })
-                      }
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
+              {/* Tabs */}
+              <div role="tablist" aria-label="Item sections" className="adm-scroll flex gap-1 overflow-x-auto border-b border-neutral-800 px-3 sm:px-4">
+                {tabs.map((t) => {
+                  const Icon = t.icon;
+                  const on = editTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => setEditTab(t.id)}
+                      className={`adm-no-lift relative flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                        on ? "border-amber-400 text-amber-300" : "border-transparent text-neutral-400 hover:text-neutral-200"
+                      }`}
                     >
-                      <option value="kunafa">Kunafa</option>
-                      <option value="baklava">Baklava</option>
-                      <option value="gelato">Gelato</option>
-                    </select>
-                  </div>
-                </div>
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      {t.label}
+                      {t.issue && <span className="h-1.5 w-1.5 rounded-full bg-rose-500" title="Needs attention" />}
+                    </button>
+                  );
+                })}
+              </div>
 
-                <VariantEditor
-                  rows={editVariants}
-                  onChange={setEditVariants}
-                  folder={editingProduct.category || "menu"}
-                  baseName={editingProduct.slug || editingProduct.name || "item"}
-                  loading={editVariantsLoading}
-                />
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Status
-                    </label>
-                    <select
-                      value={editingProduct.status || "active"}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          status: e.target.value as ProductStatus,
-                        })
-                      }
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                    >
-                      <option value="active">Active (Visible & Orderable)</option>
-                      <option value="sold_out">Sold Out (Visible, Not Orderable)</option>
-                      <option value="hidden">Hidden from Website</option>
-                      <option value="draft">Draft (Being Prepared)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Description
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={editingProduct.description || ""}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, description: e.target.value })
-                    }
-                    placeholder="Short heirloom recipe description..."
-                    className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Sort Order Position
-                  </label>
-                  <input
-                    type="number"
-                    value={editingProduct.sort_order ?? 1}
-                    onChange={(e) =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        sort_order: parseInt(e.target.value, 10) || 0,
-                      })
-                    }
-                    className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                  />
-                  <p className="mt-1 text-[11px] text-neutral-500">
-                    Daily stock is set for each size, in the prices section below. Every size runs out on its own.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Photo
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-neutral-800 bg-neutral-950">
-                      {isUsableImage(editingProduct.image_url) ? (
-                        <img src={editingProduct.image_url!} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        <ImageIcon className="h-5 w-5 text-neutral-500" />
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      value={editingProduct.image_url || ""}
-                      onChange={(e) =>
-                        setEditingProduct({ ...editingProduct, image_url: e.target.value })
-                      }
-                      placeholder="https://… or /images/item.jpg"
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 sm:text-xs focus:outline-none focus:border-amber-500"
-                    />
-                    {editingProduct.image_url && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingProduct({ ...editingProduct, image_url: "" });
-                          toast.info("Photo removed. Save the item to finish; the file is deleted from storage if no other item uses it.");
-                        }}
-                        className="adm-no-lift inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Remove
-                      </button>
-                    )}
-                    <label
-                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2.5 text-xs font-medium text-neutral-200 hover:border-amber-500/50 hover:text-amber-300 ${photoUploading ? "pointer-events-none opacity-60" : ""}`}
-                    >
-                      {photoUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                      Upload
+              <form noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+                  {/* ===== Basics ===== */}
+                  <div role="tabpanel" className={editTab === "basics" ? "space-y-5" : "hidden"}>
+                    <div className="grid gap-5 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                      {/* Photo */}
+                      <div>
+                        <div className="flex aspect-square items-center justify-center overflow-hidden rounded-2xl border border-dashed border-neutral-700 bg-neutral-950">
+                          {isUsableImage(editingProduct.image_url) ? (
+                            <img src={editingProduct.image_url!} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="flex flex-col items-center gap-1.5 text-neutral-500">
+                              <Camera className="h-6 w-6" aria-hidden="true" />
+                              <span className="text-[11px]">No photo</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-2 flex gap-1.5">
+                          <Tip text="Upload a photo" className="block flex-1">
+                            <label
+                              className={`adm-no-lift flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900 py-2 text-xs font-medium text-neutral-200 hover:bg-neutral-800 ${
+                                photoUploading ? "pointer-events-none opacity-60" : ""
+                              }`}
+                            >
+                              {photoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                              <span className="sr-only">Upload photo</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -1943,28 +1965,157 @@ function AdminMenuPage() {
                           }
                         }}
                       />
-                    </label>
-                  </div>
-                </div>
+                            </label>
+                          </Tip>
+                          {editingProduct.image_url && (
+                            <Tip text="Remove photo" className="block flex-1">
+                              <button
+                                type="button"
+                                aria-label="Remove photo"
+                                onClick={() => {
+                                  set({ image_url: "" });
+                                  toast.info("Photo removed. Save the item to finish; the file is deleted from storage if no other item uses it.");
+                                }}
+                                className="adm-no-lift flex w-full items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/10 py-2 text-rose-300 hover:bg-rose-500/20"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </Tip>
+                          )}
+                        </div>
+                      </div>
 
-                {/* Ingredients */}
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">
-                    Ingredients
-                  </label>
-                  <TagInput
-                    label="Ingredients"
-                    value={editingProduct.ingredients ?? []}
-                    onChange={(next) => setEditingProduct({ ...editingProduct, ingredients: next })}
-                    placeholder="Type an ingredient and press Enter (e.g. Flour)"
-                    suggestions={INGREDIENT_SUGGESTIONS}
-                  />
-                  <p className="mt-1 text-[11px] text-neutral-500">Shown on the website as a comma-separated list.</p>
-                </div>
+                      <div className="min-w-0 space-y-4">
+                        <div>
+                          <FieldLabel icon={PencilLine}>Name</FieldLabel>
+                          <input
+                            type="text"
+                            value={editingProduct.name || ""}
+                            onChange={(e) => set({ name: e.target.value })}
+                            placeholder="Pistachio Kunafa"
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel icon={LayoutGrid}>Category</FieldLabel>
+                          <Segmented<ProductCategory>
+                            label="Category"
+                            value={(editingProduct.category || "kunafa") as ProductCategory}
+                            onChange={(v) => set({ category: v })}
+                            options={[
+                              { value: "kunafa", label: "Kunafa", icon: Cake, hint: "Kunafa", on: "border-amber-500/60 bg-amber-500/15 text-amber-300" },
+                              { value: "baklava", label: "Baklava", icon: LayoutGrid, hint: "Baklava", on: "border-amber-500/60 bg-amber-500/15 text-amber-300" },
+                              { value: "gelato", label: "Gelato", icon: IceCream, hint: "Gelato", on: "border-amber-500/60 bg-amber-500/15 text-amber-300" },
+                            ]}
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel icon={Sparkles}>Status</FieldLabel>
+                          <Segmented<ProductStatus>
+                            label="Status"
+                            value={(editingProduct.status || "active") as ProductStatus}
+                            onChange={(v) => set({ status: v })}
+                            options={[
+                              { value: "active", label: "Active", icon: CheckCircle2, hint: "Visible on the website and can be ordered", on: "border-emerald-500/50 bg-emerald-500/15 text-emerald-300" },
+                              { value: "sold_out", label: "Sold out", icon: Ban, hint: "Visible, but cannot be ordered", on: "border-rose-500/50 bg-rose-500/15 text-rose-300" },
+                              { value: "hidden", label: "Hidden", icon: EyeOff, hint: "Not shown on the website", on: "border-neutral-600 bg-neutral-800 text-neutral-200" },
+                              { value: "draft", label: "Draft", icon: FilePen, hint: "Still being prepared. Not shown on the website", on: "border-amber-500/60 bg-amber-500/15 text-amber-300" },
+                            ]}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <FieldLabel icon={PencilLine}>Description</FieldLabel>
+                      <textarea
+                        rows={3}
+                        value={editingProduct.description || ""}
+                        onChange={(e) => set({ description: e.target.value })}
+                        placeholder="A short description customers will read"
+                        className={INPUT_CLS}
+                      />
+                    </div>
+
+                    <label className="flex cursor-pointer items-center justify-between rounded-xl border border-neutral-800 bg-neutral-950 p-3 text-xs text-neutral-300 transition-colors hover:border-neutral-700">
+                      <span className="flex items-center gap-2">
+                        <Star className="h-4 w-4 text-amber-400" /> Feature on website
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editingProduct.is_featured)}
+                        onChange={(e) => set({ is_featured: e.target.checked })}
+                        className="h-4 w-4 accent-[#d39c54]"
+                      />
+                    </label>
+
+                    <details className="group rounded-xl border border-neutral-800">
+                      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-medium text-neutral-400 hover:text-neutral-200">
+                        <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                        More options
+                        <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                      </summary>
+                      <div className="space-y-4 border-t border-neutral-800 p-3">
+                        <div>
+                          <FieldLabel icon={ImageIcon} hint="The web address of the photo. Filled in automatically when you upload.">Photo link</FieldLabel>
+                          <input
+                            type="text"
+                            value={editingProduct.image_url || ""}
+                            onChange={(e) => set({ image_url: e.target.value })}
+                            placeholder="https://… or /images/item.jpg"
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel icon={Info} hint="Read aloud by screen readers and shown if the photo cannot load.">Photo description</FieldLabel>
+                          <input
+                            type="text"
+                            value={editingProduct.image_alt || ""}
+                            onChange={(e) => set({ image_alt: e.target.value })}
+                            placeholder="A golden kataifi Cream Kunafa topped with pistachio powder"
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel icon={GripVertical} hint="Lower numbers come first on the menu.">Position</FieldLabel>
+                          <input
+                            type="number"
+                            value={editingProduct.sort_order ?? 1}
+                            onChange={(e) => set({ sort_order: parseInt(e.target.value, 10) || 0 })}
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+
+                  {/* ===== Prices and stock ===== */}
+                  <div role="tabpanel" className={editTab === "prices" ? "space-y-4" : "hidden"}>
+                    <VariantEditor
+                      rows={editVariants}
+                      onChange={setEditVariants}
+                      folder={editingProduct.category || "menu"}
+                      baseName={editingProduct.slug || editingProduct.name || "item"}
+                      loading={editVariantsLoading}
+                    />
+                  </div>
+
+                  {/* ===== Ingredients and allergens ===== */}
+                  <div role="tabpanel" className={editTab === "details" ? "space-y-5" : "hidden"}>
+                    <div>
+                      <FieldLabel icon={Leaf} hint="Shown on the website as a comma-separated list.">Ingredients</FieldLabel>
+                      <TagInput
+                        label="Ingredients"
+                        value={editingProduct.ingredients ?? []}
+                        onChange={(next) => set({ ingredients: next })}
+                        placeholder="Type an ingredient and press Enter"
+                        suggestions={INGREDIENT_SUGGESTIONS}
+                      />
+                    </div>
 
                 {/* Allergens: one list. Each allergen has its own optional detail, shown in brackets on the website. */}
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-300">Allergens</label>
+                  <FieldLabel icon={Wheat} hint="Each allergen shows on the website, with the detail you type in brackets.">Allergens</FieldLabel>
                   {(() => {
                     const rows = allergenRows(editingProduct.allergens, editingProduct.allergen_notes);
                     const apply = (next: AllergenRow[]) =>
@@ -2077,113 +2228,129 @@ function AdminMenuPage() {
                   })()}
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">Topping</label>
-                    <input
-                      type="text"
-                      value={editingProduct.topping || ""}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, topping: e.target.value })}
-                      placeholder="e.g. Pistachio powder"
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 focus:outline-none focus:border-amber-500 sm:text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">Weight</label>
-                    <input
-                      type="text"
-                      value={editingProduct.weight || ""}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, weight: e.target.value })}
-                      placeholder="e.g. 165 grams - 175 grams Approx"
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 focus:outline-none focus:border-amber-500 sm:text-xs"
-                    />
-                  </div>
-                </div>
 
-                {/* Serving & care */}
-                <div className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-950/50 p-3.5">
-                  <p className="text-[11px] font-bold tracking-[0.14em] text-neutral-400 uppercase">Serving &amp; care</p>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">Dietary</label>
-                    <TagInput
-                      label="Dietary"
-                      value={editingProduct.dietary ?? []}
-                      onChange={(next) => setEditingProduct({ ...editingProduct, dietary: next })}
-                      placeholder="e.g. Vegetarian"
-                      suggestions={DIETARY_SUGGESTIONS}
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <FieldLabel icon={CakeSlice}>Topping</FieldLabel>
+                        <input
+                          type="text"
+                          value={editingProduct.topping || ""}
+                          onChange={(e) => set({ topping: e.target.value })}
+                          placeholder="Pistachio powder"
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel icon={Weight}>Weight</FieldLabel>
+                        <input
+                          type="text"
+                          value={editingProduct.weight || ""}
+                          onChange={(e) => set({ weight: e.target.value })}
+                          placeholder="165 grams - 175 grams approx"
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                    </div>
+
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-neutral-300">Served</label>
+                      <FieldLabel icon={Salad}>Dietary</FieldLabel>
+                      <TagInput
+                        label="Dietary"
+                        value={editingProduct.dietary ?? []}
+                        onChange={(next) => set({ dietary: next })}
+                        placeholder="Vegetarian"
+                        suggestions={DIETARY_SUGGESTIONS}
+                      />
+                    </div>
+                  </div>
+
+                  {/* ===== Serving and care ===== */}
+                  <div role="tabpanel" className={editTab === "serving" ? "space-y-5" : "hidden"}>
+                    <div>
+                      <FieldLabel icon={Thermometer}>Served</FieldLabel>
+                      <div className="mb-2 flex flex-wrap gap-1.5">
+                        {servedChips.map((c) => {
+                          const Icon = c.icon;
+                          const on = (editingProduct.temperature || "").trim().toLowerCase() === c.label.toLowerCase();
+                          return (
+                            <button
+                              key={c.label}
+                              type="button"
+                              onClick={() => set({ temperature: on ? "" : c.label })}
+                              className={`adm-no-lift inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                on ? "border-amber-500/60 bg-amber-500/15 text-amber-300" : "border-neutral-800 bg-neutral-950 text-neutral-400 hover:text-neutral-200"
+                              }`}
+                            >
+                              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                              {c.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                       <input
                         type="text"
                         value={editingProduct.temperature || ""}
-                        onChange={(e) => setEditingProduct({ ...editingProduct, temperature: e.target.value })}
-                        placeholder="e.g. Warm"
-                        className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 focus:outline-none focus:border-amber-500 sm:text-xs"
+                        onChange={(e) => set({ temperature: e.target.value })}
+                        placeholder="Or type your own, e.g. Slightly warm"
+                        className={INPUT_CLS}
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-neutral-300">Shelf life</label>
+                      <FieldLabel icon={Hourglass}>Shelf life</FieldLabel>
                       <input
                         type="text"
                         value={editingProduct.shelf_life || ""}
-                        onChange={(e) => setEditingProduct({ ...editingProduct, shelf_life: e.target.value })}
-                        placeholder="e.g. 12 hours"
-                        className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 focus:outline-none focus:border-amber-500 sm:text-xs"
+                        onChange={(e) => set({ shelf_life: e.target.value })}
+                        placeholder="12 hours"
+                        className={INPUT_CLS}
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel icon={Archive}>Storage</FieldLabel>
+                      <textarea
+                        rows={3}
+                        value={editingProduct.storage || ""}
+                        onChange={(e) => set({ storage: e.target.value })}
+                        placeholder="Store in an airtight container at room temperature or in the refrigerator."
+                        className={INPUT_CLS}
                       />
                     </div>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">Storage</label>
-                    <textarea
-                      rows={2}
-                      value={editingProduct.storage || ""}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, storage: e.target.value })}
-                      placeholder="e.g. Store in an airtight container at room temperature or in the refrigerator."
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 focus:outline-none focus:border-amber-500 sm:text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-neutral-300">
-                      Photo description <span className="text-neutral-500">(alt text for accessibility)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={editingProduct.image_alt || ""}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, image_alt: e.target.value })}
-                      placeholder="e.g. A golden kataifi Cream Kunafa topped with pistachio powder."
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 p-2.5 text-base text-neutral-200 focus:outline-none focus:border-amber-500 sm:text-xs"
-                    />
-                  </div>
                 </div>
 
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-neutral-800 bg-neutral-950 p-3 text-xs text-neutral-300 transition-colors hover:border-amber-500/40">
-                  <span className="flex items-center gap-2">
-                    <Star className="h-4 w-4 text-amber-400" /> Feature this delicacy on the website
+                {/* Always-visible actions */}
+                <div className="flex items-center gap-3 border-t border-neutral-800 bg-neutral-900 px-5 py-3 sm:px-6">
+                  <span className="flex flex-1 items-center gap-1 text-xs text-neutral-500" aria-live="polite">
+                    {dirty ? (
+                      <>
+                        <Dot className="-ml-2 h-6 w-6 text-amber-400" aria-hidden="true" />
+                        <span className="-ml-1.5 text-neutral-300">Unsaved changes</span>
+                      </>
+                    ) : (
+                      "No changes yet"
+                    )}
                   </span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(editingProduct.is_featured)}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, is_featured: e.target.checked })
-                    }
-                    className="h-4 w-4 accent-[#d39c54]"
-                  />
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="w-full rounded-xl bg-amber-500 py-3 text-xs font-bold text-gold-foreground hover:bg-amber-400 transition-colors shadow"
-                >
-                  {isSaving ? "Saving..." : "Save Delicacy Configuration"}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="adm-no-lift rounded-xl border border-neutral-700 px-4 py-2.5 text-xs font-medium text-neutral-300 hover:bg-neutral-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-gold-foreground shadow transition-colors hover:bg-amber-400 disabled:opacity-60"
+                  >
+                    {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                    {isSaving ? "Saving…" : "Save"}
+                  </button>
+                </div>
               </form>
             </div>
           </ModalBackdrop>
-        )}
+          );
+        })()}
       </div>
     </>
   );

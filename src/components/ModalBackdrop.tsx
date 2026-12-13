@@ -31,18 +31,24 @@ export function ModalBackdrop({
       // A confirmation box on top handles Escape itself; only the top-most box should close.
       if (e.key === "Escape" && !document.body.dataset.confirmOpen) closeRef.current();
     };
-    const prev = document.body.style.overflow;
+    // Lock the page by locking the page ROOT (<html>), not <body>.
+    // The site sets overflow-x: clip on <html>, which stops the browser from handing <body>'s overflow to the
+    // viewport. Locking <body> then turned it into its own (non-scrolling) scroll container: the page behind kept
+    // scrolling and the sticky sidebar slid away with it. Locking <html> really freezes the page, and leaves
+    // <body> alone so the sidebar stays exactly where it is.
+    const root = document.documentElement;
+    const prev = root.style.overflow;
     const prevPadding = document.body.style.paddingRight;
-    const widthBefore = document.documentElement.clientWidth;
-    document.body.style.overflow = "hidden";
+    const widthBefore = root.clientWidth;
+    root.style.overflow = "hidden";
     // Locking the page can remove the scrollbar and widen the page, which makes everything jump.
     // Fill the gap it leaves so nothing moves (no-op when the scrollbar space is already reserved).
-    const gap = document.documentElement.clientWidth - widthBefore;
+    const gap = root.clientWidth - widthBefore;
     if (gap > 0) document.body.style.paddingRight = `${gap}px`;
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
+      root.style.overflow = prev;
       document.body.style.paddingRight = prevPadding;
     };
   }, []);

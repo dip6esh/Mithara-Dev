@@ -95,6 +95,9 @@ function DeliveriesPage() {
   const [exFinish, setExFinish] = useState<{ order: Order; job: ExchangeJob } | null>(null);
   const [balance, setBalance] = useCachedState<RefundBalance | null>(DELIVERY_BALANCE_CACHE_KEY, null);
   const [cashBalance, setCashBalance] = useCachedState<MyCashBalance | null>(DELIVERY_CASH_CACHE_KEY, null);
+  // False until the first answer is back: an empty balance before that only means "not loaded yet", so the
+  // "not switched on" notice must wait (it used to flash on screen for a moment).
+  const [cashChecked, setCashChecked] = useState(() => hasCache(DELIVERY_CASH_CACHE_KEY));
   // A UPI payment at the door: asks first whether it went to the shop QR or to the rider's own UPI.
   const [upiAsk, setUpiAsk] = useState<Order | null>(null);
   const [upiInto, setUpiInto] = useState<"shop_upi" | "personal_upi">("shop_upi");
@@ -128,6 +131,7 @@ function DeliveriesPage() {
     setPickups(pk);
     setBalance(bal);
     setCashBalance(cash);
+    setCashChecked(true);
   }, [setPickups, setBalance, setCashBalance]);
 
   // Both run at once, so the orders never wait for the pickup / refund lookups.
@@ -427,7 +431,7 @@ function DeliveriesPage() {
         ]}
       />
 
-      {!cashBalance && (roles.includes("owner") || roles.includes("manager")) && (
+      {cashChecked && !cashBalance && (roles.includes("owner") || roles.includes("manager")) && (
         <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">
           <p className="font-semibold">Cash settle-up is not switched on yet</p>
           <p className="mt-1 text-muted-foreground">

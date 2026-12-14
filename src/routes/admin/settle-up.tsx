@@ -4,7 +4,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { useReturnsRealtime } from "../../hooks/useAdminOrders";
-import { CASH_ACCOUNTS_CACHE_KEY, CASH_HISTORY_CACHE_KEY, RETURN_BALANCES_CACHE_KEY, RETURN_HISTORY_CACHE_KEY, useCachedState } from "../../lib/adminCache";
+import { CASH_ACCOUNTS_CACHE_KEY, CASH_HISTORY_CACHE_KEY, RETURN_BALANCES_CACHE_KEY, RETURN_HISTORY_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
 import { fetchCashSettlements, fetchRiderAccounts, ridersHoldingMoney, type CashSettlementRow, type RiderAccount } from "../../lib/cashSettlement";
 import { PaymentsTabs } from "../../components/admin/PaymentsTabs";
 import { CashSettleSection } from "../../components/admin/CashSettleSection";
@@ -38,11 +38,15 @@ function SettleUpPage() {
   const [settleNote, setSettleNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  // False until the first answer has come back. Before that, an empty `accounts` only means "not loaded yet", not
+  // "not installed", so no setup notice may be shown (it used to flash on screen for a moment).
+  const [accountsChecked, setAccountsChecked] = useState(() => hasCache(CASH_ACCOUNTS_CACHE_KEY));
 
   const loadBalances = useCallback(async () => {
     try {
       const [acc, cashHist] = await Promise.all([fetchRiderAccounts(), fetchCashSettlements(10)]);
       setAccounts(acc);
+      setAccountsChecked(true);
       setCashHistory(cashHist);
       setBalances(await fetchDeliveryBalances());
       const { data } = await supabase
@@ -96,7 +100,9 @@ function SettleUpPage() {
 
       <PaymentsTabs active="rider-cash" riders={accounts ? ridersHoldingMoney(accounts).length : undefined} />
 
-      {accounts ? (
+      {!accounts && !accountsChecked ? (
+        <EmptyState>Loading…</EmptyState>
+      ) : accounts ? (
         <CashSettleSection accounts={accounts} history={cashHistory} onChanged={loadBalances} />
       ) : (
         <section className="space-y-4">

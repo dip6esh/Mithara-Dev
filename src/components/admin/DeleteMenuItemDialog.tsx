@@ -69,7 +69,7 @@ export function DeleteMenuItemDialog({ product, onClose, onDone }: { product: Pr
       if (error) {
         throw new Error(
           /could not find the function|schema cache|does not exist/i.test(error.message)
-            ? "Deleting is not set up yet. Run migration 034_delete_menu_items_for_good.sql in Supabase."
+            ? "Deleting is not set up yet. Ask your developer to run update 034."
             : error.message,
         );
       }

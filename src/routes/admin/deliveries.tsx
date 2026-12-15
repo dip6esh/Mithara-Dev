@@ -1,3 +1,4 @@
+import { SetupNote } from "../../components/admin/SetupNote";
 import { useNow } from "../../hooks/useNow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -432,12 +433,9 @@ function DeliveriesPage() {
       />
 
       {cashChecked && !cashBalance && (roles.includes("owner") || roles.includes("manager")) && (
-        <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">
-          <p className="font-semibold">Cash settle-up is not switched on yet</p>
-          <p className="mt-1 text-muted-foreground">
-            In Supabase open <b>SQL Editor</b>, paste <code className="rounded bg-muted px-1 py-0.5 text-xs">supabase/migrations/035_cod_cash_settlement.sql</code> and press <b>Run</b>.
-          </p>
-        </div>
+        <SetupNote title="Cash settle-up needs a database update">
+          Ask your developer to run update 035. Until then, cash taken at the door cannot be tracked.
+        </SetupNote>
       )}
 
       {(tab === "ready" || tab === "road" || tab === "pickups" || tab === "done") && cashBalance && (

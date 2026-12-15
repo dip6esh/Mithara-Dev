@@ -379,7 +379,7 @@ export function StaffOrderDialog({ onClose, onCreated }: { onClose: () => void; 
         prepMode === "now" && prep
           ? r.accepted
             ? `. Ready in about ${formatPrepTime(prep)}.`
-            : ". The kitchen will set the time (run database update 038 to accept it here)."
+            : ". The kitchen will set the time."
           : "";
       toast.success(`Order ${r.order_number} created${r.paid ? " and marked paid" : ""}${timeNote}`);
       onCreated(r);

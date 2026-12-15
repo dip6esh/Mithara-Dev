@@ -245,7 +245,7 @@ function AdminDashboardPage() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <PageHeader title={firstName ? `${greeting}, ${firstName}` : greeting} subtitle={`${todayLabel}. Here is how the shop is doing today.`}>
+      <PageHeader title={firstName ? `${greeting}, ${firstName}` : greeting} subtitle={todayLabel}>
         <RefreshButton onClick={() => fetchData()} loading={isLoading} />
       </PageHeader>
 
@@ -348,7 +348,6 @@ function AdminDashboardPage() {
         <Panel
           icon={Truck}
           title="Pickup or delivery"
-          subtitle="How today's orders are going out"
           className="h-full lg:col-span-5"
         >
           <div className="flex h-full flex-col items-center justify-center gap-6 sm:flex-row sm:gap-8">
@@ -406,7 +405,6 @@ function AdminDashboardPage() {
         <Panel
           icon={ShoppingBag}
           title="Orders to deliver or collect"
-          subtitle="Received orders waiting for the customer"
           badge={actionOrders.length > 0 ? <StatusChip tone="attention">{actionOrders.length}</StatusChip> : null}
           action={{ to: "/admin/orders", label: "View all" }}
           className="h-full lg:col-span-6 xl:col-span-4"
@@ -526,7 +524,7 @@ function AdminDashboardPage() {
         <Panel
           icon={Crown}
           title="Top selling items"
-          subtitle="Most ordered items in last 7 days"
+          subtitle="Last 7 days"
           className="h-full lg:col-span-6 xl:col-span-4"
         >
           {topItems.length === 0 ? (
@@ -559,7 +557,6 @@ function AdminDashboardPage() {
         <Panel
           icon={UtensilsCrossed}
           title="Menu"
-          subtitle="Items to restock come first"
           badge={
             stockIssues.length > 0 ? (
               <StatusChip tone={soldOutCount > 0 ? "problem" : "neutral"}>{stockIssues.length} to restock</StatusChip>
@@ -606,7 +603,7 @@ function AdminDashboardPage() {
       </div>
 
       {/* Latest orders, newest first */}
-      <Panel icon={ClipboardList} title="Recent orders" subtitle="The latest orders, newest first" action={{ to: "/admin/orders", label: "View all" }}>
+      <Panel icon={ClipboardList} title="Recent orders" action={{ to: "/admin/orders", label: "View all" }}>
         {recentOrders.length === 0 ? (
           <p className="text-sm text-muted-foreground">No orders yet</p>
         ) : (

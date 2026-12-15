@@ -138,7 +138,7 @@ function DeliveryTrackingPage() {
 
       {failed && (
         <p className="rounded-2xl border border-border bg-muted/50 px-4 py-3 text-sm text-foreground">
-          Couldn’t load delivery history. Check that database updates 022, 023 and 024 have been run.
+          Couldn’t load delivery history. Refresh the page, or ask your developer to check updates 022 to 024.
         </p>
       )}
 

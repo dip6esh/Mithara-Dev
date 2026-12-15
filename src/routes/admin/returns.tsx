@@ -1,3 +1,4 @@
+import { SetupNote } from "../../components/admin/SetupNote";
 import { EmptyState, LOADING_TEXT, PageHeader, RefreshButton, StatusChip, btn } from "../../components/admin/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -148,14 +149,9 @@ function ReturnsPage() {
       </PageHeader>
 
       {notSetUp && (
-        <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">
-          <p className="font-semibold">One more setup step</p>
-          <p className="mt-1 text-muted-foreground">
-            The refunds database update has not been run yet. In Supabase open <b>SQL Editor</b>, paste the contents of{" "}
-            <code className="rounded bg-muted px-1 py-0.5 text-xs">supabase/migrations/017_returns_and_refunds.sql</code> and press <b>Run</b>
-            (then <code className="rounded bg-muted px-1 py-0.5 text-xs">018_returns_step2.sql</code>).
-          </p>
-        </div>
+        <SetupNote title="Returns need a database update">
+          Ask your developer to run updates 017 and 018, then refresh this page.
+        </SetupNote>
       )}
 
       {counts.action > 0 && tab !== "action" && (

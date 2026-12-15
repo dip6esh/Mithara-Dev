@@ -191,7 +191,7 @@ function AdminInvoicesPage() {
           <div>
             <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">Payments</h1>
             <p className="mt-1 text-xs text-neutral-400">
-              Invoices are created automatically the moment a payment is received, online, on delivery or at pickup. Nothing to do here.
+              Invoices are created automatically when a payment is received.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

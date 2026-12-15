@@ -48,6 +48,11 @@ export const Route = createFileRoute("/admin/settings")({
   component: AdminSettingsPage,
 });
 
+// What the invoice fields hold until real details are saved. The warning under them shows only while these remain.
+const SAMPLE_ADDRESS = "Shop 12, Demo Complex, Andheri West, Mumbai, Maharashtra 400053";
+const SAMPLE_GSTIN = "27ABCDE1234F1Z5";
+const SAMPLE_FSSAI = "11521999000123";
+
 function AdminSettingsPage() {
   // Coming back to this page shows the last values straight away and refreshes them quietly.
   const [isLoading, setIsLoading] = useState(() => !hasCache(SETTINGS_CACHE_KEY));
@@ -69,11 +74,11 @@ function AdminSettingsPage() {
   const [paymentMode, setPaymentMode] = useState<"demo" | "live">("demo");
   // Invoice details (printed on every invoice). Demo values until the real ones are entered.
   const [invBusinessName, setInvBusinessName] = useState("Mithara Dessert House");
-  const [invAddress, setInvAddress] = useState("Shop 12, Demo Complex, Andheri West, Mumbai, Maharashtra 400053");
+  const [invAddress, setInvAddress] = useState(SAMPLE_ADDRESS);
   const [invState, setInvState] = useState("Maharashtra");
   const [invStateCode, setInvStateCode] = useState("27");
-  const [invGstin, setInvGstin] = useState("27ABCDE1234F1Z5");
-  const [invFssai, setInvFssai] = useState("11521999000123");
+  const [invGstin, setInvGstin] = useState(SAMPLE_GSTIN);
+  const [invFssai, setInvFssai] = useState(SAMPLE_FSSAI);
   const [invHsn, setInvHsn] = useState("1905");
   const [invFooter, setInvFooter] = useState(
     "Thank you for choosing Mithara. This is a computer-generated invoice and does not require a signature.",
@@ -571,11 +576,11 @@ function AdminSettingsPage() {
             />
             {paymentMode === "live" ? (
               <Callout tone="danger" icon={AlertCircle}>
-                Live mode blocks new online orders until a real payment gateway is connected. Leave this on Demo for now.
+                Real payments are not connected yet, so online orders are paused. Switch back to Demo.
               </Callout>
             ) : (
               <Callout tone="success" icon={CheckCircle2}>
-                Demo mode is active. Customers can place and confirm orders without any real charge.
+                Demo mode: customers can place orders without being charged.
               </Callout>
             )}
           </Section>
@@ -633,9 +638,11 @@ function AdminSettingsPage() {
                 </Field>
               ))}
             </div>
-            <Callout tone="warn" icon={AlertCircle}>
-              The GSTIN, FSSAI and address shown here are placeholders. Replace them with the real ones before going live.
-            </Callout>
+            {(invGstin === SAMPLE_GSTIN || invFssai === SAMPLE_FSSAI || invAddress === SAMPLE_ADDRESS) && (
+              <Callout tone="warn" icon={AlertCircle}>
+                Some details above are still sample values. Enter your real GSTIN, FSSAI number and address, because they print on every invoice.
+              </Callout>
+            )}
 
             <SubHeading>Footer</SubHeading>
             <Field label="Invoice footer note" htmlFor="inv-footer">

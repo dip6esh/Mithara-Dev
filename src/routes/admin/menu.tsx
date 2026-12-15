@@ -887,7 +887,7 @@ function AdminMenuPage() {
         ({ error } = await write(payload));
         if (!error) {
           toast.warning(
-            "Saved, but the new detail fields (ingredients, topping, weight…) were skipped — run migration 004 in Supabase first."
+            "Saved, but ingredients, topping and weight were skipped. Ask your developer to run update 004."
           );
         }
       }
@@ -973,9 +973,9 @@ function AdminMenuPage() {
           }
           if (vErr) throw vErr;
         }
-        if (stockSkipped) toast.warning("Saved, but the daily stock of each size was skipped. Run database update 040 in Supabase first.");
-        if (imagesSkipped) toast.warning("Saved, but variant photos were skipped. Run migration 031 in Supabase first.");
-        if (detailsSkipped) toast.warning("Saved, but variant details were skipped. Run migration 034 in Supabase first.");
+        if (stockSkipped) toast.warning("Saved, but the daily stock of each size was skipped. Ask your developer to run update 040.");
+        if (imagesSkipped) toast.warning("Saved, but size photos were skipped. Ask your developer to run update 031.");
+        if (detailsSkipped) toast.warning("Saved, but size details were skipped. Ask your developer to run update 034.");
         // Photos this item no longer uses (replaced, removed, or belonging to a removed variant) leave storage too.
         const keepUrls = new Set<string>([payload.image_url, ...rows.map((r) => r.image_url)].filter((u): u is string => !!u));
         const orphaned = originalPhotos.filter((u) => !keepUrls.has(u));
@@ -1308,9 +1308,6 @@ function AdminMenuPage() {
             <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">
               Menu & Stock Control
             </h1>
-            <p className="mt-1 text-xs text-neutral-400">
-              Manage recipes, prices, photography, allergen disclosures, and daily batch availability
-            </p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -1726,11 +1723,7 @@ function AdminMenuPage() {
             <div className="adm-modal relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-neutral-800 bg-neutral-900 p-6 text-neutral-200 shadow-2xl">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="font-serif text-xl font-bold text-neutral-100">Structured Prices</h2>
-                  <p className="mt-1 text-xs text-neutral-400">
-                    These amounts are the source of truth for checkout totals. Update a price to change what
-                    customers pay.
-                  </p>
+                  <h2 className="font-serif text-xl font-bold text-neutral-100">Prices</h2>
                 </div>
                 <button
                   type="button"

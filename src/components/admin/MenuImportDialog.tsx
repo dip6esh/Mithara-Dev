@@ -283,7 +283,7 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
         /* a leftover file is harmless; the menu clean-up can remove it later */
       }
     }
-    if (detailsSkipped) toast.warning("Saved, but variant details (quantity, weight, ingredients, allergens) were skipped. Run migration 034 in Supabase first.");
+    if (detailsSkipped) toast.warning("Saved, but size details (quantity, weight, ingredients, allergens) were skipped. Ask your developer to run update 034.");
     setResult(res);
     setBusy("");
     setProgress("");
@@ -477,7 +477,7 @@ export function MenuImportDialog({ onClose, onDone }: Props) {
                     )}
                     {!variantPhotosSupported && variantPhotoCount > 0 && (
                       <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                        The file has variant photos, but the database cannot store them yet. Run migration 031 in Supabase first, or import now and the variant photos will be skipped.
+                        The file has size photos, but the database cannot store them yet. Ask your developer to run update 031, or import now and those photos will be skipped.
                       </p>
                     )}
                     {parsed.warnings.length > 0 && (

@@ -115,7 +115,7 @@ function AdminLoginPage() {
               <span className="text-gold-gradient">Managed with ease.</span>
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-white/70">
-              Orders, menu, customers and revenue — everything your kitchen needs, in one calm place.
+              Orders, menu, customers and revenue, all in one place.
             </p>
           </div>
         </div>

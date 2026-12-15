@@ -1,3 +1,4 @@
+import { SetupNote } from "../../components/admin/SetupNote";
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Copy, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserX, UserCheck, X } from "lucide-react";
@@ -87,17 +88,14 @@ function StaffPage() {
       </div>
 
       {notMigrated && (
-        <Notice tone="warn" title="One more setup step">
-          The staff database update has not been run yet. In Supabase, open <b>SQL Editor</b>, paste the contents of{" "}
-          <code>supabase/migrations/014_staff_roles.sql</code> and press <b>Run</b>. Then refresh this page.
-        </Notice>
+        <SetupNote title="Staff needs a database update">
+          Ask your developer to run update 014, then refresh this page.
+        </SetupNote>
       )}
       {needsKey && !notMigrated && (
-        <Notice tone="warn" title="One-time setup needed before you can add staff">
-          Creating logins needs a secret key stored on the server (never in the browser). In Supabase go to{" "}
-          <b>Project Settings → API</b> and copy the <b>service_role</b> key. Then in Vercel open <b>Settings → Environment Variables</b>,
-          add it as <code>SUPABASE_SERVICE_ROLE_KEY</code> and redeploy. You only do this once.
-        </Notice>
+        <SetupNote title="Adding staff needs a one-time server setting">
+          Ask your developer to add the <code>SUPABASE_SERVICE_ROLE_KEY</code> setting on the server and redeploy. New staff logins cannot be created until then.
+        </SetupNote>
       )}
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

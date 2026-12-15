@@ -1,3 +1,4 @@
+import { SetupNote } from "../../components/admin/SetupNote";
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
@@ -106,12 +107,9 @@ function SettleUpPage() {
         <CashSettleSection accounts={accounts} history={cashHistory} onChanged={loadBalances} />
       ) : (
         <section className="space-y-4">
-          <div className="rounded-2xl border border-border bg-muted/50 p-4 text-sm text-foreground">
-            <p className="font-semibold">Cash on delivery settle-up is not switched on yet</p>
-            <p className="mt-1 text-muted-foreground">
-              In Supabase open <b>SQL Editor</b>, paste <code className="rounded bg-muted px-1 py-0.5 text-xs">supabase/migrations/035_cod_cash_settlement.sql</code> and press <b>Run</b>, then refresh this page. Until then only refunds paid on delivery are listed here.
-            </p>
-          </div>
+          <SetupNote title="Cash settle-up needs a database update">
+            Ask your developer to run update 035. Until then only refunds paid at the door can be settled here.
+          </SetupNote>
           <p className="text-xs text-muted-foreground">
             <b className="text-foreground">Shop owes</b> = paid from the rider’s own money.{" "}
             <b className="text-foreground">Deduct from cash</b> = paid from cash they collected.

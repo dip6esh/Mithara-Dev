@@ -214,7 +214,7 @@ function AcceptBox({ order }: { order: Order }) {
     if (error) {
       toast.error(
         isMissingPrepColumn(error)
-          ? "Preparation time is not set up yet. Run migrations 027 and 028 (accept with preparation time) in Supabase."
+          ? "Preparation time is not set up yet. Ask your developer to run updates 027 and 028."
           : error.message || "Could not accept the order",
       );
       return;

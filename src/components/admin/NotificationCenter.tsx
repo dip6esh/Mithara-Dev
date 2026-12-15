@@ -204,7 +204,7 @@ export function NotificationBell({ tone = "light" }: { tone?: "light" | "dark" }
             {shown.length === 0 ? (
               <p className="px-4 py-10 text-center text-sm text-muted-foreground">
                 {unavailable
-                  ? "Notifications are not set up yet. Run migration 011 in Supabase."
+                  ? "Notifications are not set up yet. Ask your developer to run update 011."
                   : !ready
                     ? "Loading…"
                     : tab === "unread"

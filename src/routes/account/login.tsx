@@ -537,6 +537,17 @@ function CustomerAuthPage() {
             </button>
           </form>
 
+          <p className="mt-6 text-center text-[11px] leading-relaxed text-[#8a84a6]">
+            By continuing, you agree to our{" "}
+            <a href="/terms" className="font-medium text-[#6b6488] underline hover:text-[#b9772a]">
+              Terms of Service
+            </a>{" "}
+            and{" "}
+            <a href="/privacy" className="font-medium text-[#6b6488] underline hover:text-[#b9772a]">
+              Privacy Policy
+            </a>
+            . If you use Google, we only receive your name, email and profile picture link.
+          </p>
           </>
           )}
 

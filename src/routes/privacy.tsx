@@ -87,6 +87,10 @@ function PrivacyPage() {
           our own staff who handle orders.
         </li>
         <li>
+          <strong>Where it is stored:</strong> in our Supabase database, together with the rest of your account, behind
+          access rules so that only you and our order staff can see it. It is not copied into any other system.
+        </li>
+        <li>
           <strong>How long we keep it:</strong> for as long as your account exists. It is deleted when your account is
           deleted (see section 6).
         </li>
@@ -156,7 +160,11 @@ function PrivacyPage() {
       </p>
 
       <h2>9. Changes to this policy</h2>
-      <p>If we change this policy, we will update the date at the top of this page.</p>
+      <p>
+        If we change this policy, we will update the date at the top of this page. If we ever change how we use
+        Google user data, we will tell you through a notice on this website before the change takes effect, and we
+        will not use it for a new purpose without your consent.
+      </p>
 
       <h2>10. Contact us</h2>
       <p>

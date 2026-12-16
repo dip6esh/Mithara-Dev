@@ -7,7 +7,8 @@ export const Route = createFileRoute("/privacy")({
       { title: "Privacy Policy — Mithara" },
       {
         name: "description",
-        content: "How Mithara collects, uses and protects your information when you order or sign in.",
+        content:
+          "How Mithara collects, uses, shares, stores and deletes your information when you order or sign in, including with Google.",
       },
     ],
   }),
@@ -18,76 +19,149 @@ function PrivacyPage() {
   return (
     <LegalPage eyebrow="Your information" title="Privacy Policy" updated="16 December 2026">
       <p>
-        This policy explains what information Mithara (&ldquo;we&rdquo;, &ldquo;us&rdquo;) collects when you
-        use this website to browse, sign in and place orders, and how we use it. We keep it to what we need to
-        take and deliver your order.
+        Mithara (&ldquo;Mithara&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) is a dessert house that takes orders
+        for delivery and pickup through this website, <a href="https://www.mithara.in">www.mithara.in</a>. This
+        policy explains exactly what personal information we collect through the website, why we collect it, who
+        it is shared with, how long we keep it and how you can have it corrected or deleted. It applies to
+        customers who create an account or place an order, including those who sign in with Google.
       </p>
 
-      <h2>What we collect</h2>
+      <h2>1. Information we collect</h2>
+      <p>
+        <strong>Information you give us</strong> when you create an account, save an address or place an order:
+      </p>
+      <ul>
+        <li>Your name, email address and WhatsApp / phone number.</li>
+        <li>Delivery addresses you save, and your choice of delivery or pickup.</li>
+        <li>
+          Your orders: the items, quantities, amount, date and time, delivery or pickup details, payment method
+          chosen and whether the order has been paid, and any notes you add.
+        </li>
+        <li>Messages you send us about an order or a return.</li>
+      </ul>
+      <p>
+        <strong>Information we get from Google</strong> if you choose &ldquo;Continue with Google&rdquo;: your name,
+        your email address and a link to your Google profile picture. See section 3 for exactly how this is used.
+      </p>
+      <p>
+        <strong>Information stored in your browser.</strong> We use your browser&rsquo;s storage to keep you signed
+        in and to remember things like your cart and preferences on this device. We do not use advertising
+        cookies, and we do not use third-party analytics or tracking tools on this website.
+      </p>
+      <p>
+        We do not collect or store your card number, UPI PIN or bank account details on this website. Today,
+        payment is made in cash or UPI when you collect or receive your order. If we add online payment later, it
+        will be handled by a payment provider and we will update this policy first.
+      </p>
+
+      <h2>2. How we use your information</h2>
+      <ul>
+        <li>To create and manage your account and keep you signed in.</li>
+        <li>To accept, prepare, deliver or hand over your order, and to contact you about it, usually on WhatsApp or by phone.</li>
+        <li>To show you your order history, invoices and saved addresses.</li>
+        <li>To handle cancellations, returns, refunds and questions.</li>
+        <li>To keep the website and our shop systems secure, and to prevent misuse.</li>
+        <li>To keep records that the law requires, such as invoices and tax records.</li>
+      </ul>
+      <p>
+        We do not sell your personal information. We do not use it for advertising, and we do not share it with
+        advertisers or data brokers.
+      </p>
+
+      <h2>3. Google user data (Sign in with Google)</h2>
+      <p>
+        If you sign in with Google, we receive only your <strong>name</strong>, <strong>email address</strong>{" "}
+        and <strong>profile picture link</strong> through Google&rsquo;s standard sign-in. We do not receive your
+        Google password, and we do not access your Gmail, Google Drive, Contacts, Calendar or any other Google
+        service.
+      </p>
       <ul>
         <li>
-          <strong>Account details:</strong> your name, email address and WhatsApp / phone number.
+          <strong>What we use it for:</strong> only to create your Mithara account, recognise you when you come back
+          and show your name on your orders. Your email is also used to contact you about your order if needed.
+          We do not use your profile picture; it is simply kept with your account by our sign-in provider.
         </li>
         <li>
-          <strong>Delivery details:</strong> the addresses you save and the delivery or pickup choice you make.
+          <strong>Who it is shared with:</strong> it is not sold, rented or shared with anyone for advertising. It is
+          processed only by the service providers listed in section 4 so the website can work, and it can be seen by
+          our own staff who handle orders.
         </li>
         <li>
-          <strong>Order details:</strong> what you ordered, when, the amount, and whether it has been paid.
+          <strong>How long we keep it:</strong> for as long as your account exists. It is deleted when your account is
+          deleted (see section 6).
         </li>
         <li>
-          <strong>Sign in with Google:</strong> if you choose &ldquo;Continue with Google&rdquo;, Google shares
-          your name and email address with us. We do not get your Google password and we cannot see anything else
-          in your Google account. You still add your WhatsApp number with us.
+          <strong>Your control:</strong> you can stop using Google sign-in at any time and remove Mithara&rsquo;s
+          access from your Google Account under &ldquo;Security&rdquo; &rarr; &ldquo;Third-party apps &amp; services&rdquo;.
         </li>
       </ul>
       <p>
-        We do not collect or store your card number, UPI PIN or bank details on this website. If online
-        payment is added in future, it will be handled by a payment provider and we will update this page.
+        Mithara&rsquo;s use of information received from Google follows the{" "}
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">
+          Google API Services User Data Policy
+        </a>
+        , including its Limited Use requirements.
       </p>
 
-      <h2>How we use it</h2>
+      <h2>4. Who else handles your information</h2>
+      <p>We use these service providers to run the website. They handle information only to provide their service to us:</p>
       <ul>
-        <li>To prepare, deliver or hand over your order, and to contact you about it (usually on WhatsApp or by phone).</li>
-        <li>To keep you signed in and show your past orders and saved addresses.</li>
-        <li>To handle returns, cancellations and questions about an order.</li>
-        <li>To keep the website and our shop systems secure and working.</li>
+        <li>
+          <strong>Supabase</strong> &mdash; stores accounts, orders and addresses in a database and handles sign-in
+          (including Google sign-in).
+        </li>
+        <li>
+          <strong>Vercel</strong> &mdash; hosts and serves the website.
+        </li>
+        <li>
+          <strong>Google</strong> &mdash; provides the &ldquo;Continue with Google&rdquo; sign-in, if you use it.
+        </li>
+        <li>
+          <strong>WhatsApp (Meta)</strong> &mdash; only when you message us or we message you about an order.
+        </li>
       </ul>
-      <p>We do not sell your information, and we do not use it for advertising by other companies.</p>
-
-      <h2>Who else handles it</h2>
       <p>
-        We use trusted services to run the website: a hosting provider to serve the site, a database and sign-in
-        provider (Supabase) to store accounts and orders, and Google if you use Google sign-in. They process
-        information only to provide those services to us. Our staff see your name, phone number, address and order
-        so they can prepare and deliver it. We may share information if the law requires it.
+        Our own staff see your name, phone number, delivery address and order so they can prepare and deliver it;
+        access is limited by role. We may also disclose information if the law or a valid legal request requires it.
       </p>
 
-      <h2>How long we keep it</h2>
+      <h2>5. How long we keep your information</h2>
       <p>
-        We keep your account and order history for as long as your account is open, and for as long as we need
-        to for accounts, tax and dispute records after an order. You can ask us to delete your account at any time.
+        We keep your account and order history while your account is open. After an account is deleted, we keep only
+        the order and invoice records that we must keep for accounting, tax or legal reasons, and remove the rest.
       </p>
 
-      <h2>Your choices</h2>
+      <h2>6. Your choices: access, correction and deletion</h2>
+      <ul>
+        <li>You can view and update your name, phone number and addresses in your profile.</li>
+        <li>
+          To <strong>delete your account and personal information</strong>, or to ask for a copy of it, email us at{" "}
+          <a href="mailto:mitharaindia@gmail.com">mitharaindia@gmail.com</a> from the email address on your account.
+          We will confirm and act on your request, normally within 30 days.
+        </li>
+        <li>You can ask us to stop contacting you about anything other than an order you have placed.</li>
+      </ul>
+
+      <h2>7. Security</h2>
       <p>
-        You can see and update your name, phone number and addresses from your profile. You can ask us to
-        correct or delete your information, or to stop contacting you, by emailing us at the address below. If you
-        signed in with Google, you can also remove Mithara&rsquo;s access from your Google Account&rsquo;s security
-        settings.
+        Connections to this website are encrypted. Customer details and orders are protected by access rules, so
+        customers can see only their own data and staff can see only what their role needs. No online service is
+        perfectly secure, so we also ask you to keep your sign-in private.
       </p>
 
-      <h2>Security</h2>
+      <h2>8. Children</h2>
       <p>
-        Access to orders and customer details is limited to our signed-in staff by role, and the connection to this
-        website is encrypted. No online service is perfectly secure, but we take care to protect your information.
+        This website is meant for adults placing orders. We do not knowingly collect personal information from
+        children under 13. If you think a child has given us information, email us and we will delete it.
       </p>
 
-      <h2>Changes</h2>
-      <p>If we change this policy we will update the date at the top of this page.</p>
+      <h2>9. Changes to this policy</h2>
+      <p>If we change this policy, we will update the date at the top of this page.</p>
 
-      <h2>Contact us</h2>
+      <h2>10. Contact us</h2>
       <p>
-        Questions about your information? Email <a href="mailto:mitharaindia@gmail.com">mitharaindia@gmail.com</a>.
+        Mithara &middot; <a href="https://www.mithara.in">www.mithara.in</a> &middot; Email:{" "}
+        <a href="mailto:mitharaindia@gmail.com">mitharaindia@gmail.com</a>
       </p>
     </LegalPage>
   );

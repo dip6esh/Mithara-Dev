@@ -252,6 +252,78 @@ export async function signOut() {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Sign in with Google                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The desktop app (Electron) shows the website in its own window. Google does not allow sign-in inside
+ * an embedded window like that, so the Google button is hidden there and staff use their password.
+ */
+export function isDesktopApp(): boolean {
+  return typeof navigator !== "undefined" && /electron/i.test(navigator.userAgent);
+}
+
+/** Added to the page address Google sends the person back to, so the page knows it is a return from Google. */
+export const GOOGLE_RETURN_PARAM = "google";
+
+function readOAuthErrorFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const query = new URLSearchParams(window.location.search);
+    const description = hash.get("error_description") ?? query.get("error_description");
+    const code = hash.get("error") ?? query.get("error");
+    return description ?? code ?? null;
+  } catch {
+    return null;
+  }
+}
+// Read once when the app starts, before the sign-in library tidies up the address bar.
+const googleErrorAtStart = readOAuthErrorFromUrl();
+
+function friendlyGoogleError(message: string | null | undefined): string {
+  if (message && /access_denied|cancel/i.test(message)) return "Google sign-in was cancelled.";
+  if (message) console.error("Google sign-in problem:", message);
+  return "Google sign-in didn't finish. Please try again.";
+}
+
+/**
+ * Sends the person to Google. They come back to `returnPath` (a path on this site) with a signed-in
+ * session. Normally the browser leaves the page right away; an error comes back only if it couldn't start.
+ */
+export async function startGoogleSignIn(returnPath: string): Promise<{ error: string | null }> {
+  try {
+    const url = new URL(returnPath, window.location.origin);
+    url.searchParams.set(GOOGLE_RETURN_PARAM, "1");
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: url.toString(),
+        // Always let the person pick the account (useful on a shared phone or counter computer).
+        queryParams: { prompt: "select_account" },
+      },
+    });
+    return { error: error ? friendlyGoogleError(error.message) : null };
+  } catch (err: any) {
+    return { error: friendlyGoogleError(err?.message) };
+  }
+}
+
+/** Call on the page Google sends people back to: waits for the session and reports if sign-in did not work. */
+export async function finishGoogleReturn(): Promise<{ session: Session | null; error: string | null }> {
+  try {
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession();
+    if (session) return { session, error: null };
+    return { session: null, error: friendlyGoogleError(googleErrorAtStart ?? error?.message) };
+  } catch (err: any) {
+    return { session: null, error: friendlyGoogleError(err?.message) };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Customer Profile & Addresses                                              */
 /* -------------------------------------------------------------------------- */
 

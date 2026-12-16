@@ -15,6 +15,8 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BaklavaRouteImport } from './routes/baklava'
 import { Route as CareRouteImport } from './routes/care'
 import { Route as KunafaRouteImport } from './routes/kunafa'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AccountLoginRouteImport } from './routes/account/login'
 import { Route as AccountProfileRouteImport } from './routes/account/profile'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
@@ -64,6 +66,16 @@ const CareRoute = CareRouteImport.update({
 const KunafaRoute = KunafaRouteImport.update({
   id: '/kunafa',
   path: '/kunafa',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountLoginRoute = AccountLoginRouteImport.update({
@@ -174,6 +186,8 @@ export interface FileRoutesByFullPath {
   '/baklava': typeof BaklavaRoute
   '/care': typeof CareRoute
   '/kunafa': typeof KunafaRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/account/login': typeof AccountLoginRoute
   '/account/profile': typeof AccountProfileRoute
   '/admin/customers': typeof AdminCustomersRoute
@@ -201,6 +215,8 @@ export interface FileRoutesByTo {
   '/baklava': typeof BaklavaRoute
   '/care': typeof CareRoute
   '/kunafa': typeof KunafaRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/account/login': typeof AccountLoginRoute
   '/account/profile': typeof AccountProfileRoute
   '/admin/customers': typeof AdminCustomersRoute
@@ -230,6 +246,8 @@ export interface FileRoutesById {
   '/baklava': typeof BaklavaRoute
   '/care': typeof CareRoute
   '/kunafa': typeof KunafaRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/account/login': typeof AccountLoginRoute
   '/account/profile': typeof AccountProfileRoute
   '/admin/customers': typeof AdminCustomersRoute
@@ -260,6 +278,8 @@ export interface FileRouteTypes {
     | '/baklava'
     | '/care'
     | '/kunafa'
+    | '/privacy'
+    | '/terms'
     | '/account/login'
     | '/account/profile'
     | '/admin/customers'
@@ -287,6 +307,8 @@ export interface FileRouteTypes {
     | '/baklava'
     | '/care'
     | '/kunafa'
+    | '/privacy'
+    | '/terms'
     | '/account/login'
     | '/account/profile'
     | '/admin/customers'
@@ -315,6 +337,8 @@ export interface FileRouteTypes {
     | '/baklava'
     | '/care'
     | '/kunafa'
+    | '/privacy'
+    | '/terms'
     | '/account/login'
     | '/account/profile'
     | '/admin/customers'
@@ -344,6 +368,8 @@ export interface RootRouteChildren {
   BaklavaRoute: typeof BaklavaRoute
   CareRoute: typeof CareRoute
   KunafaRoute: typeof KunafaRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   AccountLoginRoute: typeof AccountLoginRoute
   AccountProfileRoute: typeof AccountProfileRoute
   ApiStaffRoute: typeof ApiStaffRoute
@@ -393,6 +419,20 @@ declare module '@tanstack/react-router' {
       path: '/kunafa'
       fullPath: '/kunafa'
       preLoaderRoute: typeof KunafaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account/login': {
@@ -583,6 +623,8 @@ const rootRouteChildren: RootRouteChildren = {
   BaklavaRoute: BaklavaRoute,
   CareRoute: CareRoute,
   KunafaRoute: KunafaRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   AccountLoginRoute: AccountLoginRoute,
   AccountProfileRoute: AccountProfileRoute,
   ApiStaffRoute: ApiStaffRoute,

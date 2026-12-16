@@ -1,7 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
-import { primeAuth } from "../../lib/auth";
+import {
+  finishGoogleReturn,
+  fetchCustomerProfile,
+  primeAuth,
+  signOut,
+  upsertCustomerProfile,
+} from "../../lib/auth";
+import { GoogleSignInButton } from "../../components/GoogleSignInButton";
 import {
   Lock,
   Mail,
@@ -23,8 +30,10 @@ import logoIcon from "../../assets/mithara-icon.png";
 import heroImg from "../../assets/hero/Baklava_hero_1.jpg";
 
 export const Route = createFileRoute("/account/login")({
-  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { redirect?: string; google?: string } => ({
     redirect: typeof search.redirect === "string" ? search.redirect : undefined,
+    // Set by us when Google sends the person back to this page.
+    google: String(search.google) === "1" ? "1" : undefined,
   }),
   head: () => ({
     meta: [{ title: "Sign in — Mithara" }],
@@ -46,7 +55,7 @@ const PERKS = [
 
 function CustomerAuthPage() {
   const router = useRouter();
-  const { redirect } = Route.useSearch();
+  const { redirect, google } = Route.useSearch();
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,6 +63,9 @@ function CustomerAuthPage() {
   const [phone, setPhone] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  // Coming back from Google: wait for the session, then check the customer has a name + phone on file.
+  const [googleChecking, setGoogleChecking] = useState(!!google);
+  const [phoneStepFor, setPhoneStepFor] = useState<string | null>(null);
 
   // Send the visitor back to where they came from (e.g. to finish checkout).
   // In-app navigation (no full page reload): the cart lives in localStorage, so it survives the switch.
@@ -69,6 +81,73 @@ function CustomerAuthPage() {
       }
       await router.navigate({ to: "/account/profile", replace: true });
     }
+  };
+
+  useEffect(() => {
+    if (!google) return;
+    let cancelled = false;
+    (async () => {
+      const { session, error } = await finishGoogleReturn();
+      if (cancelled) return;
+      if (!session) {
+        toast.error(error ?? "Google sign-in didn't finish. Please try again.");
+        setGoogleChecking(false);
+        router.navigate({ to: "/account/login", search: { redirect }, replace: true });
+        return;
+      }
+      primeAuth(session);
+      const profile = await fetchCustomerProfile(session.user.id);
+      if (cancelled) return;
+      if (profile?.name && profile?.phone) {
+        toast.success("Welcome back to Mithara!");
+        await finish();
+        return;
+      }
+      // First time with Google: Google gives a name but no phone number, and the shop needs one to reach
+      // the customer about their order. Ask for it now, then carry on.
+      const meta = session.user.user_metadata ?? {};
+      setName(profile?.name || (meta.full_name as string) || (meta.name as string) || "");
+      setPhone(profile?.phone || "");
+      setPhoneStepFor(session.user.id);
+      setGoogleChecking(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [google]);
+
+  const handleCompleteProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!phoneStepFor) return;
+    if (!name.trim()) {
+      toast.error("Please enter your name.");
+      return;
+    }
+    if (phone.replace(/\D/g, "").length < 8) {
+      toast.error("Please enter a valid WhatsApp number.");
+      return;
+    }
+    setIsLoading(true);
+    let navigating = false;
+    try {
+      await upsertCustomerProfile({ id: phoneStepFor, name: name.trim(), phone: phone.trim() });
+      toast.success("You're all set!");
+      navigating = true;
+      await finish();
+    } catch (err: any) {
+      toast.error(err?.message || "We couldn't save your details. Please try again.");
+    } finally {
+      if (!navigating) setIsLoading(false);
+    }
+  };
+
+  const useAnotherAccount = async () => {
+    await signOut();
+    setPhoneStepFor(null);
+    setName("");
+    setPhone("");
+    router.navigate({ to: "/account/login", search: { redirect }, replace: true });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -206,6 +285,88 @@ function CustomerAuthPage() {
       {/* Form panel */}
       <main className="relative -mt-8 flex items-start justify-center rounded-t-[2rem] bg-white px-6 pt-9 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_-12px_rgba(0,0,0,0.35)] sm:px-12 lg:mt-0 lg:items-center lg:rounded-none lg:py-12 lg:shadow-none">
         <div className="page-enter w-full max-w-sm">
+          {googleChecking ? (
+            <div className="flex flex-col items-center py-16 text-center">
+              <Loader2 className="h-8 w-8 animate-spin text-[#d39c54]" />
+              <p className="mt-4 text-sm font-medium text-[#4a4370]">Signing you in with Google…</p>
+            </div>
+          ) : phoneStepFor ? (
+            <>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#b9772a]">
+                One last step
+              </p>
+              <h1 className="mt-2 font-serif text-2xl font-semibold text-[#1c1733] sm:text-3xl">
+                Almost there
+              </h1>
+              <p className="mt-2 text-sm text-[#6b6488]">
+                Add your WhatsApp number so the shop can reach you about your order.
+              </p>
+              <form onSubmit={handleCompleteProfile} className="mt-6 space-y-5">
+                <div>
+                  <label htmlFor="g-name" className={labelClass}>
+                    Full name
+                  </label>
+                  <div className="relative">
+                    <User className={iconClass} />
+                    <input
+                      id="g-name"
+                      type="text"
+                      autoComplete="name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="g-phone" className={labelClass}>
+                    WhatsApp number
+                  </label>
+                  <div className="relative">
+                    <Phone className={iconClass} />
+                    <input
+                      id="g-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      required
+                      autoFocus
+                      placeholder="+91 98765 43210"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#282345] text-sm font-semibold text-white shadow-lg shadow-[#282345]/25 transition-all hover:bg-[#1c1733] hover:shadow-xl hover:shadow-[#282345]/30 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#d39c54]/40 disabled:pointer-events-none disabled:opacity-60"
+                >
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Saving…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Continue</span>
+                      <ArrowRight className="h-4 w-4 text-[#ebb976] transition-transform group-hover:translate-x-0.5" />
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={useAnotherAccount}
+                  className="w-full text-center text-xs font-medium text-[#6b6488] transition-colors hover:text-[#b9772a]"
+                >
+                  Use a different account
+                </button>
+              </form>
+            </>
+          ) : (
+          <>
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#b9772a]">
             {isSignUp ? "Join Mithara" : "Customer sign in"}
           </p>
@@ -249,6 +410,16 @@ function CustomerAuthPage() {
               Create account
             </button>
           </div>
+
+          <GoogleSignInButton
+            className="mt-6"
+            returnPath={
+              redirect && redirect.startsWith("/")
+                ? `/account/login?redirect=${encodeURIComponent(redirect)}`
+                : "/account/login"
+            }
+            dividerText={isSignUp ? "or sign up with email" : "or sign in with email"}
+          />
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-5">
             {isSignUp && (
@@ -365,6 +536,9 @@ function CustomerAuthPage() {
               )}
             </button>
           </form>
+
+          </>
+          )}
 
           <div className="mt-8 border-t border-[#e7e3f0] pt-5">
             <a

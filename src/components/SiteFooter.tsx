@@ -10,6 +10,8 @@ const LINKS = [
   { to: "/baklava", label: "Baklava" },
   { to: "/care", label: "Care guide" },
   { to: "/about", label: "About" },
+  { to: "/privacy", label: "Privacy" },
+  { to: "/terms", label: "Terms" },
 ] as const;
 
 export function SiteFooter() {

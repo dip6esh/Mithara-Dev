@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
-import { getAdminRoles, primeAuth } from "../../lib/auth";
+import { finishGoogleReturn, getAdminRoles, primeAuth, signOut } from "../../lib/auth";
+import { GoogleSignInButton } from "../../components/GoogleSignInButton";
 import { landingPath, loginNameToEmail } from "../../lib/roles";
 import { Lock, UserRound, Loader2, ArrowLeft, ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +11,10 @@ import logoIcon from "../../assets/mithara-icon.png";
 import heroImg from "../../assets/hero/Kunafa_hero_1.jpg";
 
 export const Route = createFileRoute("/admin/login")({
+  validateSearch: (search: Record<string, unknown>): { google?: string } => ({
+    // Set by us when Google sends the person back to this page.
+    google: String(search.google) === "1" ? "1" : undefined,
+  }),
   head: () => ({
     meta: [{ title: "Mithara Admin Login" }],
   }),
@@ -25,6 +30,41 @@ function AdminLoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const { google } = Route.useSearch();
+  const [googleChecking, setGoogleChecking] = useState(!!google);
+
+  // Coming back from Google. An Owner / active staff member is normally sent straight to their first page by
+  // the admin route before this screen is even drawn; we only get here when Google sign-in failed or this Google
+  // account has no access. (Anyone can sign in with Google, but only the Owner and staff have admin rights.)
+  useEffect(() => {
+    if (!google) return;
+    let cancelled = false;
+    (async () => {
+      const { session, error } = await finishGoogleReturn();
+      if (cancelled) return;
+      if (!session) {
+        toast.error(error ?? "Google sign-in didn't finish. Please try again.");
+      } else {
+        primeAuth(session);
+        const roles = await getAdminRoles();
+        if (cancelled) return;
+        if (roles.length > 0) {
+          await router.navigate({ to: landingPath(roles), replace: true });
+          return;
+        }
+        await signOut();
+        toast.error(
+          "This Google account does not have access to the management console. Ask the Owner to add your email under Staff.",
+        );
+      }
+      setGoogleChecking(false);
+      router.navigate({ to: "/admin/login", replace: true });
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [google]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,6 +164,13 @@ function AdminLoginPage() {
       {/* Form panel */}
       <main className="relative -mt-8 flex items-start justify-center rounded-t-[2rem] bg-white px-6 pt-9 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_-12px_rgba(0,0,0,0.35)] sm:px-12 lg:mt-0 lg:items-center lg:rounded-none lg:py-12 lg:shadow-none">
         <div className="page-enter w-full max-w-sm">
+          {googleChecking ? (
+            <div className="flex flex-col items-center py-16 text-center">
+              <Loader2 className="h-8 w-8 animate-spin text-[#d39c54]" />
+              <p className="mt-4 text-sm font-medium text-[#4a4370]">Signing you in with Google…</p>
+            </div>
+          ) : (
+          <>
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#b9772a]">
             Authorized personnel only
           </p>
@@ -132,7 +179,9 @@ function AdminLoginPage() {
             Sign in to manage orders, the kitchen, deliveries and more.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-7 space-y-5">
+          <GoogleSignInButton className="mt-7" returnPath="/admin/login" dividerText="or use email or username" />
+
+          <form onSubmit={handleSubmit} className="mt-6 space-y-5">
             <div>
               <label htmlFor="admin-email" className="mb-1.5 block text-xs font-semibold text-[#4a4370]">
                 Email or username
@@ -201,6 +250,9 @@ function AdminLoginPage() {
               )}
             </button>
           </form>
+
+          </>
+          )}
 
           <div className="mt-8 border-t border-[#e7e3f0] pt-5">
             <a

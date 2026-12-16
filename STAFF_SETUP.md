@@ -42,6 +42,8 @@ rules itself, so a page can't be reached by typing its address.
 
 ## Good to know
 
+- Staff added with a real **email address** can also use **Continue with Google** on the web (see
+  `GOOGLE_SIGNIN_SETUP.md`). Username-only staff and the desktop app use the password.
 - Role changes and "switch access off" take effect in the database immediately; an open screen updates
   within about 2 minutes.
 - Staff without email sign in with a short **username** (e.g. `ravi`). Behind the scenes it is stored as

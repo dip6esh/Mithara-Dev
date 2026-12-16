@@ -98,6 +98,9 @@ function RootComponent() {
   // The sign-in screen is a full-bleed, brand-led page (like the admin login): no storefront
   // header, footer, cart button or voice overlay around it.
   const isAuthScreen = path.startsWith("/account/login");
+  // Privacy and Terms must be readable at once (people, search engines and Google's app review open them
+  // directly), so they skip the full-screen voice welcome gate that covers the other storefront pages.
+  const isLegalPage = path === "/privacy" || path === "/terms";
 
   if (isAdmin) {
     return (
@@ -131,7 +134,7 @@ function RootComponent() {
   return (
     <VoiceHostProvider>
       <EnquiryProvider>
-      <VoiceWelcomeOverlay />
+      {!isLegalPage && <VoiceWelcomeOverlay />}
       <div className="flex min-h-screen flex-col">
         <SmoothScroll />
         <ScrollProgress />

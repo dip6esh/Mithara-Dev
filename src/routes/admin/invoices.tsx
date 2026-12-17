@@ -3,10 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Banknote, ChevronDown, CreditCard, Download, ExternalLink, FileText, RefreshCw, Search } from "lucide-react";
 import { supabase } from "../../lib/supabase";
-import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
+import { INVOICES_CACHE_KEY, cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
 import {
   DOC_LABEL,
   STATUS_LABEL,
+  fetchInvoiceList,
   invoiceHref,
   issueMissingInvoices,
   money,
@@ -62,8 +63,8 @@ const RANGE_CHIPS: { id: Exclude<Range, "custom">; label: string }[] = [
 ];
 
 function AdminInvoicesPage() {
-  const [rows, setRows] = useCachedState<InvoiceSummary[]>("admin:invoices:list", []);
-  const [loading, setLoading] = useState(() => !hasCache("admin:invoices:list"));
+  const [rows, setRows] = useCachedState<InvoiceSummary[]>(INVOICES_CACHE_KEY, []);
+  const [loading, setLoading] = useState(() => !hasCache(INVOICES_CACHE_KEY));
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "tax_invoice" | "bill_of_supply">("all");
@@ -89,13 +90,7 @@ function AdminInvoicesPage() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const { data, error: err } = await supabase
-        .from("invoices")
-        .select(COLS)
-        .order("issued_at", { ascending: false })
-        .limit(1000);
-      if (err) throw err;
-      setRows((data ?? []) as InvoiceSummary[]);
+      setRows(await fetchInvoiceList());
     } catch (e: any) {
       console.error(e);
       setError(
@@ -109,7 +104,7 @@ function AdminInvoicesPage() {
   };
 
   useEffect(() => {
-    load(hasCache("admin:invoices:list"));
+    load(hasCache(INVOICES_CACHE_KEY));
     // Safety net, run quietly: if any paid order is somehow missing its invoice, create it now.
     // Staff never need to think about this.
     issueMissingInvoices()

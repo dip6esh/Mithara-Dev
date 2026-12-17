@@ -14,6 +14,7 @@ export const DELIVERIES_CACHE_KEY = "admin:deliveries:orders";
 export const STAFF_LIST_CACHE_KEY = "admin:staff:list";
 export const STAFF_SETUP_CACHE_KEY = "admin:staff:needs-key";
 export const OWNERS_LIST_CACHE_KEY = "admin:staff:owners";
+export const INVOICES_CACHE_KEY = "admin:invoices:list";
 export const DELIVERY_PICKUPS_CACHE_KEY = "admin:deliveries:pickups";
 export const DELIVERY_BALANCE_CACHE_KEY = "admin:deliveries:balance";
 export const DELIVERY_WAITING_CACHE_KEY = "admin:delivery-tracking:waiting";

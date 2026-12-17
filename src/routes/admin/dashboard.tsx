@@ -95,28 +95,31 @@ function AdminDashboardPage() {
   const fetchData = async (silent = false) => {
     if (!silent) setIsLoading(true);
     try {
-      await refreshDailyStock(); // a new day starts with full stock
-      // Orders and products are independent — fetch them at the same time.
-      const [ordersRes, productsRes, refundRows] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("*, order_items(*)")
-          .order("created_at", { ascending: false })
-          .limit(200),
-        supabase.from("products").select("*").neq("status", "deleted"),
-        fetchRefundsSince(new Date(Date.now() - 9 * 86_400_000).toISOString()),
-      ]);
+      // Everything is fetched at the same time. Orders and refunds don't depend on the daily stock reset, so they
+      // start straight away; products and pack-size stock wait for the reset (a new day starts with full stock)
+      // and then both load together. This used to be four steps one after the other.
+      const resetDone = refreshDailyStock();
+      const ordersP = supabase.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }).limit(200);
+      const refundsP = fetchRefundsSince(new Date(Date.now() - 9 * 86_400_000).toISOString());
+      const stockP = resetDone.then(async () => {
+        const [productsRes, variantsRes] = await Promise.all([
+          supabase.from("products").select("*").neq("status", "deleted"),
+          // Each pack size's own stock (database update 040). Without the update the item's own numbers are used.
+          (async () => {
+            const cols = "id, product_id, category, item_name, variant_id, label, is_available, sort_order";
+            let vr = await supabase.from("product_variants").select(`${cols}, daily_stock, stock_remaining, stock_reset_at, low_stock_alert_at`);
+            if (vr.error) vr = await supabase.from("product_variants").select(cols);
+            return vr;
+          })(),
+        ]);
+        return { productsRes, variantsRes };
+      });
+      const [ordersRes, { productsRes, variantsRes }, refundRows] = await Promise.all([ordersP, stockP, refundsP]);
       if (ordersRes.error) throw ordersRes.error;
       if (productsRes.error) throw productsRes.error;
       setOrders(ordersRes.data || []);
       setProducts(productsRes.data || []);
-      {
-        // Each pack size's own stock (database update 040). Without the update the item's own numbers are used.
-        const cols = "id, product_id, category, item_name, variant_id, label, is_available, sort_order";
-        let vr = await supabase.from("product_variants").select(`${cols}, daily_stock, stock_remaining, stock_reset_at, low_stock_alert_at`);
-        if (vr.error) vr = await supabase.from("product_variants").select(cols);
-        setVariants((vr.data ?? []) as unknown as ProductVariant[]);
-      }
+      setVariants((variantsRes.data ?? []) as unknown as ProductVariant[]);
       setRefunds(refundRows);
       void refreshStockAlerts();
     } catch (err: any) {

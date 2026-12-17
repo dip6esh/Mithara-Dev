@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { TabPills } from "./TabPills";
-import { fetchRiderAccounts, ridersHoldingMoney } from "../../lib/cashSettlement";
+import { CASH_ACCOUNTS_CACHE_KEY, cacheGet, cacheSet } from "../../lib/adminCache";
+import { fetchRiderAccounts, ridersHoldingMoney, type RiderAccount } from "../../lib/cashSettlement";
 
 /**
  * The pill row at the top of every Payments page: Rider cash (the Settle-up page) and Invoices.
@@ -8,12 +9,20 @@ import { fetchRiderAccounts, ridersHoldingMoney } from "../../lib/cashSettlement
  * A page that already has the rider accounts passes `riders` so the number is live; the others look it up.
  */
 export function PaymentsTabs({ active, riders }: { active: "rider-cash" | "invoices"; riders?: number }) {
-  const [own, setOwn] = useState<number | undefined>(undefined);
+  // Starts from the last known number, so the pill doesn't pop in late on the Invoices page.
+  const [own, setOwn] = useState<number | undefined>(() => {
+    const cached = cacheGet<RiderAccount[] | null>(CASH_ACCOUNTS_CACHE_KEY);
+    return cached ? ridersHoldingMoney(cached).length : undefined;
+  });
   useEffect(() => {
     if (riders !== undefined) return;
     let alive = true;
     void fetchRiderAccounts()
-      .then((a) => alive && a && setOwn(ridersHoldingMoney(a).length))
+      .then((a) => {
+        if (!a) return;
+        cacheSet(CASH_ACCOUNTS_CACHE_KEY, a);
+        if (alive) setOwn(ridersHoldingMoney(a).length);
+      })
       .catch(() => undefined);
     return () => {
       alive = false;

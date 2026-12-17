@@ -118,6 +118,16 @@ export async function fetchInvoice(id: string): Promise<Invoice | null> {
 }
 
 /** Admin only: invoice any paid order that has none (safety net). Returns how many were issued. */
+const INVOICE_LIST_COLS =
+  "id, invoice_number, order_id, order_number, customer_id, customer_name, doc_type, is_test, status, total_inr, tax_inr, issued_at, voided_at, void_reason";
+
+/** The invoice list shown on Admin → Payments → Invoices (newest first). Also used to pre-load that page at sign-in. */
+export async function fetchInvoiceList(): Promise<InvoiceSummary[]> {
+  const { data, error } = await supabase.from("invoices").select(INVOICE_LIST_COLS).order("issued_at", { ascending: false }).limit(1000);
+  if (error) throw error;
+  return (data ?? []) as InvoiceSummary[];
+}
+
 export async function issueMissingInvoices(): Promise<number> {
   const { data, error } = await supabase.rpc("issue_missing_invoices");
   if (error) throw error;

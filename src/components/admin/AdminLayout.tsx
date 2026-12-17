@@ -34,7 +34,7 @@ import {
   type AdminSection,
 } from "../../lib/roles";
 import { supabase } from "../../lib/supabase";
-import { SETTINGS_CACHE_KEY, cacheSet } from "../../lib/adminCache";
+import { CASH_ACCOUNTS_CACHE_KEY, SETTINGS_CACHE_KEY, cacheSet } from "../../lib/adminCache";
 import { unwrapSetting, isStoreClosed, DEFAULT_STORE_SETTINGS } from "../../lib/settings";
 import { AdminGuard } from "./AdminGuard";
 import { ChangePasswordGate } from "./ChangePasswordGate";
@@ -223,13 +223,16 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       // Riders who are holding cash / UPI (or are owed refunds) that has not been settled with the shop.
       if (accessRef.current.settle) {
         const accounts = await fetchRiderAccounts();
-        if (accounts) setRidersToSettle(ridersHoldingMoney(accounts).length);
+        if (accounts) {
+          setRidersToSettle(ridersHoldingMoney(accounts).length);
+          cacheSet(CASH_ACCOUNTS_CACHE_KEY, accounts); // the Payments page opens instantly with this
+        }
       }
     };
 
     const fetchQuickStats = async () => {
-      await fetchCount();
-      await fetchHoliday();
+      // Sidebar numbers and shop settings load at the same time (they used to wait for each other).
+      await Promise.all([fetchCount(), fetchHoliday()]);
     };
 
     const fetchHoliday = async () => {

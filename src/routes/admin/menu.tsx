@@ -533,20 +533,26 @@ function AdminMenuPage() {
     if (!silent) setIsLoading(true);
     try {
       await refreshDailyStock(); // a new day starts with full stock
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .neq("status", "deleted")
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: true });
+      // Items and each pack size's stock are fetched together (they used to be one after the other).
+      const [{ data, error }, vr] = await Promise.all([
+        supabase
+          .from("products")
+          .select("*")
+          .neq("status", "deleted")
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true }),
+        (async () => {
+          // Stock is kept per pack size. If database update 040 has not been run, the stock columns are missing and the
+          // item's own old numbers are shown instead.
+          const cols = "id, product_id, category, item_name, variant_id, label, is_available, sort_order";
+          let r = await supabase.from("product_variants").select(`${cols}, daily_stock, stock_remaining, stock_reset_at, low_stock_alert_at`);
+          if (r.error) r = await supabase.from("product_variants").select(cols);
+          return r;
+        })(),
+      ]);
 
       if (error) throw error;
       setProducts(data || []);
-      // Stock is kept per pack size. If database update 040 has not been run, the stock columns are missing and the
-      // item's own old numbers are shown instead.
-      const cols = "id, product_id, category, item_name, variant_id, label, is_available, sort_order";
-      let vr = await supabase.from("product_variants").select(`${cols}, daily_stock, stock_remaining, stock_reset_at, low_stock_alert_at`);
-      if (vr.error) vr = await supabase.from("product_variants").select(cols);
       setStockVariants((vr.data ?? []) as unknown as ProductVariant[]);
     } catch (err: any) {
       console.error(err);

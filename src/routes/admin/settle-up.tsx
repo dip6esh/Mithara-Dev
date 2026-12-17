@@ -3,10 +3,17 @@ import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "../../lib/supabase";
 import { useReturnsRealtime } from "../../hooks/useAdminOrders";
 import { CASH_ACCOUNTS_CACHE_KEY, CASH_HISTORY_CACHE_KEY, RETURN_BALANCES_CACHE_KEY, RETURN_HISTORY_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
-import { fetchCashSettlements, fetchRiderAccounts, ridersHoldingMoney, type CashSettlementRow, type RiderAccount } from "../../lib/cashSettlement";
+import {
+  fetchCashSettlements,
+  fetchRefundSettlements,
+  fetchRiderAccounts,
+  ridersHoldingMoney,
+  type CashSettlementRow,
+  type RefundSettlementRow,
+  type RiderAccount,
+} from "../../lib/cashSettlement";
 import { PaymentsTabs } from "../../components/admin/PaymentsTabs";
 import { CashSettleSection } from "../../components/admin/CashSettleSection";
 import { EmptyState, PageHeader, RefreshButton, btn } from "../../components/admin/ui";
@@ -24,7 +31,7 @@ export const Route = createFileRoute("/admin/settle-up")({
   component: SettleUpPage,
 });
 
-type SettleRow = { id: string; delivery_name: string | null; owed_to_delivery: number; cash_to_deduct: number; refunds_count: number; note: string | null; settled_by_name: string | null; settled_at: string };
+type SettleRow = RefundSettlementRow;
 
 const fmtDateTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : "—";
@@ -44,21 +51,21 @@ function SettleUpPage() {
   const [accountsChecked, setAccountsChecked] = useState(() => hasCache(CASH_ACCOUNTS_CACHE_KEY));
 
   const loadBalances = useCallback(async () => {
-    try {
-      const [acc, cashHist] = await Promise.all([fetchRiderAccounts(), fetchCashSettlements(10)]);
-      setAccounts(acc);
+    // All four lookups run at the same time. They used to run one after the other, which made this page slow.
+    const [accR, cashR, balR, histR] = await Promise.allSettled([
+      fetchRiderAccounts(),
+      fetchCashSettlements(10),
+      fetchDeliveryBalances(),
+      fetchRefundSettlements(10),
+    ]);
+    if (accR.status === "fulfilled") {
+      setAccounts(accR.value);
       setAccountsChecked(true);
-      setCashHistory(cashHist);
-      setBalances(await fetchDeliveryBalances());
-      const { data } = await supabase
-        .from("refund_settlements")
-        .select("id, delivery_name, owed_to_delivery, cash_to_deduct, refunds_count, note, settled_by_name, settled_at")
-        .order("settled_at", { ascending: false })
-        .limit(10);
-      setHistory((data as SettleRow[]) ?? []);
-    } catch {
-      toast.error("Could not load settle-up");
     }
+    if (cashR.status === "fulfilled") setCashHistory(cashR.value);
+    if (balR.status === "fulfilled") setBalances(balR.value);
+    if (histR.status === "fulfilled") setHistory(histR.value);
+    if ([accR, cashR, balR, histR].some((r) => r.status === "rejected")) toast.error("Could not load settle-up");
   }, [setBalances, setHistory, setAccounts, setCashHistory]);
 
   useEffect(() => {

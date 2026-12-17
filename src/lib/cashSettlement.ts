@@ -142,6 +142,27 @@ const SETTLEMENT_COLS =
   "refund_cash_deducted, refund_owed_to_rider, expected_amount, received_amount, difference_amount, note, settled_by_name, settled_at";
 
 /** Past settlements, newest first (the rider sees their own; staff see everyone's). */
+export type RefundSettlementRow = {
+  id: string;
+  delivery_name: string | null;
+  owed_to_delivery: number;
+  cash_to_deduct: number;
+  refunds_count: number;
+  note: string | null;
+  settled_by_name: string | null;
+  settled_at: string;
+};
+
+/** The latest refund settle-ups with riders (shown under Payments → Rider cash). */
+export async function fetchRefundSettlements(limit = 10): Promise<RefundSettlementRow[]> {
+  const { data } = await supabase
+    .from("refund_settlements")
+    .select("id, delivery_name, owed_to_delivery, cash_to_deduct, refunds_count, note, settled_by_name, settled_at")
+    .order("settled_at", { ascending: false })
+    .limit(limit);
+  return (data as RefundSettlementRow[]) ?? [];
+}
+
 export async function fetchCashSettlements(limit = 10, userId?: string): Promise<CashSettlementRow[]> {
   let q = supabase.from("cod_settlements").select(SETTLEMENT_COLS).order("settled_at", { ascending: false }).limit(limit);
   if (userId) q = q.eq("delivery_user_id", userId);

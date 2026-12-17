@@ -1,11 +1,14 @@
 import { supabase } from "./supabase";
 import {
+  CASH_HISTORY_CACHE_KEY,
   DELIVERIES_CACHE_KEY,
   DELIVERY_BALANCE_CACHE_KEY,
   DELIVERY_PICKUPS_CACHE_KEY,
   DELIVERY_WAITING_CACHE_KEY,
+  INVOICES_CACHE_KEY,
   RETURNS_CACHE_KEY,
   RETURN_BALANCES_CACHE_KEY,
+  RETURN_HISTORY_CACHE_KEY,
   OWNERS_LIST_CACHE_KEY,
   STAFF_LIST_CACHE_KEY,
   cacheSet,
@@ -16,6 +19,8 @@ import {
 } from "./adminCache";
 import { fetchDeliveriesBoard, fetchDeliveryRecords, fetchWaitingForDelivery, rangeStart } from "./deliveryStats";
 import { fetchDeliveryBalances, fetchMyPickupHistory, fetchMyRefundBalance, fetchPickupData, fetchReturnCases } from "./returns";
+import { fetchCashSettlements, fetchRefundSettlements } from "./cashSettlement";
+import { fetchInvoiceList } from "./invoice";
 import { withSortedItems } from "./orderItems";
 import { canAccess, type AppRole } from "./roles";
 import { staffApi, type OwnerRow, type StaffMember } from "./staffApi";
@@ -64,12 +69,26 @@ export async function prefetchForRoles(roles: AppRole[]) {
     );
   }
 
-  if (canAccess(roles, "returns") && !hasCache(RETURN_BALANCES_CACHE_KEY)) {
+  if ((canAccess(roles, "returns") || canAccess(roles, "settle-up")) && !hasCache(RETURN_BALANCES_CACHE_KEY)) {
     jobs.push(
       fetchDeliveryBalances()
         .then((b) => cacheSet(RETURN_BALANCES_CACHE_KEY, b))
         .catch(() => undefined),
     );
+  }
+
+  // Payments: Rider cash (settle-up) and Invoices, so both open instantly the first time too.
+  if (canAccess(roles, "settle-up")) {
+    // The rider accounts themselves are loaded (and cached) by the admin layout for the sidebar number.
+    if (!hasCache(CASH_HISTORY_CACHE_KEY)) {
+      jobs.push(fetchCashSettlements(10).then((h) => cacheSet(CASH_HISTORY_CACHE_KEY, h)).catch(() => undefined));
+    }
+    if (!hasCache(RETURN_HISTORY_CACHE_KEY)) {
+      jobs.push(fetchRefundSettlements(10).then((h) => cacheSet(RETURN_HISTORY_CACHE_KEY, h)).catch(() => undefined));
+    }
+  }
+  if (canAccess(roles, "invoices") && !hasCache(INVOICES_CACHE_KEY)) {
+    jobs.push(fetchInvoiceList().then((rows) => cacheSet(INVOICES_CACHE_KEY, rows)).catch(() => undefined));
   }
 
   // The delivery person's own extras on Deliveries: pickup jobs, refund balance and "My deliveries" for today.

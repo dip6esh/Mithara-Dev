@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth";
 
 /**
- * First sign-in for a new staff member (or after the Owner resets their password): the Owner set a
+ * First sign-in for a new staff member or a newly added Owner (or after the Owner resets a staff password): the Owner set a
  * starting password and shared it, so the person is offered the chance to choose their own.
  * It is optional: "Skip for now" lets them carry on straight away. If skipped, it is offered again the
  * next time they sign in (not on every page), until they set their own password.
@@ -20,8 +20,24 @@ const wasSkipped = (userId: string) => {
   }
 };
 
+/** True when this session was started with "Continue with Google" (the sign-in token records the method). */
+function usedGoogle(accessToken: string | undefined): boolean {
+  try {
+    if (!accessToken) return false;
+    const payload = JSON.parse(atob(accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return Array.isArray(payload.amr) && payload.amr.some((a: { method?: string }) => a?.method === "oauth");
+  } catch {
+    return false;
+  }
+}
+
 export function ChangePasswordGate() {
-  const { user, isOwner } = useAuth();
+  const { user } = useAuth();
+  // Someone who signed in with Google has no use for a starting password, so don't ask them to choose one.
+  const [viaGoogle, setViaGoogle] = useState(false);
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => setViaGoogle(usedGoogle(data.session?.access_token)));
+  }, [user?.id]);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [show, setShow] = useState(false);
@@ -30,7 +46,7 @@ export function ChangePasswordGate() {
   const [skipped, setSkipped] = useState(() => (user ? wasSkipped(user.id) : false));
 
   const mustChange =
-    !!user && !isOwner && user.user_metadata?.must_change_password === true && !done && !skipped && !wasSkipped(user.id);
+    !!user && !viaGoogle && user.user_metadata?.must_change_password === true && !done && !skipped && !wasSkipped(user.id);
   if (!mustChange) return null;
 
   const skip = () => {

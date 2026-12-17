@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { STAFF_ROLES, isValidEmail, isValidUsername, loginNameToEmail, type StaffRole } from "../lib/roles";
+import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { STAFF_ROLES, emailToLoginName, isValidEmail, isValidUsername, loginNameToEmail, type StaffRole } from "../lib/roles";
 
 /**
  * Staff account management for the Owner (Admin → Staff page). Runs on the SERVER only.
@@ -9,6 +9,13 @@ import { STAFF_ROLES, isValidEmail, isValidUsername, loginNameToEmail, type Staf
  * environment (SUPABASE_SERVICE_ROLE_KEY on Vercel) and is never sent to a browser. Every request must
  * carry the caller's own sign-in token, and is refused unless that caller is the Owner. Even then it can
  * only touch accounts that already appear in the staff list, never the Owner or a customer.
+ *
+ * The one exception is the Owner list (list_owners / add_owner / remove_owner), which lets an Owner
+ * give or take away Owner access. Safeguards: only an existing Owner can call it; an existing account can only
+ * be promoted if its email is CONFIRMED (so nobody is promoted through an address they don't control); new
+ * accounts are created pre-confirmed by the Owner, so nobody else can register that address first; staff
+ * accounts can't be promoted; and an Owner can never remove their own access, so the shop can't be left
+ * without an Owner.
  */
 
 class HttpError extends Error {
@@ -30,6 +37,38 @@ const env = (...names: string[]) => {
     if (v) return v;
   }
   return undefined;
+};
+
+const OWNER_PAGE = 1000;
+/** Every account (Supabase has no "find by email" call). Fine for a shop; only runs on Owner actions. */
+async function allUsers(admin: SupabaseClient): Promise<User[]> {
+  const users: User[] = [];
+  for (let page = 1; page <= 25; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: OWNER_PAGE });
+    if (error) throw new HttpError(500, "Could not look up accounts.");
+    users.push(...data.users);
+    if (data.users.length < OWNER_PAGE) break;
+  }
+  return users;
+}
+
+/** A long random password nobody ever sees: used for Owners who will sign in with Google only. */
+const randomPassword = () => {
+  const bytes = new Uint8Array(30);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+const toOwner = (u: User, callerId: string) => {
+  const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
+  const name = [meta.full_name, meta.name, meta.display_name].find((v) => typeof v === "string" && v.trim()) as string | undefined;
+  return {
+    id: u.id,
+    email: emailToLoginName(u.email ?? ""),
+    name: name ?? null,
+    lastSignIn: u.last_sign_in_at ?? null,
+    isMe: u.id === callerId,
+  };
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,7 +124,7 @@ async function handle(request: Request): Promise<Response> {
   const { url, anon, service } = configured();
   if (!url || !anon) throw new HttpError(503, "The server is missing its Supabase address.", "not_configured");
 
-  await requireOwner(request, url, anon);
+  const caller = await requireOwner(request, url, anon);
 
   let body: Record<string, unknown> = {};
   try {
@@ -108,6 +147,95 @@ async function handle(request: Request): Promise<Response> {
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
   switch (action) {
+    case "list_owners": {
+      const owners = (await allUsers(admin))
+        .filter((u) => u.app_metadata?.role === "admin")
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((u) => toOwner(u, caller.id));
+      return json({ ok: true, owners });
+    }
+
+    case "add_owner": {
+      // The Owner types who to add; that person is then let in as an Owner the moment they sign in.
+      //  - Already has an account (e.g. a customer): they are simply promoted; they sign in the way they always do.
+      //  - No account yet: one is made now. "google": they sign in with Google using that email (Supabase matches
+      //    it to this account), so no password exists. "password": a starting password is set (an email or a
+      //    username), and they are offered the chance to choose their own at first sign-in.
+      const login = String(body.login ?? body.email ?? "").trim().toLowerCase();
+      const mode = body.mode === "password" ? "password" : "google";
+      const isEmail = login.includes("@");
+      if (isEmail ? !isValidEmail(login) : !isValidUsername(login)) {
+        throw new HttpError(
+          400,
+          isEmail
+            ? "That email address does not look right."
+            : "A username can use letters, numbers, dots, dashes and underscores (2 to 30 characters), for example ravi.k",
+        );
+      }
+      if (isEmail && /@example\.com$/.test(login)) throw new HttpError(400, "Please use the person's real email address.");
+      if (!isEmail && mode === "google") throw new HttpError(400, "Google sign-in needs an email address. For a username, choose the password option.");
+      const displayName = String(body.displayName ?? "").trim().slice(0, 60);
+      const email = loginNameToEmail(login);
+
+      const target = (await allUsers(admin)).find((u) => u.email?.toLowerCase() === email);
+      if (target) {
+        if (target.app_metadata?.role === "admin") throw new HttpError(409, "That person is already an Owner.");
+        if (!target.email_confirmed_at) {
+          throw new HttpError(400, "That account's email has not been confirmed yet. Ask them to confirm it (or sign in with Google), then try again.");
+        }
+        const { data: staffRow, error: staffErr } = await admin.from("staff_members").select("user_id").eq("user_id", target.id).maybeSingle();
+        const staffTableMissing = staffErr?.code === "42P01" || staffErr?.code === "PGRST205";
+        if (staffErr && !staffTableMissing) throw new HttpError(500, "Could not check the staff list.");
+        if (staffRow || target.app_metadata?.role === "staff") {
+          throw new HttpError(409, "This person is on your staff list. Remove them from staff first, then add them as an Owner.");
+        }
+        const { error: upErr } = await admin.auth.admin.updateUserById(target.id, {
+          app_metadata: { ...(target.app_metadata ?? {}), role: "admin" },
+        });
+        if (upErr) throw new HttpError(500, "Could not make that person an Owner.");
+        console.info(`owner promoted: ${target.id} by ${caller.id}`);
+        return json({ ok: true, created: false, loginName: login });
+      }
+
+      const password = mode === "password" ? cleanPassword(body.password) : randomPassword();
+      const { data: created, error: createErr } = await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          ...(displayName ? { display_name: displayName } : {}),
+          ...(isEmail ? {} : { login_name: login }),
+          must_change_password: mode === "password",
+        },
+        app_metadata: { role: "admin" },
+      });
+      if (createErr || !created.user) {
+        const msg = createErr?.message ?? "";
+        if (/already|registered|exists/i.test(msg)) throw new HttpError(409, "That sign-in name is already in use.");
+        throw new HttpError(400, msg || "Could not create the account.");
+      }
+      console.info(`owner created: ${created.user.id} (${mode}) by ${caller.id}`);
+      return json({ ok: true, created: true, loginName: login });
+    }
+
+    case "remove_owner": {
+      const id = String(body.userId ?? "");
+      if (!UUID.test(id)) throw new HttpError(400, "Unknown Owner.");
+      if (id === caller.id) throw new HttpError(400, "You can't remove your own Owner access. Ask another Owner to do it.");
+      const { data: found, error: getErr } = await admin.auth.admin.getUserById(id);
+      if (getErr || !found.user) throw new HttpError(404, "That person was not found.");
+      if (found.user.app_metadata?.role !== "admin") throw new HttpError(404, "That person is not an Owner.");
+
+      const rest = { ...(found.user.app_metadata ?? {}) } as Record<string, unknown>;
+      delete rest.role;
+      const { error: upErr } = await admin.auth.admin.updateUserById(id, { app_metadata: { ...rest, role: null } });
+      if (upErr) throw new HttpError(500, "Could not remove Owner access.");
+      const { data: after } = await admin.auth.admin.getUserById(id);
+      if (after?.user?.app_metadata?.role === "admin") throw new HttpError(500, "Owner access could not be removed. Nothing was changed.");
+      console.info(`owner removed: ${id} by ${caller.id}`);
+      return json({ ok: true });
+    }
+
     case "create": {
       const displayName = cleanName(body.displayName);
       const roles = cleanRoles(body.roles);

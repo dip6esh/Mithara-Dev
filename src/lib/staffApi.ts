@@ -11,6 +11,15 @@ export type StaffMember = {
   created_at: string;
 };
 
+/** A row of the Owners list (Admin → Staff → Owners). */
+export type OwnerRow = {
+  id: string;
+  email: string;
+  name: string | null;
+  lastSignIn: string | null;
+  isMe: boolean;
+};
+
 export class StaffApiError extends Error {
   constructor(
     message: string,
@@ -26,7 +35,7 @@ export class StaffApiError extends Error {
  * must never reach the browser.
  */
 export async function staffApi<T = Record<string, unknown>>(
-  action: "status" | "create" | "update" | "reset_password" | "set_active" | "remove",
+  action: "status" | "create" | "update" | "reset_password" | "set_active" | "remove" | "list_owners" | "add_owner" | "remove_owner",
   payload: Record<string, unknown> = {},
 ): Promise<T & { ok: true }> {
   const {

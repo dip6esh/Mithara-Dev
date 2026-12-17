@@ -139,5 +139,10 @@ export function loginNameToEmail(input: string): string {
   return v.includes("@") ? v : `${v}${USERNAME_EMAIL_SUFFIX}`;
 }
 
+/** The name a person types to sign in: their email, or for username accounts the username only. */
+export function emailToLoginName(email: string): string {
+  return email.toLowerCase().endsWith(USERNAME_EMAIL_SUFFIX) ? email.slice(0, -USERNAME_EMAIL_SUFFIX.length) : email;
+}
+
 export const isValidUsername = (v: string) => /^[a-z0-9][a-z0-9._-]{1,29}$/.test(v.trim().toLowerCase());
 export const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());

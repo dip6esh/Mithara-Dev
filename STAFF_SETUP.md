@@ -48,5 +48,15 @@ rules itself, so a page can't be reached by typing its address.
   within about 2 minutes.
 - Staff without email sign in with a short **username** (e.g. `ravi`). Behind the scenes it is stored as
   `ravi.staff@example.com`, an address that can never receive mail.
-- Another **Owner** can't be created from the app (on purpose). Add one in Supabase → Authentication, then
-  set its app metadata to `{"role": "admin"}` as you did for yours.
+- **Owners** are managed on the same page (**Admin → Staff → Owners**), no Supabase needed:
+  - **Add an Owner:** click **Add owner** and enter their email (or a username). With an email, **Google sign-in is
+    always available** (they tap *Continue with Google* using that email, no password). Tick **Also let them sign
+    in with a password** to give them a starting password too; they are offered the chance to choose their own
+    at first sign-in and can change it any time. A username has no Google account, so it always uses a password.
+    If they already have a customer account with that email, they are simply made an Owner.
+  - **Change my password:** the key icon on your own row in the Owners list.
+  - **Remove an Owner:** click the bin icon on their row. You can't remove yourself, so there is always at
+    least one Owner. Screens they already have open can keep working for up to about an hour.
+  - **Change an Owner's email:** add the new email as an Owner, then remove the old one.
+  - Someone on the staff list must be removed from staff before becoming an Owner.
+  - This needs the same one-time `SUPABASE_SERVICE_ROLE_KEY` server setting as adding staff.

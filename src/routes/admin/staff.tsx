@@ -1,12 +1,12 @@
 import { SetupNote } from "../../components/admin/SetupNote";
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Copy, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserX, UserCheck, X } from "lucide-react";
+import { Check, Copy, Crown, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserX, UserCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
-import { STAFF_LIST_CACHE_KEY, STAFF_SETUP_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
+import { OWNERS_LIST_CACHE_KEY, STAFF_LIST_CACHE_KEY, STAFF_SETUP_CACHE_KEY, hasCache, useCachedState } from "../../lib/adminCache";
 import { ROLE_INFO, STAFF_ROLES, isValidEmail, isValidUsername, type StaffRole } from "../../lib/roles";
-import { StaffApiError, generatePassword, staffApi, type StaffMember } from "../../lib/staffApi";
+import { StaffApiError, generatePassword, staffApi, type OwnerRow, type StaffMember } from "../../lib/staffApi";
 import { ModalBackdrop } from "../../components/ModalBackdrop";
 import { ConfirmDialog } from "../../components/admin/ConfirmDialog";
 
@@ -165,6 +165,8 @@ function StaffPage() {
           </ul>
         )}
       </section>
+
+      <OwnersSection />
 
       {showAdd && (
         <AddStaffModal
@@ -551,6 +553,325 @@ function ResetPasswordModal({ person, onClose }: { person: StaffMember; onClose:
           className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Reset password"}
+        </button>
+      </form>
+    </ModalCard>
+  );
+}
+
+/* ------------------------------- owners --------------------------------- */
+
+const fmtDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Not yet";
+
+/**
+ * The Owners: people who can do everything, including managing staff. An Owner can add another Owner by
+ * email (the person signs in once with Google, or has an account, then is added here) or remove one.
+ * To change an Owner's email, add the new one and remove the old one. You can't remove yourself.
+ */
+function OwnersSection() {
+  // Shown instantly from the last visit (or the sign-in warm-up) while a quiet refresh brings it up to date.
+  const [owners, setOwners] = useCachedState<OwnerRow[] | null>(OWNERS_LIST_CACHE_KEY, null);
+  const [error, setError] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [removing, setRemoving] = useState<OwnerRow | null>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await staffApi<{ owners: OwnerRow[] }>("list_owners");
+      setOwners(r.owners);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof StaffApiError ? e.message : "Could not load the Owners.");
+    }
+  }, [setOwners]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const runRemove = async () => {
+    if (!removing) return;
+    setBusy(true);
+    try {
+      await staffApi("remove_owner", { userId: removing.id });
+      toast.success("Owner access removed");
+      setRemoving(null);
+      await load();
+    } catch (e) {
+      toast.error(e instanceof StaffApiError ? e.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-2xl font-semibold text-foreground">Owners</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Owners can do everything, including managing staff and seeing all orders and customers. Add their email here first; they are let in as an Owner when they sign in. Keep this list short.
+          </p>
+        </div>
+        <button
+          onClick={() => setShowAdd(true)}
+          className="inline-flex items-center gap-2 rounded-full border border-[#d39c54] bg-[#d39c54]/10 px-5 py-2.5 text-sm font-semibold text-[#9a6420] transition hover:bg-[#d39c54]/20"
+        >
+          <Plus className="h-4 w-4" />
+          Add owner
+        </button>
+      </div>
+
+      <div className="overflow-hidden rounded-3xl border border-border bg-card">
+        {owners === null ? (
+          <p className="p-6 text-sm text-muted-foreground">{error ?? "Loading…"}</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {owners.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#282345] text-[#ebb976]">
+                  <Crown className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                    {o.name || o.email}
+                    {o.isMe && (
+                      <span className="rounded-full bg-[#d39c54]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#9a6420]">
+                        You
+                      </span>
+                    )}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {o.name ? `${o.email} · ` : ""}
+                    {o.lastSignIn ? `Last signed in ${fmtDate(o.lastSignIn)}` : "Hasn't signed in yet"}
+                  </p>
+                </div>
+                {o.isMe ? (
+                  <IconBtn label="Change my password" onClick={() => setChangingPassword(true)}>
+                    <KeyRound className="h-4 w-4" />
+                  </IconBtn>
+                ) : (
+                  <IconBtn label="Remove Owner access" danger onClick={() => setRemoving(o)}>
+                    <Trash2 className="h-4 w-4" />
+                  </IconBtn>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {showAdd && (
+        <AddOwnerModal
+          onClose={() => setShowAdd(false)}
+          onDone={() => {
+            void load();
+          }}
+        />
+      )}
+      {changingPassword && <ChangeMyPasswordModal onClose={() => setChangingPassword(false)} />}
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.name || removing.email} as Owner?`}
+          intro="They will no longer be able to open the management console or manage staff."
+          effects={[
+            "Their customer account, if they have one, stays as it is.",
+            "Screens they already have open can keep working for up to about an hour.",
+            "You can add them again at any time.",
+          ]}
+          confirmLabel="Remove Owner"
+          tone="danger"
+          busy={busy}
+          onConfirm={() => void runRemove()}
+          onClose={() => setRemoving(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+function AddOwnerModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [login, setLogin] = useState("");
+  const [withPassword, setWithPassword] = useState(false);
+  const [password, setPassword] = useState(() => generatePassword());
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ login: string; created: boolean; mode: "google" | "password"; password: string } | null>(null);
+
+  const l = login.trim().toLowerCase();
+  const isUsername = l.length > 0 && !l.includes("@");
+  // A username has no Google account behind it, so it always needs a password. An email can sign in with
+  // Google either way; the password is an optional extra.
+  const effectiveMode = isUsername || withPassword ? "password" : "google";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!l) return toast.error("Please enter their email or a username.");
+    if (l.includes("@") ? !isValidEmail(l) : !isValidUsername(l)) {
+      return toast.error(l.includes("@") ? "That email address does not look right." : "Use letters and numbers only for the username, for example: ravi");
+    }
+    if (effectiveMode === "password" && password.length < 8) return toast.error("The password needs at least 8 characters.");
+    setBusy(true);
+    try {
+      const r = await staffApi<{ created: boolean; loginName: string }>("add_owner", {
+        login: l,
+        mode: effectiveMode,
+        password: effectiveMode === "password" ? password : undefined,
+        displayName: name.trim() || undefined,
+      });
+      setResult({ login: r.loginName, created: r.created, mode: effectiveMode, password });
+      onDone();
+    } catch (err) {
+      toast.error(err instanceof StaffApiError ? err.message : "Could not add the Owner");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (result) {
+    const signInUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/admin/login`;
+    return (
+      <ModalCard title="Owner added" subtitle={`${result.login} is now an Owner.`} onClose={onClose}>
+        {!result.created ? (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            They already had an account, so nothing else is needed. Ask them to sign in to the management console the way they
+            usually do (if they are signed in now, they should sign out and in again).
+          </p>
+        ) : result.mode === "google" ? (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Ask them to open the management console and tap <strong className="text-foreground">Continue with Google</strong>, using
+            the Google account for <strong className="text-foreground">{result.login}</strong>. No password is needed.
+          </p>
+        ) : (
+          <>
+            <CopyBlock lines={[["Sign in at", signInUrl], ["Sign in as", result.login], ["Starting password", result.password]]} />
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              When they first sign in with the password they'll be offered the chance to choose their own (they can skip it), and they
+              can change it any time later. This starting password is shown only now.
+              {result.login.includes("@") && " They can also just tap Continue with Google with this email, with no password."}
+            </p>
+          </>
+        )}
+        <button onClick={onClose} className="mt-5 h-11 w-full rounded-xl bg-[#282345] text-sm font-semibold text-white hover:bg-[#1c1733]">
+          Done
+        </button>
+      </ModalCard>
+    );
+  }
+
+  return (
+    <ModalCard title="Add owner" subtitle="Add their email first. They're let in as an Owner when they sign in." onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <Label>Name (optional)</Label>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Priya Shah" maxLength={60} className={inputCls} />
+        </div>
+        <div>
+          <Label>Their email, or a username</Label>
+          <input
+            value={login}
+            onChange={(e) => setLogin(e.target.value)}
+            placeholder="name@gmail.com"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoFocus
+            className={inputCls}
+          />
+        </div>
+        <div className="rounded-2xl border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+          {isUsername ? (
+            <>A username has no Google account, so they sign in with a password. Set a starting password below.</>
+          ) : (
+            <>
+              <strong className="text-foreground">Google sign-in is always available.</strong> They tap Continue with Google using
+              this email (it must be a Google account, such as Gmail or Google Workspace), with no password.
+            </>
+          )}
+        </div>
+        {!isUsername && (
+          <button
+            type="button"
+            onClick={() => setWithPassword((v) => !v)}
+            className={`flex w-full items-start gap-3 rounded-2xl border p-3 text-left transition ${
+              withPassword ? "border-[#d39c54] bg-[#d39c54]/10" : "border-border bg-background hover:border-[#d39c54]/60"
+            }`}
+          >
+            <span
+              className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                withPassword ? "border-[#d39c54] bg-[#d39c54] text-white" : "border-border bg-card"
+              }`}
+            >
+              {withPassword && <Check className="h-3.5 w-3.5" />}
+            </span>
+            <span>
+              <span className="block text-sm font-semibold text-foreground">Also let them sign in with a password</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                Set a starting password. They choose their own the first time, and can change it any time.
+              </span>
+            </span>
+          </button>
+        )}
+        {effectiveMode === "password" && (
+          <div>
+            <Label>Starting password</Label>
+            <PasswordField value={password} onChange={setPassword} />
+          </div>
+        )}
+        <p className="rounded-2xl border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+          Owners can see and change everything, including staff, orders and customer details. Only add someone you trust fully. If
+          they already have a customer account with this email, they are simply made an Owner.
+        </p>
+        <button
+          type="submit"
+          disabled={busy}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Make Owner"}
+        </button>
+      </form>
+    </ModalCard>
+  );
+}
+
+/** Any Owner can change their own password here at any time (also lets a Google-only Owner add one). */
+function ChangeMyPasswordModal({ onClose }: { onClose: () => void }) {
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pw.length < 8) return toast.error("Please use at least 8 characters.");
+    if (pw !== pw2) return toast.error("The two passwords do not match.");
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: pw, data: { must_change_password: false } });
+    setBusy(false);
+    if (error) return toast.error(error.message);
+    toast.success("Your password has been changed.");
+    onClose();
+  };
+
+  return (
+    <ModalCard title="Change my password" subtitle="Use at least 8 characters. You'll use it next time you sign in with your email or username." onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <Label>New password</Label>
+          <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" className={inputCls} />
+        </div>
+        <div>
+          <Label>Type it again</Label>
+          <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" className={inputCls} />
+        </div>
+        <button
+          type="submit"
+          disabled={busy}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#282345] text-sm font-semibold text-white transition hover:bg-[#1c1733] disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save password"}
         </button>
       </form>
     </ModalCard>

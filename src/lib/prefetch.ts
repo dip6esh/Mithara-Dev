@@ -6,6 +6,7 @@ import {
   DELIVERY_WAITING_CACHE_KEY,
   RETURNS_CACHE_KEY,
   RETURN_BALANCES_CACHE_KEY,
+  OWNERS_LIST_CACHE_KEY,
   STAFF_LIST_CACHE_KEY,
   cacheSet,
   deliveryRecordsKey,
@@ -17,7 +18,7 @@ import { fetchDeliveriesBoard, fetchDeliveryRecords, fetchWaitingForDelivery, ra
 import { fetchDeliveryBalances, fetchMyPickupHistory, fetchMyRefundBalance, fetchPickupData, fetchReturnCases } from "./returns";
 import { withSortedItems } from "./orderItems";
 import { canAccess, type AppRole } from "./roles";
-import type { StaffMember } from "./staffApi";
+import { staffApi, type OwnerRow, type StaffMember } from "./staffApi";
 
 let running = "";
 
@@ -103,6 +104,16 @@ export async function prefetchForRoles(roles: AppRole[]) {
         .then(({ data, error }) => {
           if (!error && data) cacheSet(STAFF_LIST_CACHE_KEY, data as StaffMember[]);
         }),
+    );
+  }
+
+  // The Owners list comes from the server (it needs the secret key), which is the slow part of the Staff page,
+  // so it is fetched here too. Quiet: any failure just means the page loads it itself.
+  if (canAccess(roles, "staff") && !hasCache(OWNERS_LIST_CACHE_KEY)) {
+    jobs.push(
+      staffApi<{ owners: OwnerRow[] }>("list_owners")
+        .then((r) => cacheSet(OWNERS_LIST_CACHE_KEY, r.owners))
+        .catch(() => undefined),
     );
   }
 

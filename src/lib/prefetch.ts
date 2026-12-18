@@ -4,9 +4,12 @@ import {
   CUSTOMERS_CACHE_KEY,
   DELIVERIES_CACHE_KEY,
   DELIVERY_BALANCE_CACHE_KEY,
+  DELIVERY_CASH_CACHE_KEY,
   DELIVERY_PICKUPS_CACHE_KEY,
   DELIVERY_WAITING_CACHE_KEY,
   INVOICES_CACHE_KEY,
+  ORDERS_HAS_MORE_CACHE_KEY,
+  ORDERS_LIST_CACHE_KEY,
   RETURNS_CACHE_KEY,
   RETURN_BALANCES_CACHE_KEY,
   RETURN_HISTORY_CACHE_KEY,
@@ -20,10 +23,11 @@ import {
 } from "./adminCache";
 import { fetchDeliveriesBoard, fetchDeliveryRecords, fetchWaitingForDelivery, rangeStart } from "./deliveryStats";
 import { fetchDeliveryBalances, fetchMyPickupHistory, fetchMyRefundBalance, fetchPickupData, fetchReturnCases } from "./returns";
-import { fetchCashSettlements, fetchRefundSettlements } from "./cashSettlement";
+import { fetchCashSettlements, fetchMyCashBalance, fetchRefundSettlements } from "./cashSettlement";
 import { fetchCustomerList } from "./customerList";
 import { fetchInvoiceList } from "./invoice";
 import { withSortedItems } from "./orderItems";
+import { fetchOrdersPage } from "./orderList";
 import { canAccess, type AppRole } from "./roles";
 import { staffApi, type OwnerRow, type StaffMember } from "./staffApi";
 
@@ -31,8 +35,7 @@ let running = "";
 
 /**
  * Warms the pages a person is allowed to open, right after sign-in, so the first visit to Deliveries or
- * Staff shows its data immediately (like Orders and the Kitchen board already do) instead of a "Loading…"
- * moment. Quiet and best-effort: if anything fails the page simply loads its own data as before.
+ * Staff shows its data immediately instead of a "Loading…" moment. Quiet and best-effort: if anything fails the page simply loads its own data as before.
  */
 export async function prefetchForRoles(roles: AppRole[]) {
   const sig = roles.join(",");
@@ -40,6 +43,19 @@ export async function prefetchForRoles(roles: AppRole[]) {
   running = sig;
 
   const jobs: Array<PromiseLike<unknown>> = [];
+
+  // Orders: the newest page, exactly as the Orders page itself asks for it. (Refund / invoice badges fill in a moment
+  // after the page opens, as they always did on a return visit.)
+  if (canAccess(roles, "orders") && !hasCache(ORDERS_LIST_CACHE_KEY)) {
+    jobs.push(
+      fetchOrdersPage()
+        .then(({ page, hasMore }) => {
+          cacheSet(ORDERS_LIST_CACHE_KEY, withSortedItems(page));
+          cacheSet(ORDERS_HAS_MORE_CACHE_KEY, hasMore);
+        })
+        .catch(() => undefined),
+    );
+  }
 
   if (canAccess(roles, "deliveries") && !hasCache(DELIVERIES_CACHE_KEY)) {
     // The same two small queries the page itself runs (every open delivery + the few most recently handed over).
@@ -100,6 +116,10 @@ export async function prefetchForRoles(roles: AppRole[]) {
   if (canAccess(roles, "deliveries")) {
     if (!hasCache(DELIVERY_PICKUPS_CACHE_KEY)) {
       jobs.push(fetchPickupData().then((d) => cacheSet(DELIVERY_PICKUPS_CACHE_KEY, d)).catch(() => undefined));
+    }
+    // The "Cash to hand in" card: without this it popped in a moment after the page opened.
+    if (!hasCache(DELIVERY_CASH_CACHE_KEY)) {
+      jobs.push(fetchMyCashBalance().then((c) => cacheSet(DELIVERY_CASH_CACHE_KEY, c)).catch(() => undefined));
     }
     if (!hasCache(DELIVERY_BALANCE_CACHE_KEY)) {
       jobs.push(fetchMyRefundBalance().then((b) => cacheSet(DELIVERY_BALANCE_CACHE_KEY, b)).catch(() => undefined));

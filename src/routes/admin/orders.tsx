@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
-import { cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
+import { ORDERS_HAS_MORE_CACHE_KEY, ORDERS_LIST_CACHE_KEY, cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
+import { ORDERS_PAGE_SIZE, fetchOrdersPage } from "../../lib/orderList";
 import { fetchInvoiceMap, invoiceHref, issueMissingInvoices, type InvoiceSummary } from "../../lib/invoice";
 import { Order, OrderStatus, DeliveryType, PaidVia } from "../../lib/types";
 import { DELIVERY_ONLY_MESSAGE, NOT_READY_MESSAGE, canHandOver, isHomeDelivery, isOnTheRoad, isReadyForDispatch, isWaitingToLeave, itemProgress, readyLabel, etaLabel, isDelayed } from "../../lib/kitchen";
@@ -353,7 +354,7 @@ function ItemsCell({ order }: { order: Order }) {
 }
 
 function AdminOrdersPage() {
-  const [orders, setOrders] = useCachedState<Order[]>("admin:orders:list", []);
+  const [orders, setOrders] = useCachedState<Order[]>(ORDERS_LIST_CACHE_KEY, []);
   /** Current invoice per order id (issued automatically when payment is received). */
   const [invoiceMap, setInvoiceMap] = useCachedState<Record<string, InvoiceSummary>>("admin:orders:invoices", {});
   /** What has happened to each order's returns / refunds / replacements, shown as badges next to its status. */
@@ -366,14 +367,14 @@ function AdminOrdersPage() {
   const [settling, setSettling] = useState<{ account: RiderAccount; orderId: string } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [refundTarget, setRefundTarget] = useState<Order | null>(null);
-  const [isLoading, setIsLoading] = useState(() => !hasCache("admin:orders:list"));
+  const [isLoading, setIsLoading] = useState(() => !hasCache(ORDERS_LIST_CACHE_KEY));
   // Order history is never dropped: we load the newest PAGE_SIZE orders and the admin can keep
   // loading older ones. `limitRef` makes live refreshes keep everything already loaded.
-  const PAGE_SIZE = 500;
+  const PAGE_SIZE = ORDERS_PAGE_SIZE;
   const limitRef = useRef(PAGE_SIZE);
   /** The quiet "invoice catch-up" runs at most once per visit to this page. */
   const invoiceCatchUpTried = useRef(false);
-  const [hasMore, setHasMore] = useCachedState<boolean>("admin:orders:hasMore", false);
+  const [hasMore, setHasMore] = useCachedState<boolean>(ORDERS_HAS_MORE_CACHE_KEY, false);
   const [loadingMore, setLoadingMore] = useState(false);
   // Matches found by searching the *whole* history on the server (beyond what is loaded).
   const [searchExtra, setSearchExtra] = useState<Order[]>([]);
@@ -420,16 +421,8 @@ function AdminOrdersPage() {
   const fetchOrders = async (silent = false) => {
     if (!silent) setIsLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .order("created_at", { ascending: false })
-        .limit(limitRef.current + 1); // one extra row tells us whether older orders exist
-
-      if (error) throw error;
-      const rows = data || [];
-      setHasMore(rows.length > limitRef.current);
-      const page = rows.slice(0, limitRef.current);
+      const { page, hasMore: more } = await fetchOrdersPage(limitRef.current);
+      setHasMore(more);
       setOrders(withSortedItems(page));
       // Refunds / replacements / exchanges change in their own tables, so read them alongside the orders.
       fetchReturnSummaries().then(setReturnMap).catch(() => undefined);
@@ -462,7 +455,7 @@ function AdminOrdersPage() {
   };
 
   useEffect(() => {
-    fetchOrders(hasCache("admin:orders:list"));
+    fetchOrders(hasCache(ORDERS_LIST_CACHE_KEY));
   }, []);
 
   const loadOlder = async () => {

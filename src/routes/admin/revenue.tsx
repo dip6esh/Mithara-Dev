@@ -90,12 +90,12 @@ function AdminRevenuePage() {
       // Only the fields the page uses (not whole orders), a page of 1,000 at a time: Supabase stops at 1,000 rows per
       // request, so one big query silently dropped the NEWEST orders once a busy month passed 1,000 orders.
       const PAGE = 1000;
-      const all: Order[] = [];
-      for (let from = 0; ; from += PAGE) {
+      const STATUSES = ["new", "completed"];
+      const fetchPage = async (from: number): Promise<Order[]> => {
         let query = supabase
           .from("orders")
           .select(REVENUE_COLS)
-          .in("status", ["new", "completed"])
+          .in("status", STATUSES)
           .order("created_at", { ascending: true })
           .order("id", { ascending: true })
           .range(from, from + PAGE - 1);
@@ -103,9 +103,35 @@ function AdminRevenuePage() {
         if (sinceIso) query = query.gte("created_at", sinceIso);
         const { data, error } = await query;
         if (error) throw error;
-        all.push(...((data as unknown as Order[]) || []));
-        if (!data || data.length < PAGE) break;
+        return (data as unknown as Order[]) || [];
+      };
+      // The first page and the total count are asked for together. A shop with under 1,000 orders in the window is done
+      // after that one round trip (as before). A busy month's remaining pages are then fetched all at once instead of
+      // one after the other.
+      let countQuery = supabase.from("orders").select("id", { count: "exact", head: true }).in("status", STATUSES);
+      if (sinceIso) countQuery = countQuery.gte("created_at", sinceIso);
+      const [firstPage, countRes] = await Promise.all([fetchPage(0), countQuery]);
+      let fetched: Order[] = firstPage;
+      let lastLen = firstPage.length;
+      let nextFrom = PAGE;
+      const total = countRes.error ? null : countRes.count;
+      if (lastLen === PAGE && total && total > PAGE) {
+        const starts: number[] = [];
+        for (let f = PAGE; f < total; f += PAGE) starts.push(f);
+        const rest = await Promise.all(starts.map(fetchPage));
+        for (const page of rest) fetched = fetched.concat(page);
+        lastLen = rest[rest.length - 1].length;
+        nextFrom = starts[starts.length - 1] + PAGE;
       }
+      // If the last page was full (new orders arrived meanwhile, or the count was unavailable), keep reading until a short page.
+      for (let from = nextFrom; lastLen === PAGE; from += PAGE) {
+        const page = await fetchPage(from);
+        fetched = fetched.concat(page);
+        lastLen = page.length;
+      }
+      // Orders can change state while pages load; never count one twice.
+      const seenIds = new Set<string>();
+      const all = fetched.filter((o) => !seenIds.has(o.id) && !!seenIds.add(o.id));
       // Free replacement orders are not sales: leave them out of every figure.
       const sales = all.filter((o) => !o.is_replacement);
       cacheSet(`admin:revenue:${range}`, sales);

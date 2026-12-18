@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import {
   CASH_HISTORY_CACHE_KEY,
+  CUSTOMERS_CACHE_KEY,
   DELIVERIES_CACHE_KEY,
   DELIVERY_BALANCE_CACHE_KEY,
   DELIVERY_PICKUPS_CACHE_KEY,
@@ -20,6 +21,7 @@ import {
 import { fetchDeliveriesBoard, fetchDeliveryRecords, fetchWaitingForDelivery, rangeStart } from "./deliveryStats";
 import { fetchDeliveryBalances, fetchMyPickupHistory, fetchMyRefundBalance, fetchPickupData, fetchReturnCases } from "./returns";
 import { fetchCashSettlements, fetchRefundSettlements } from "./cashSettlement";
+import { fetchCustomerList } from "./customerList";
 import { fetchInvoiceList } from "./invoice";
 import { withSortedItems } from "./orderItems";
 import { canAccess, type AppRole } from "./roles";
@@ -86,6 +88,9 @@ export async function prefetchForRoles(roles: AppRole[]) {
     if (!hasCache(RETURN_HISTORY_CACHE_KEY)) {
       jobs.push(fetchRefundSettlements(10).then((h) => cacheSet(RETURN_HISTORY_CACHE_KEY, h)).catch(() => undefined));
     }
+  }
+  if (canAccess(roles, "customers") && !hasCache(CUSTOMERS_CACHE_KEY)) {
+    jobs.push(fetchCustomerList().then((rows) => cacheSet(CUSTOMERS_CACHE_KEY, rows)).catch(() => undefined));
   }
   if (canAccess(roles, "invoices") && !hasCache(INVOICES_CACHE_KEY)) {
     jobs.push(fetchInvoiceList().then((rows) => cacheSet(INVOICES_CACHE_KEY, rows)).catch(() => undefined));

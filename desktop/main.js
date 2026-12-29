@@ -78,6 +78,44 @@ function canSelfUpdate() {
   return !!autoUpdater && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
 }
 
+// A small window so staff can see that an update is happening.
+let updateWin = null;
+
+async function showUpdateWindow() {
+  updateWin = new BrowserWindow({
+    width: 420,
+    height: 190,
+    useContentSize: true,
+    parent: win,
+    modal: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    closable: false,
+    autoHideMenuBar: true,
+    show: false,
+    backgroundColor: "#282345",
+    title: "Updating Mithara Admin",
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  updateWin.removeMenu();
+  await updateWin.loadFile(path.join(__dirname, "update.html"));
+  updateWin.show();
+}
+
+function setUpdateStatus(title, text, percent) {
+  if (!updateWin || updateWin.isDestroyed()) return;
+  const data = JSON.stringify({ title, text, percent });
+  updateWin.webContents
+    .executeJavaScript(`{ const d = ${data}; document.getElementById("title").textContent = d.title; document.getElementById("text").textContent = d.text; document.getElementById("bar").value = d.percent; }`)
+    .catch(() => {});
+}
+
+function closeUpdateWindow() {
+  if (updateWin && !updateWin.isDestroyed()) updateWin.destroy();
+  updateWin = null;
+}
+
 function setupUpdater() {
   if (updaterReady || !canSelfUpdate()) return;
   updaterReady = true;
@@ -101,9 +139,11 @@ function setupUpdater() {
     });
     if (response === 0) {
       try {
+        await showUpdateWindow().catch(() => {}); // the update carries on even if this window cannot open
         await autoUpdater.downloadUpdate();
       } catch {
         updateBusy = false;
+        closeUpdateWindow();
         win.setProgressBar(-1);
         dialog.showMessageBox(win, { type: "warning", message: "The update could not be downloaded.", detail: "Please check the internet connection and try again from Help → Check for updates." });
       }
@@ -114,12 +154,15 @@ function setupUpdater() {
 
   autoUpdater.on("download-progress", (p) => {
     if (win && !win.isDestroyed()) win.setProgressBar(Math.max(0, Math.min(1, p.percent / 100)));
+    const percent = Math.round(p.percent);
+    setUpdateStatus("Downloading update", `${percent}% downloaded. Please keep the PC on.`, percent);
   });
 
   autoUpdater.on("update-downloaded", () => {
     if (win && !win.isDestroyed()) win.setProgressBar(-1);
-    // silent install, then reopen the app straight away
-    autoUpdater.quitAndInstall(true, true);
+    setUpdateStatus("Installing update", "The app will close and reopen by itself. Please wait.", 100);
+    // Give staff time to read that, then install silently and reopen.
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 4000);
   });
 
   autoUpdater.on("update-not-available", () => {

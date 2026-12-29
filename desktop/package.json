@@ -1,7 +1,7 @@
 {
   "name": "mithara-admin",
   "productName": "Mithara Admin",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "description": "Mithara Admin",
   "main": "main.js",
   "author": "Mithara",
@@ -26,6 +26,7 @@
       "main.js",
       "preload.js",
       "offline.html",
+      "update.html",
       "splash.html",
       "config.json",
       "build/icon.png",

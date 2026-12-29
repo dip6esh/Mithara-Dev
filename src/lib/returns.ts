@@ -6,6 +6,7 @@
  * All writes go through database functions that check the rules; the app only calls them and reads the results.
  */
 import { supabase } from "./supabase";
+import { rpcOnce } from "./requestKey";
 import type { Order } from "./types";
 import { TONE } from "./adminTones";
 
@@ -226,7 +227,7 @@ export async function createReturnCase(input: {
   if (input.pickup) params.p_pickup = true;
   if (input.refundAtDoor) params.p_refund_at_door = true;
   if (input.resolution === "exchange" && input.exchangeItems) params.p_exchange_items = input.exchangeItems;
-  const { data, error } = await supabase.rpc("create_return_case", params);
+  const { data, error } = await rpcOnce("create_return_case", params);
   if (error) throw new Error(friendlyReturnError(error));
   return data as ReturnResult;
 }

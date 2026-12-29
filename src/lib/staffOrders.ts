@@ -4,6 +4,7 @@
  * a preview that follows the same rules.
  */
 import { supabase } from "./supabase";
+import { rpcOnce } from "./requestKey";
 import { previewDeliveryFee, previewTax, type StoreSettings } from "./settings";
 import type { CustomerAddress } from "./types";
 import { stockLeftToday } from "./variantStock";
@@ -283,7 +284,7 @@ export function friendlyStaffOrderError(err: unknown): string {
 }
 
 export async function createStaffOrder(input: StaffOrderInput): Promise<StaffOrderResult> {
-  const { data, error } = await supabase.rpc("create_staff_order", { p: input });
+  const { data, error } = await rpcOnce("create_staff_order", { p: input });
   if (error) throw new Error(friendlyStaffOrderError(error));
   return data as StaffOrderResult;
 }

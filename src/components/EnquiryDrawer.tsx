@@ -39,6 +39,7 @@ import {
 } from "../lib/enquiry";
 import { CustomerOrderAddress, type OrderCustomerData } from "./CustomerOrderAddress";
 import { supabase } from "../lib/supabase";
+import { rpcOnce } from "../lib/requestKey";
 import { useAuth } from "../lib/auth";
 import { toast } from "sonner";
 import {
@@ -538,7 +539,7 @@ export function EnquiryDrawer() {
       note: l.note,
     }));
 
-    const { data, error } = await supabase.rpc("place_order", {
+    const { data, error } = await rpcOnce("place_order", {
       p_items: items,
       p_delivery_type: customerData.deliveryType,
       p_address_id:

@@ -4,28 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Mithara Admin sign-in</title>
+<title>Sign in to Mithara Admin</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;600&display=swap">
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #282345; color: #fff; font-family: system-ui, sans-serif; text-align: center; padding: 24px; }
-  a { display: inline-block; margin-top: 16px; padding: 14px 28px; border-radius: 12px; background: #d39c54; color: #1c1733; font-weight: 700; text-decoration: none; }
-  a[hidden] { display: none; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(90% 70% at 50% 0%, #3d3566, #1c1733 75%); color: #1c1733; font: 15px/1.6 Inter, "Segoe UI", system-ui, sans-serif; text-align: center; }
+  main { width: 100%; max-width: 420px; background: #fff; border-radius: 20px; overflow: hidden; box-shadow: 0 30px 70px -20px rgba(8, 5, 24, .7); }
+  header { background: #282345; padding: 32px 24px 26px; border-bottom: 3px solid #d39c54; }
+  header img { display: block; margin: 0 auto; object-fit: contain; }
+  .mark { height: 52px; }
+  .name { height: 18px; margin-top: 14px; }
+  section { padding: 32px 32px 28px; }
+  h1 { margin: 0 0 8px; font: 500 26px/1.25 Fraunces, Georgia, serif; }
+  p { margin: 0; color: #5f587d; }
+  a { display: block; margin: 24px 0 16px; padding: 14px; border-radius: 12px; background: #282345; color: #fff; font-weight: 600; text-decoration: none; }
+  a:hover { background: #3d3566; }
+  a:focus-visible { outline: 3px solid #d39c54; outline-offset: 3px; }
+  .help { font-size: 13px; }
+  [hidden] { display: none; }
 </style>
 </head>
 <body>
 <main>
-  <h1 id="title">Almost done</h1>
-  <p id="text">Open the app to finish signing in.</p>
-  <a id="open" href="#">Open Mithara Admin</a>
+  <header>
+    <img class="mark" src="/mithara-icon.png" alt="">
+    <img class="name" src="/mithara-logo.png" alt="Mithara">
+  </header>
+  <section aria-live="polite">
+    <h1 id="title">Google account confirmed</h1>
+    <p id="text">Open the app to finish signing in.</p>
+    <a id="open" href="#">Open Mithara Admin</a>
+    <p class="help" id="help">If your browser asks for permission, choose Open.</p>
+  </section>
 </main>
 <script>
   var code = new URLSearchParams(location.search).get("code");
   var link = document.getElementById("open");
+  var help = document.getElementById("help");
+  function say(id, value) { document.getElementById(id).textContent = value; }
   if (code) {
     link.href = "mithara://auth?code=" + encodeURIComponent(code);
+    link.addEventListener("click", function () {
+      help.textContent = "Once the app shows you are signed in, you can close this tab.";
+    });
   } else {
-    link.hidden = true;
-    document.getElementById("title").textContent = "Sign-in didn\u2019t finish";
-    document.getElementById("text").textContent = "Go back to Mithara Admin and try again.";
+    link.hidden = help.hidden = true;
+    say("title", "Sign-in didn\u2019t finish");
+    say("text", "Go back to Mithara Admin and try again.");
   }
 </script>
 </body>

@@ -20,6 +20,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { toast } from "sonner";
+import { PageHeader } from "../../components/admin/ui";
 import { useOrdersRealtime } from "../../hooks/useAdminOrders";
 
 export const Route = createFileRoute("/admin/revenue")({
@@ -371,8 +372,8 @@ function AdminRevenuePage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-serif text-2xl font-semibold text-foreground">Reports</h1>
+      <PageHeader title="Reports" />
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-full border border-border bg-card p-1">
             {RANGES.map(([key, label]) => (

@@ -364,9 +364,10 @@ export async function fetchMenuChoices(): Promise<MenuChoice[]> {
 /* --------------------------- cost / item-sales helpers for Revenue --------------------------- */
 
 /** Free replacements made since a date (what complaints cost, at selling price). Empty if not set up. */
-export async function fetchReplacementCostSince(sinceIso: string | null): Promise<{ count: number; total: number }> {
+export async function fetchReplacementCostSince(sinceIso: string | null, untilIso: string | null = null): Promise<{ count: number; total: number }> {
   let q = supabase.from("order_returns").select("cost_inr, created_at").eq("resolution", "replacement").neq("status", "cancelled");
   if (sinceIso) q = q.gte("created_at", sinceIso);
+  if (untilIso) q = q.lt("created_at", untilIso);
   const { data, error } = await q.limit(5000);
   if (error || !data) return { count: 0, total: 0 };
   const rows = data as Array<{ cost_inr: number | null }>;

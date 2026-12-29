@@ -232,6 +232,36 @@ ipcMain.handle("print-kot", async (event, job) => {
   }
 });
 
+/* ------------------------------ Google sign-in ------------------------------ */
+// Google does not allow sign-in inside the app, so it happens in the normal browser. The browser then opens
+// mithara://auth?code=... which Windows hands back to this app. The code only works with the secret that
+// the app's own page saved when sign-in started.
+const PROTOCOL = "mithara";
+
+function signInUrlFrom(argv) {
+  const link = argv.find((a) => a.startsWith(PROTOCOL + "://"));
+  if (!link) return null;
+  try {
+    const u = new URL(link);
+    const code = u.searchParams.get("code") || "";
+    if (u.hostname !== "auth" || !/^[\w-]{10,200}$/.test(code)) return null;
+    return `${ORIGIN}/admin/login?dcode=${encodeURIComponent(code)}`;
+  } catch {
+    return null;
+  }
+}
+
+ipcMain.handle("google-signin", async (event, url) => {
+  try {
+    const u = new URL(url);
+    if (!isAllowedInApp(event.senderFrame.url) || u.protocol !== "https:" || !u.hostname.endsWith(".supabase.co") || u.pathname !== "/auth/v1/authorize") return false;
+    await shell.openExternal(u.href);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1400,
@@ -274,7 +304,7 @@ function createWindow() {
     pageReady = true;
     maybeReveal();
   });
-  page().loadURL(START);
+  page().loadURL(signInUrlFrom(process.argv) || START);
 
   // Safety net: if the page is extremely slow, show whatever we have rather than keep the splash forever.
   setTimeout(() => {
@@ -359,13 +389,17 @@ function buildMenu() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    const signInUrl = signInUrlFrom(argv);
+    if (signInUrl && view) page().loadURL(signInUrl).catch(() => {});
     if (win) {
       if (win.isMinimized()) win.restore();
       win.focus();
     }
   });
   app.whenReady().then(async () => {
+    // Tell Windows that mithara:// links belong to this app (installed version only).
+    if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE) app.setAsDefaultProtocolClient(PROTOCOL);
     // Start from fresh site files every time. The splash is shown while the page loads, so this costs nothing visible.
     await clearSavedSiteFiles();
     createWindow();

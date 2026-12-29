@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { User, Session } from "@supabase/supabase-js";
+import { createClient, User, Session, type SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { CustomerAddress, CustomerProfile } from "./types";
 import { STAFF_ROLES, type AppRole, type StaffRole } from "./roles";
@@ -263,6 +263,41 @@ export function isDesktopApp(): boolean {
   return typeof navigator !== "undefined" && /electron/i.test(navigator.userAgent);
 }
 
+type DesktopBridge = { openGoogleSignIn?: (url: string) => Promise<boolean> };
+const desktopBridge = () => (window as Window & { mitharaDesktop?: DesktopBridge }).mitharaDesktop;
+
+/** True in desktop app versions that can sign in through the normal browser (1.1.6 and later). */
+export function canDesktopGoogleSignIn(): boolean {
+  return typeof window !== "undefined" && !!desktopBridge()?.openGoogleSignIn;
+}
+
+// PKCE: a secret stays in this app, so the code that comes back through the browser is useless elsewhere.
+let pkceClient: SupabaseClient | null = null;
+function desktopAuthClient(): SupabaseClient {
+  pkceClient ??= createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, {
+    auth: { flowType: "pkce", detectSessionInUrl: false, autoRefreshToken: false },
+  });
+  return pkceClient;
+}
+
+let exchange: { code: string; result: Promise<void> } | null = null;
+
+/** Turns the code from the browser into a signed-in session. Each code is used only once. */
+export function completeDesktopGoogleSignIn(code: string): Promise<void> {
+  if (exchange?.code !== code) {
+    const result = (async () => {
+      const { data, error } = await desktopAuthClient().auth.exchangeCodeForSession(code);
+      if (error || !data.session) {
+        console.error("Google sign-in problem:", error?.message);
+        return;
+      }
+      await supabase.auth.setSession(data.session);
+    })();
+    exchange = { code, result };
+  }
+  return exchange.result;
+}
+
 /** Added to the page address Google sends the person back to, so the page knows it is a return from Google. */
 export const GOOGLE_RETURN_PARAM = "google";
 
@@ -293,6 +328,19 @@ function friendlyGoogleError(message: string | null | undefined): string {
  */
 export async function startGoogleSignIn(returnPath: string): Promise<{ error: string | null }> {
   try {
+    if (canDesktopGoogleSignIn()) {
+      const { data, error } = await desktopAuthClient().auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/desktop-auth.html`,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: "select_account" },
+        },
+      });
+      if (error || !data.url) return { error: friendlyGoogleError(error?.message) };
+      const opened = await desktopBridge()!.openGoogleSignIn!(data.url);
+      return { error: opened ? null : "Could not open your browser for Google sign-in." };
+    }
     const url = new URL(returnPath, window.location.origin);
     url.searchParams.set(GOOGLE_RETURN_PARAM, "1");
     const { error } = await supabase.auth.signInWithOAuth({

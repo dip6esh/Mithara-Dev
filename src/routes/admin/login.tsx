@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
-import { finishGoogleReturn, getAdminRoles, primeAuth, signOut } from "../../lib/auth";
+import { completeDesktopGoogleSignIn, finishGoogleReturn, getAdminRoles, primeAuth, signOut } from "../../lib/auth";
 import { GoogleSignInButton } from "../../components/GoogleSignInButton";
 import { landingPath, loginNameToEmail } from "../../lib/roles";
 import { Lock, UserRound, Loader2, ArrowLeft, ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
@@ -11,9 +11,11 @@ import logoIcon from "../../assets/mithara-icon.png";
 import heroImg from "../../assets/hero/Kunafa_hero_1.jpg";
 
 export const Route = createFileRoute("/admin/login")({
-  validateSearch: (search: Record<string, unknown>): { google?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { google?: string; dcode?: string } => ({
     // Set by us when Google sends the person back to this page.
     google: String(search.google) === "1" ? "1" : undefined,
+    // Set by the desktop app after Google sign-in in the browser.
+    dcode: typeof search.dcode === "string" ? search.dcode : undefined,
   }),
   head: () => ({
     meta: [{ title: "Mithara Admin Login" }],
@@ -30,16 +32,18 @@ function AdminLoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const { google } = Route.useSearch();
-  const [googleChecking, setGoogleChecking] = useState(!!google);
+  const { google, dcode } = Route.useSearch();
+  const [googleChecking, setGoogleChecking] = useState(!!(google || dcode));
 
   // Coming back from Google. An Owner / active staff member is normally sent straight to their first page by
   // the admin route before this screen is even drawn; we only get here when Google sign-in failed or this Google
   // account has no access. (Anyone can sign in with Google, but only the Owner and staff have admin rights.)
   useEffect(() => {
-    if (!google) return;
+    if (!google && !dcode) return;
+    setGoogleChecking(true);
     let cancelled = false;
     (async () => {
+      if (dcode) await completeDesktopGoogleSignIn(dcode);
       const { session, error } = await finishGoogleReturn();
       if (cancelled) return;
       if (!session) {
@@ -64,7 +68,7 @@ function AdminLoginPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [google]);
+  }, [google, dcode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

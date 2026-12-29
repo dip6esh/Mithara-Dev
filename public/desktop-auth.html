@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mithara Admin sign-in</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #282345; color: #fff; font-family: system-ui, sans-serif; text-align: center; padding: 24px; }
+  a { display: inline-block; margin-top: 16px; padding: 14px 28px; border-radius: 12px; background: #d39c54; color: #1c1733; font-weight: 700; text-decoration: none; }
+  a[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Almost done</h1>
+  <p id="text">Open the app to finish signing in.</p>
+  <a id="open" href="#">Open Mithara Admin</a>
+</main>
+<script>
+  var code = new URLSearchParams(location.search).get("code");
+  var link = document.getElementById("open");
+  if (code) {
+    link.href = "mithara://auth?code=" + encodeURIComponent(code);
+  } else {
+    link.hidden = true;
+    document.getElementById("title").textContent = "Sign-in didn\u2019t finish";
+    document.getElementById("text").textContent = "Go back to Mithara Admin and try again.";
+  }
+</script>
+</body>
+</html>

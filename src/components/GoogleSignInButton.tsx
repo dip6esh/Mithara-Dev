@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { isDesktopApp, startGoogleSignIn } from "../lib/auth";
+import { canDesktopGoogleSignIn, isDesktopApp, startGoogleSignIn } from "../lib/auth";
 
 /**
  * "Continue with Google" button, with an "or ..." line under it.
  *
  * `returnPath` is the page on this site that Google sends the person back to (the sign-in page they
- * started from). Hidden inside the desktop app, where Google sign-in is not allowed.
+ * started from). In the desktop app, sign-in opens in the normal browser; older app versions hide the button.
  */
 export function GoogleSignInButton({
   returnPath,
@@ -22,7 +22,7 @@ export function GoogleSignInButton({
   const [busy, setBusy] = useState(false);
 
   // Checked after the page loads (the server cannot know), so the website renders the button straight away.
-  useEffect(() => setDesktop(isDesktopApp()), []);
+  useEffect(() => setDesktop(isDesktopApp() && !canDesktopGoogleSignIn()), []);
   if (desktop) return null;
 
   const onClick = async () => {
@@ -31,6 +31,10 @@ export function GoogleSignInButton({
     // On success the browser is already on its way to Google, so the spinner just stays.
     if (error) {
       toast.error(error);
+      setBusy(false);
+    } else if (canDesktopGoogleSignIn()) {
+      // The app stays on this page while sign-in happens in the browser.
+      toast.info("Finish signing in using your browser.");
       setBusy(false);
     }
   };

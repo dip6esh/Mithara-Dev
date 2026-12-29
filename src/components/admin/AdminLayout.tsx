@@ -37,6 +37,7 @@ import { supabase } from "../../lib/supabase";
 import { CASH_ACCOUNTS_CACHE_KEY, SETTINGS_CACHE_KEY, cacheSet } from "../../lib/adminCache";
 import { unwrapSetting, isStoreClosed, DEFAULT_STORE_SETTINGS } from "../../lib/settings";
 import { AdminGuard } from "./AdminGuard";
+import { DownloadDesktopApp } from "./DownloadDesktopApp";
 import { ChangePasswordGate } from "./ChangePasswordGate";
 import { NewOrderAlert, OrderSoundToggle } from "./NewOrderAlert";
 import { LowStockWatcher } from "./LowStockAlert";
@@ -530,6 +531,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
           {/* User */}
           <div className={`relative border-t border-white/10 p-4 ${c ? "lg:p-3" : ""}`}>
+            <DownloadDesktopApp collapsed={c} />
             <div className={`flex items-center gap-3 rounded-xl bg-white/5 p-2.5 ${c ? "lg:flex-col lg:gap-2" : ""}`}>
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-gold text-sm font-bold text-[#1c1733]">
                 {initial}

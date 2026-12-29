@@ -1014,6 +1014,13 @@ function AdminMenuPage() {
   // While dragging, `dragOrder` holds the live order of the visible cards. On drop it is merged back
   // into the full menu (so filtered views reorder correctly) and saved as sequential sort_order values.
   const [dragId, setDragId] = useState<string | null>(null);
+  // Card size, remembered on this computer. Small cards fit many more on screen, which makes reordering easier.
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("mithara-menu-view") === "small");
+  const changeView = (small: boolean) => {
+    setCompact(small);
+    window.localStorage.setItem("mithara-menu-view", small ? "small" : "large");
+  };
+  const gridCols = compact ? "grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6" : "grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
   const orderRef = useRef<string[]>([]);
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -1064,7 +1071,7 @@ function AdminMenuPage() {
       }
     });
     prevRects.current = next;
-  }, [displayKey]);
+  }, [displayKey, compact]);
 
   const persistOrder = async (visibleOrder: string[]) => {
     const current = productsRef.current;
@@ -1425,7 +1432,20 @@ function AdminMenuPage() {
                 {c.label}
               </button>
             ))}
-            <span className="ml-auto flex items-center gap-1.5 text-[11px] text-neutral-500">
+            <div role="group" aria-label="View" className="ml-auto flex rounded-full border border-neutral-800 p-0.5">
+              {([["Large cards", false], ["Small cards", true]] as const).map(([label, small]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => changeView(small)}
+                  aria-pressed={compact === small}
+                  className={`adm-no-lift rounded-full px-3 py-1 text-[11px] font-semibold ${compact === small ? "bg-[#282345] text-white" : "text-neutral-400 hover:text-neutral-200"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="flex items-center gap-1.5 text-[11px] text-neutral-500">
               <GripVertical className="h-3.5 w-3.5 text-neutral-500" />
               Drag any card to reorder (on phones: drag the grip handle) · order shows on the website
               <span className="mx-1 text-neutral-700">|</span>
@@ -1464,7 +1484,7 @@ function AdminMenuPage() {
         ) : (
           <div
             ref={gridRef}
-            className={`relative grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 ${
+            className={`relative grid ${gridCols} ${
               dragId ? "[&_*]:!cursor-grabbing [&_.adm-card]:pointer-events-none" : ""
             }`}
           >
@@ -1537,7 +1557,7 @@ function AdminMenuPage() {
                   }`}
                 >
                   {/* Photo */}
-                  <div className="relative h-44 overflow-hidden">
+                  <div className={`relative overflow-hidden ${compact ? "h-28" : "h-44"}`}>
                     <div className={`h-full w-full transition-[filter,opacity] duration-500 ${dimmed ? "opacity-60 saturate-50" : p.status === "sold_out" ? "saturate-[.35]" : ""}`}>
                       <CardImage product={p} />
                     </div>
@@ -1555,7 +1575,7 @@ function AdminMenuPage() {
 
                     {/* Category + featured */}
                     <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                      <span className="rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#282345] uppercase shadow-sm backdrop-blur">
+                      <span className={`${compact ? "hidden" : ""} rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#282345] uppercase shadow-sm backdrop-blur`}>
                         {cat.label}
                       </span>
                       {p.is_featured && (
@@ -1583,15 +1603,18 @@ function AdminMenuPage() {
                   </div>
 
                   {/* Body */}
-                  <div className="flex flex-1 flex-col p-5">
-                    <h3 className="truncate font-serif text-lg font-semibold text-neutral-100 transition-colors duration-300 group-hover:text-amber-300">
+                  <div className={`flex flex-1 flex-col ${compact ? "p-3" : "p-5"}`}>
+                    <h3 title={p.name} className={`truncate font-serif ${compact ? "text-sm" : "text-lg"} font-semibold text-neutral-100 transition-colors duration-300 group-hover:text-amber-300`}>
                       {p.name}
                     </h3>
-                    <p className="mt-1 line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed text-neutral-400">
+                    {compact && (stock.level === "out" || stock.level === "low") && (
+                      <p className="mt-1 text-[11px] font-semibold text-rose-400">{stock.level === "out" ? "Out of stock" : "Running low"}</p>
+                    )}
+                    <p className={`${compact ? "hidden" : ""} mt-1 line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed text-neutral-400`}>
                       {p.description || "No description provided."}
                     </p>
 
-                    {p.allergens && p.allergens.length > 0 && (
+                    {!compact && p.allergens && p.allergens.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-1">
                         {p.allergens.slice(0, 4).map((a) => (
                           <span
@@ -1611,7 +1634,7 @@ function AdminMenuPage() {
 
                     {/* Stock box. Same height on every card, so a row of cards always lines up: one meter for a
                         single-price item, a compact two-column grid when sizes have their own limits. */}
-                    {(() => {
+                    {!compact && (() => {
                       const barOf = (level: string) => (level === "out" ? "bg-rose-500" : level === "low" ? "bg-[#d39c54]" : "bg-emerald-500");
                       const grid = stock.totalSizes > 1 && stock.sizes.length > 0;
                       const shown = stock.sizes.slice(0, 4);
@@ -1691,7 +1714,7 @@ function AdminMenuPage() {
                     })()}
 
                     {/* Actions */}
-                    <div className="mt-auto flex items-center gap-2 pt-4">
+                    <div className={`mt-auto flex items-center ${compact ? "gap-1 pt-2" : "gap-2 pt-4"}`}>
                       <button
                         onClick={() => handleOpenEdit(p)}
                         className="adm-no-lift group/edit flex flex-1 items-center justify-center gap-2 rounded-full bg-[#282345] py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#1c1733] hover:shadow-md hover:shadow-[#282345]/30"

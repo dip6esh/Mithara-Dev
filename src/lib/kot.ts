@@ -204,6 +204,12 @@ export function buildKotHtml(order: Order, width: KotWidth): string {
 <body>${kotBody(order, width)}</body></html>`;
 }
 
+type DesktopWindow = Window & {
+  mitharaDesktop?: {
+    printKot: (job: { html: string; widthMm: number; heightMm: number }) => Promise<{ ok: boolean; cancelled?: boolean; error?: string }>;
+  };
+};
+
 const PRINT_ROOT_ID = "kot-print-root";
 const PRINT_STYLE_ID = "kot-print-style";
 
@@ -257,6 +263,17 @@ ${base}
     html, body { width: ${W}mm !important; height: ${heightMm}mm !important; max-height: ${heightMm}mm !important; overflow: hidden !important; }
     ${sel} { height: ${heightMm}mm !important; overflow: hidden !important; break-after: avoid !important; page-break-after: avoid !important; }
   }`;
+
+  // Desktop app: send the slip straight to the thermal printer. Browsers and older app versions skip this.
+  const desktop = (window as DesktopWindow).mitharaDesktop;
+  if (desktop) {
+    removePrintNodes();
+    const html = buildKotHtml(order, width).replace("</style>", `  @page { size: ${W}mm ${heightMm}mm; margin: 0; }\n</style>`);
+    void desktop.printKot({ html, widthMm: W, heightMm }).then((r) => {
+      if (!r.ok && !r.cancelled) window.alert(`KOT did not print: ${r.error}`);
+    });
+    return;
+  }
 
   // Clean up a little after the dialog closes. The delay lets phones finish saving the PDF first.
   window.addEventListener("afterprint", () => window.setTimeout(removePrintNodes, 3000), { once: true });

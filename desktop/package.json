@@ -1,7 +1,7 @@
 {
   "name": "mithara-admin",
   "productName": "Mithara Admin",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "Mithara management system (orders, kitchen, invoices, menu, revenue)",
   "main": "main.js",
   "author": "Mithara",
@@ -24,6 +24,7 @@
     },
     "files": [
       "main.js",
+      "preload.js",
       "offline.html",
       "splash.html",
       "config.json",

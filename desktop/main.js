@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, Menu, shell, dialog, session } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, shell, dialog, session, ipcMain } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -163,6 +163,75 @@ function startUpdateChecks() {
   setInterval(() => checkForUpdates(false), UPDATE_CHECK_EVERY_MS);
 }
 
+/* ------------------------------ KOT printing ------------------------------ */
+// Electron has no print preview, so the KOT goes straight to the thermal printer chosen on this PC.
+const printerFile = () => path.join(app.getPath("userData"), "kot-printer.json");
+
+function savedPrinter() {
+  try {
+    return JSON.parse(fs.readFileSync(printerFile(), "utf8")).name || "";
+  } catch {
+    return "";
+  }
+}
+
+async function choosePrinter() {
+  const printers = await page().getPrintersAsync();
+  if (!printers.length) {
+    await dialog.showMessageBox(win, { type: "warning", message: "No printers found on this computer." });
+    return "";
+  }
+  const current = savedPrinter();
+  const { response } = await dialog.showMessageBox(win, {
+    type: "question",
+    title: "KOT printer",
+    message: "Which printer should print KOTs?",
+    detail: current ? `Current: ${current}` : "You can change this later from the Mithara menu.",
+    buttons: [...printers.map((p) => p.displayName || p.name), "Cancel"],
+    cancelId: printers.length,
+    noLink: true,
+  });
+  if (response >= printers.length) return "";
+  const { name } = printers[response];
+  fs.writeFileSync(printerFile(), JSON.stringify({ name }));
+  return name;
+}
+
+async function printKot({ html, widthMm, heightMm }) {
+  let deviceName = savedPrinter();
+  const printers = await page().getPrintersAsync();
+  if (!printers.some((p) => p.name === deviceName)) deviceName = await choosePrinter();
+  if (!deviceName) return { ok: false, cancelled: true };
+
+  const slip = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } });
+  try {
+    await slip.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
+    return await new Promise((resolve) => {
+      slip.webContents.print(
+        {
+          silent: true,
+          deviceName,
+          printBackground: true,
+          margins: { marginType: "none" },
+          pageSize: { width: Math.round(widthMm * 1000), height: Math.round(heightMm * 1000) }, // microns
+        },
+        (ok, reason) => resolve({ ok, error: ok ? "" : `${reason} (printer: ${deviceName})` })
+      );
+    });
+  } finally {
+    slip.destroy();
+  }
+}
+
+ipcMain.handle("print-kot", async (event, job) => {
+  if (!isAllowedInApp(event.senderFrame.url)) return { ok: false, error: "Not allowed" };
+  try {
+    return await printKot(job);
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+});
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1400,
@@ -182,7 +251,7 @@ function createWindow() {
 
   // The admin page loads in a separate view that is NOT on screen yet.
   view = new WebContentsView({
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.js") },
   });
   view.setBackgroundColor("#ffffff");
 
@@ -259,6 +328,7 @@ function buildMenu() {
           { type: "separator" },
           { label: "Reload", accelerator: "CmdOrCtrl+R", click: () => void clearSavedSiteFiles().then(() => go(START)) },
           { label: "Print…", accelerator: "CmdOrCtrl+P", click: () => page().print() },
+          { label: "Choose KOT printer…", click: () => void choosePrinter() },
           { type: "separator" },
           { role: "quit" },
         ],

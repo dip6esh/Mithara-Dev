@@ -71,6 +71,7 @@ import { DeleteMenuItemDialog } from "../../components/admin/DeleteMenuItemDialo
 import { MenuCleanupDialog } from "../../components/admin/MenuCleanupDialog";
 import { removeUnusedMenuImages, uploadMenuImage } from "../../lib/menuImages";
 import { parsePricing } from "../../lib/enquiry";
+import { CardPrice } from "../../components/admin/CardPrice";
 import { priceLabelOf, variantIdOf } from "../../lib/menuCsv";
 import { VariantEditor, blankVariant, checkVariants, newVariantKey, type EditVariant } from "../../components/admin/VariantEditor";
 
@@ -1565,12 +1566,6 @@ function AdminMenuPage() {
                       />
                     </div>
 
-                    {/* Price */}
-                    <div className="absolute bottom-3 left-3">
-                      <span className="rounded-full bg-[#1c1733]/70 px-3 py-1 font-mono text-xs font-bold text-[#ebb976] backdrop-blur-md">
-                        {p.price_label || "—"}
-                      </span>
-                    </div>
                   </div>
 
                   {/* Body */}
@@ -1578,6 +1573,7 @@ function AdminMenuPage() {
                     <h3 title={p.name} className={`truncate font-serif ${compact ? "text-sm" : "text-lg"} font-semibold text-neutral-100 transition-colors duration-300 group-hover:text-amber-300`}>
                       {p.name}
                     </h3>
+                    <CardPrice label={p.price_label} compact={compact} />
                     {compact && (stock.level === "out" || stock.level === "low") && (
                       <p className="mt-1 text-[11px] font-semibold text-rose-400">{stock.level === "out" ? "Out of stock" : "Running low"}</p>
                     )}

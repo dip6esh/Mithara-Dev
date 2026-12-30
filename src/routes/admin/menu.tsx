@@ -59,6 +59,9 @@ import {
   FilePen,
   type LucideIcon,
 } from "lucide-react";
+import { CircleHelp, Grid3x3 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../../components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { Tip } from "../../components/admin/Tip";
 import { CountUp } from "../../components/admin/CountUp";
@@ -439,36 +442,6 @@ function CardImage({ product }: { product: Product }) {
   );
 }
 
-function SummaryTile({
-  icon: Icon,
-  label,
-  value,
-  tone,
-  index,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: number;
-  tone: string;
-  index: number;
-}) {
-  return (
-    <div
-      style={{ ["--i" as string]: index }}
-      className="adm-card adm-item flex items-center gap-3 overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-sm"
-    >
-      <div className={`adm-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>
-        <Icon className="h-5 w-5" />
-      </div>
-      <div className="min-w-0">
-        <p className="font-serif text-2xl leading-none font-semibold text-foreground">
-          <CountUp value={value} />
-        </p>
-        <p className="mt-1 truncate text-xs font-medium text-muted-foreground">{label}</p>
-      </div>
-    </div>
-  );
-}
 
 function CardSkeleton() {
   return (
@@ -1318,60 +1291,66 @@ function AdminMenuPage() {
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">
-              Menu & Stock Control
-            </h1>
+                        <div className="flex items-center gap-2">
+              <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">
+                Menu & Stock Control
+              </h1>
+              <Popover>
+                <PopoverTrigger aria-label="About this page" className="rounded-full p-1 text-muted-foreground hover:text-foreground">
+                  <CircleHelp className="h-4.5 w-4.5" />
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-80 space-y-2 text-sm">
+                  <p><b>Reorder:</b> drag any card. On phones, drag the grip handle. The website shows items in the same order.</p>
+                  <p><b>Manage:</b> import or export the menu, change prices, or clean up.</p>
+                  <p><b>Small cards:</b> fits more items on screen, which makes dragging easier.</p>
+                </PopoverContent>
+              </Popover>
+            </div>
+            <p className="mt-1 text-xs text-neutral-400">
+              {products.length} items · {count((p) => p.status === "active")} live
+              {count((p) => p.status === "sold_out" || stockOf(p).level === "out") > 0 && (
+                <span className="font-semibold text-rose-500"> · {count((p) => p.status === "sold_out" || stockOf(p).level === "out")} sold out</span>
+              )}
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={() => fetchProducts()}
               disabled={isLoading}
-              className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-4 py-2 text-xs font-medium text-neutral-300 shadow-sm hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-60"
+              aria-label="Refresh"
+              title="Refresh"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-neutral-800 bg-neutral-900 text-neutral-300 shadow-sm disabled:opacity-60"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              <span>Refresh</span>
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
             </button>
-            <button
-              onClick={() => setShowImport(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-4 py-2 text-xs font-medium text-neutral-300 shadow-sm hover:border-[#d39c54]/50 hover:text-amber-300"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Import / Export</span>
-            </button>
-            <button
-              onClick={() => setShowCleanup(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-4 py-2 text-xs font-medium text-neutral-300 shadow-sm hover:border-amber-500/40 hover:text-amber-300"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clean up</span>
-            </button>
-            <button
-              onClick={openPrices}
-              className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-4 py-2 text-xs font-medium text-neutral-300 shadow-sm hover:border-[#d39c54]/50 hover:text-amber-300"
-            >
-              <IndianRupee className="h-3.5 w-3.5" />
-              <span>Prices</span>
-            </button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger className="inline-flex h-9 items-center gap-1.5 rounded-full border border-neutral-800 bg-neutral-900 px-4 text-xs font-medium text-neutral-300 shadow-sm">
+                Manage <ChevronDown className="h-3.5 w-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onSelect={() => setShowImport(true)}>
+                  <FileSpreadsheet className="h-4 w-4" /> Import / Export
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openPrices()}>
+                  <IndianRupee className="h-4 w-4" /> Prices
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setShowCleanup(true)}>
+                  <Trash2 className="h-4 w-4" /> Clean up
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <button
               onClick={handleOpenAdd}
-              className="group inline-flex items-center gap-2 rounded-full bg-[#282345] px-5 py-2 text-xs font-semibold text-white shadow-md shadow-[#282345]/25 hover:-translate-y-0.5 hover:bg-[#1c1733] hover:shadow-lg hover:shadow-[#282345]/35"
+              className="inline-flex h-9 items-center gap-2 rounded-full bg-[#282345] px-4 text-xs font-semibold text-white shadow-md hover:bg-[#1c1733]"
             >
-              <Plus className="h-4 w-4 text-[#ebb976] transition-transform duration-300 group-hover:rotate-90" />
-              <span>Add New Delicacy</span>
+              <Plus className="h-4 w-4 text-[#ebb976]" /> Add item
             </button>
           </div>
         </div>
 
-        {/* Summary */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <SummaryTile index={0} icon={UtensilsCrossed} label="Total delicacies" value={products.length} tone="bg-[#282345]/8 text-[#282345]" />
-          <SummaryTile index={1} icon={PackageCheck} label="Live on website" value={count((p) => p.status === "active")} tone="bg-emerald-500/10 text-emerald-600" />
-          <SummaryTile index={2} icon={PackageX} label="Sold out" value={count((p) => p.status === "sold_out" || stockOf(p).level === "out")} tone="bg-rose-500/10 text-rose-500" />
-          <SummaryTile index={3} icon={CircleDashed} label="Hidden or draft" value={count((p) => p.status === "hidden" || p.status === "draft")} tone="bg-[#d39c54]/15 text-[#a8691d]" />
-        </div>
-
-        {/* Filters */}
+{/* Filters */}
         <div className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4 shadow-sm">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative lg:max-w-sm lg:flex-1">
@@ -1416,45 +1395,37 @@ function AdminMenuPage() {
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {statusChips.map((c) => (
-              <button
-                key={c.value}
-                onClick={() => setStatusFilter(c.value)}
-                className={`adm-no-lift rounded-full border px-3 py-1 text-[11px] font-semibold transition-all duration-200 ${
-                  statusFilter === c.value
-                    ? "border-[#d39c54] bg-[#d39c54]/15 text-amber-300"
-                    : "border-neutral-800 text-neutral-400 hover:border-neutral-700 hover:text-neutral-200"
-                }`}
+<select
+                aria-label="Status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                className="rounded-full border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs font-semibold text-neutral-300"
               >
-                {c.label}
-              </button>
-            ))}
-            <div role="group" aria-label="View" className="ml-auto flex rounded-full border border-neutral-800 p-0.5">
-              {([["Large cards", false], ["Small cards", true]] as const).map(([label, small]) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => changeView(small)}
-                  aria-pressed={compact === small}
-                  className={`adm-no-lift rounded-full px-3 py-1 text-[11px] font-semibold ${compact === small ? "bg-[#282345] text-white" : "text-neutral-400 hover:text-neutral-200"}`}
-                >
-                  {label}
-                </button>
-              ))}
+                {statusChips.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <div role="group" aria-label="View" className="flex self-start rounded-full border border-neutral-800 p-0.5">
+                {([["Large cards", false, LayoutGrid], ["Small cards", true, Grid3x3]] as const).map(([label, small, Icon]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => changeView(small)}
+                    aria-pressed={compact === small}
+                    aria-label={label}
+                    title={label}
+                    className={`adm-no-lift rounded-full p-2 ${compact === small ? "bg-[#282345] text-white" : "text-neutral-400 hover:text-neutral-200"}`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </button>
+                ))}
+              </div>
             </div>
-            <span className="flex items-center gap-1.5 text-[11px] text-neutral-500">
-              <GripVertical className="h-3.5 w-3.5 text-neutral-500" />
-              Drag any card to reorder (on phones: drag the grip handle) · order shows on the website
-              <span className="mx-1 text-neutral-700">|</span>
-              Showing {filteredProducts.length} of {products.length}
-            </span>
           </div>
-        </div>
 
-        {/* Product cards */}
+{/* Product cards */}
         {isLoading && products.length === 0 ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {Array.from({ length: 6 }).map((_, i) => (

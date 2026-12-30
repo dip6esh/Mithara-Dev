@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { PageHeader } from "../../components/admin/ui";
 import { createPortal } from "react-dom";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
@@ -59,8 +60,7 @@ import {
   FilePen,
   type LucideIcon,
 } from "lucide-react";
-import { CircleHelp, Grid3x3 } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
+import { Grid3x3 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../../components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { Tip } from "../../components/admin/Tip";
@@ -1290,33 +1290,13 @@ function AdminMenuPage() {
     <>
       <div className="adm-stagger space-y-6">
         {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-                        <div className="flex items-center gap-2">
-              <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">
-                Menu & Stock Control
-              </h1>
-              <Popover>
-                <PopoverTrigger aria-label="About this page" className="rounded-full p-1 text-muted-foreground hover:text-foreground">
-                  <CircleHelp className="h-4.5 w-4.5" />
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-80 space-y-2 text-sm">
-                  <p><b>Reorder:</b> drag any card. On phones, drag the grip handle. The website shows items in the same order.</p>
+        <PageHeader title="Menu" help={<><p><b>Reorder:</b> drag any card. On phones, drag the grip handle. The website shows items in the same order.</p>
                   <p><b>Manage:</b> import or export the menu, change prices, or clean up.</p>
-                  <p><b>Small cards:</b> fits more items on screen, which makes dragging easier.</p>
-                </PopoverContent>
-              </Popover>
-            </div>
-            <p className="mt-1 text-xs text-neutral-400">
-              {products.length} items · {count((p) => p.status === "active")} live
+                  <p><b>Small cards:</b> fits more items on screen, which makes dragging easier.</p></>} subtitle={<>{products.length} items · {count((p) => p.status === "active")} live
               {count((p) => p.status === "sold_out" || stockOf(p).level === "out") > 0 && (
                 <span className="font-semibold text-rose-500"> · {count((p) => p.status === "sold_out" || stockOf(p).level === "out")} sold out</span>
-              )}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
+              )}</>}>
+          <button
               onClick={() => fetchProducts()}
               disabled={isLoading}
               aria-label="Refresh"
@@ -1348,8 +1328,7 @@ function AdminMenuPage() {
             >
               <Plus className="h-4 w-4 text-[#ebb976]" /> Add item
             </button>
-          </div>
-        </div>
+        </PageHeader>
 
 {/* Filters */}
         <div className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4 shadow-sm">

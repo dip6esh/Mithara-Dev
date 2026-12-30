@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { PageHeader } from "../../components/admin/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { CUSTOMERS_CACHE_KEY, cacheGet, cacheSet, hasCache, useCachedState } from "../../lib/adminCache";
@@ -78,16 +79,7 @@ function AdminCustomersPage() {
     <>
       <div className="adm-stagger space-y-6">
         {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">
-              Customer Directory
-            </h1>
-            <p className="mt-1 text-xs text-neutral-400">
-              Profiles, lifetime order history, and saved address books
-            </p>
-          </div>
-
+        <PageHeader title="Customers" help={<p>Profiles, lifetime order history, and saved address books.</p>}>
           <button
             onClick={() => fetchCustomers()}
             disabled={isLoading}
@@ -96,7 +88,7 @@ function AdminCustomersPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
             <span>Refresh</span>
           </button>
-        </div>
+        </PageHeader>
 
         {/* Search */}
         <div className="relative max-w-md">

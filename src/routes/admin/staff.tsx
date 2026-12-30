@@ -1,4 +1,5 @@
 import { SetupNote } from "../../components/admin/SetupNote";
+import { PageHeader } from "../../components/admin/ui";
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Copy, Crown, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserX, UserCheck, X } from "lucide-react";
@@ -70,13 +71,7 @@ function StaffPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-3xl font-semibold text-foreground">Staff &amp; access</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Give each person a sign-in and choose what they can do. A person can have more than one role.
-          </p>
-        </div>
+      <PageHeader title="Staff" help={<p>Give each person a sign-in and choose what they can do. A person can have more than one role.</p>}>
         <button
           onClick={() => setShowAdd(true)}
           disabled={notMigrated}
@@ -85,7 +80,7 @@ function StaffPage() {
           <Plus className="h-4 w-4" />
           Add staff
         </button>
-      </div>
+        </PageHeader>
 
       {notMigrated && (
         <SetupNote title="Staff needs a database update">

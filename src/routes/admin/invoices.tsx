@@ -1,4 +1,5 @@
 import { PaymentsTabs } from "../../components/admin/PaymentsTabs";
+import { PageHeader } from "../../components/admin/ui";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Banknote, ChevronDown, CreditCard, Download, ExternalLink, FileText, RefreshCw, Search } from "lucide-react";
@@ -182,14 +183,7 @@ function AdminInvoicesPage() {
   return (
     <>
       <div className="adm-stagger space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">Payments</h1>
-            <p className="mt-1 text-xs text-neutral-400">
-              Invoices are created automatically when a payment is received.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+        <PageHeader title="Payments" help={<p>Invoices are created automatically when a payment is received.</p>}>
             <button
               onClick={exportCsv}
               disabled={filtered.length === 0}
@@ -207,8 +201,7 @@ function AdminInvoicesPage() {
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
             </button>
-          </div>
-        </div>
+        </PageHeader>
 
         <PaymentsTabs active="invoices" />
 

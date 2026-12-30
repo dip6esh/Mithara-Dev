@@ -102,7 +102,7 @@ function SettleUpPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Payments" subtitle="Cash riders collected on delivery and refunds they paid, counted against what the shop owes them.">
+      <PageHeader title="Payments" help={<p>Cash riders collected on delivery and refunds they paid, counted against what the shop owes them.</p>}>
         <RefreshButton onClick={() => void refresh()} loading={loading} />
       </PageHeader>
 

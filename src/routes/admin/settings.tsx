@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { PageHeader } from "../../components/admin/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
 import { SETTINGS_CACHE_KEY, cacheGet, cacheSet, hasCache } from "../../lib/adminCache";
@@ -262,13 +263,7 @@ function AdminSettingsPage() {
   return (
     <div className="mx-auto max-w-6xl">
       {/* Page header */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-serif text-2xl font-bold tracking-tight text-neutral-100 sm:text-3xl">Settings</h1>
-          <p className="mt-1 text-xs text-neutral-400">
-            Store hours, delivery, tax, invoices and contact details. Changes go live on the storefront when you save.
-          </p>
-        </div>
+      <PageHeader title="Settings" help={<p>Store hours, delivery, tax, invoices and contact details. Changes go live on the storefront when you save.</p>}>
         <button
           type="button"
           onClick={() => void fetchSettings()}
@@ -278,7 +273,7 @@ function AdminSettingsPage() {
           <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
           <span>Reload settings</span>
         </button>
-      </div>
+        </PageHeader>
 
       {/* Mobile section chips */}
       <div className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1 lg:hidden">

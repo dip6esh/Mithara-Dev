@@ -1,3 +1,5 @@
+import { CircleHelp } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, RefreshCw, X } from "lucide-react";
@@ -60,16 +62,31 @@ export const btn = {
 export function PageHeader({
   title,
   subtitle,
+  help,
   children,
 }: {
   title: string;
   subtitle?: ReactNode;
+  /** Explanation shown behind a (?) beside the title. */
+  help?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 lg:shrink-0">
+    <div className="flex flex-wrap items-start justify-between gap-4 lg:shrink-0">
       <div className="min-w-0">
-        <h1 className={PAGE_TITLE}>{title}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className={PAGE_TITLE}>{title}</h1>
+          {help ? (
+            <Popover>
+              <PopoverTrigger aria-label={`About ${title}`} className="rounded-full p-1 text-muted-foreground hover:text-foreground">
+                <CircleHelp className="h-4.5 w-4.5" />
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-80 space-y-2 text-sm">
+                {help}
+              </PopoverContent>
+            </Popover>
+          ) : null}
+        </div>
         <span className="mt-2 block h-[3px] w-10 rounded-full bg-[#d39c54]" aria-hidden="true" />
         {subtitle ? <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p> : null}
       </div>

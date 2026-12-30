@@ -1,7 +1,7 @@
 {
   "name": "mithara-admin",
   "productName": "Mithara Admin",
-  "version": "1.1.9",
+  "version": "1.2.0",
   "description": "Mithara Admin",
   "main": "main.js",
   "author": "Mithara",
@@ -12,7 +12,7 @@
     "release": "electron-builder --win nsis portable --publish always"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
+    "electron": "45.7.0",
     "electron-builder": "^25.1.8"
   },
   "build": {

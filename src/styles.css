@@ -679,3 +679,17 @@ html:has(.admin-theme) { background-color: #f5f3fa; }
   .adm-logo { transition: filter 0.4s ease; }
   .adm-logo-hit:hover .adm-logo { transform: none; }
 }
+
+/* ---- Menu item editor: plain white fields, one accent colour, quiet hover ---- */
+.adm-editor :is(input:not([type="checkbox"]), textarea, select, label, li, div).bg-neutral-950 { background-color: #fff !important; border-color: #dcd8e8 !important; border-radius: 8px; }
+.adm-editor :is(input, textarea, select):focus { border-color: #282345 !important; box-shadow: 0 0 0 1px #282345 !important; outline: none; }
+.adm-editor input[type="checkbox"] { accent-color: #282345; }
+.adm-editor .rounded-xl, .adm-editor .rounded-2xl { border-radius: 8px; }
+/* Choices (category, status): one joined control, the chosen one filled. */
+.adm-editor .adm-seg { border: 1px solid #dcd8e8; border-radius: 8px; padding: 3px; background: #fff; }
+.adm-editor .adm-seg button { border: 0; border-radius: 6px; background: transparent; color: #5f587d; }
+.adm-editor .adm-seg button:hover { background: #f4f3f8; color: #282345; }
+.adm-editor .adm-seg button[aria-checked="true"] { background: #282345; color: #fff; }
+.adm-editor button:hover, .adm-editor button:active { transform: none !important; box-shadow: none !important; }
+.adm-editor button[type="submit"] { background-color: #282345 !important; color: #fff !important; }
+.adm-editor button[type="submit"]:hover:not(:disabled) { background-color: #3d3566 !important; }

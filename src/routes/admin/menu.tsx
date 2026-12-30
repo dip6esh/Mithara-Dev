@@ -149,7 +149,7 @@ function Segmented<T extends string>({
   options: Array<{ value: T; label: string; icon: LucideIcon; hint: string; on: string }>;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1.5">
+    <div role="radiogroup" aria-label={label} className="adm-seg grid auto-cols-fr grid-flow-col gap-1">
       {options.map((o) => {
         const Icon = o.icon;
         const active = value === o.value;
@@ -160,9 +160,7 @@ function Segmented<T extends string>({
               role="radio"
               aria-checked={active}
               onClick={() => onChange(o.value)}
-              className={`adm-no-lift flex w-full items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-medium transition-colors ${
-                active ? o.on : "border-neutral-800 bg-neutral-950 text-neutral-400 hover:text-neutral-200"
-              }`}
+              className="adm-no-lift flex w-full items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium"
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="truncate">{o.label}</span>
@@ -1837,7 +1835,7 @@ function AdminMenuPage() {
           ];
           return (
           <ModalBackdrop onClose={() => setIsModalOpen(false)}>
-            <div className="adm-modal relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900 text-neutral-200 shadow-2xl">
+            <div className="adm-modal adm-editor relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900 text-neutral-200 shadow-2xl">
               {/* Header */}
               <div className="flex items-center gap-3 px-5 pt-5 pb-3 sm:px-6">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">

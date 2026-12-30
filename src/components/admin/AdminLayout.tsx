@@ -38,6 +38,7 @@ import { CASH_ACCOUNTS_CACHE_KEY, SETTINGS_CACHE_KEY, cacheSet } from "../../lib
 import { unwrapSetting, isStoreClosed, DEFAULT_STORE_SETTINGS } from "../../lib/settings";
 import { AdminGuard } from "./AdminGuard";
 import { DownloadDesktopApp } from "./DownloadDesktopApp";
+import { EmailInfo } from "./EmailInfo";
 import { ChangePasswordGate } from "./ChangePasswordGate";
 import { NewOrderAlert, OrderSoundToggle } from "./NewOrderAlert";
 import { LowStockWatcher } from "./LowStockAlert";
@@ -333,7 +334,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const currentItem = ALL_ITEMS.find(
     (i) => currentPath === i.href || currentPath.startsWith(i.href + "/")
   );
-  const shownName = displayName || user?.email || "Administrator";
+  const shownName = displayName || user?.email?.split("@")[0] || "Administrator";
   const initial = (shownName[0] ?? "A").toUpperCase();
 
   const pillClass = `inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors sm:px-3.5 sm:text-[13px] ${
@@ -434,7 +435,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Nav */}
-          <nav className="adm-nav-scroll relative flex-1 space-y-6 overflow-x-hidden overflow-y-auto px-3 py-4">
+          <nav className={`adm-nav-scroll ${c ? "adm-nav-collapsed" : ""} relative flex-1 space-y-6 overflow-x-hidden overflow-y-auto px-3 py-4`}>
             {navGroups.map((group) => (
               <div key={group.title}>
                 {/* Same height in both states, so nothing below it moves while the sidebar opens or closes. */}
@@ -537,9 +538,10 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                 {initial}
               </div>
               <div className={`min-w-0 flex-1 ${c ? "lg:hidden" : "adm-fade-in"}`}>
-                <p className="truncate text-[13px] font-semibold text-white">
-                  {shownName}
-                </p>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-[13px] font-semibold text-white">{shownName}</p>
+                  {user?.email && <EmailInfo email={user.email} />}
+                </div>
                 <p className="text-xs text-[#ebb976]/80">{roleSummary(roles)}</p>
               </div>
               <button

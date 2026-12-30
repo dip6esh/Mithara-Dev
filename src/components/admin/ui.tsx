@@ -124,7 +124,7 @@ const TONE: Record<Tone, string> = {
 /** Small pill for a status or a count. The colour always means the same thing (see top of file). */
 export function StatusChip({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[tone]}`}>
+    <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${TONE[tone]}`}>
       {children}
     </span>
   );

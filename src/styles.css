@@ -648,6 +648,12 @@ html:has(.admin-theme) { background-color: #f5f3fa; }
 .adm-nav-scroll:hover::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .28); }
 .adm-nav-scroll::-webkit-scrollbar-thumb:hover { background-color: rgba(211, 156, 84, .9); }
 
+/* Narrow (icons only) sidebar: no scrollbar, so it takes no width and the icons stay centred. Still scrolls. */
+@media (min-width: 1024px) {
+  .adm-nav-scroll.adm-nav-collapsed { scrollbar-width: none; }
+  .adm-nav-scroll.adm-nav-collapsed::-webkit-scrollbar { display: none; }
+}
+
 
 /* ---- Admin sidebar: logo hover and soft fade-in ---- */
 @keyframes adm-fade-in {

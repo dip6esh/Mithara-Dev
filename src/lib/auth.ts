@@ -152,7 +152,8 @@ function computeState(session: Session | null): AuthState {
   const staffKnown = !!user && !owner && staffLoadedFor === user.id;
   const roles: AppRole[] = owner ? ["owner"] : staffKnown && staffProfile ? staffProfile.roles : [];
   const displayName = owner
-    ? ((user?.user_metadata?.display_name as string | undefined) ?? null)
+    // A name set in the app, otherwise the one from the Google account.
+    ? ((user?.user_metadata?.display_name || user?.user_metadata?.full_name || user?.user_metadata?.name || null) as string | null)
     : staffKnown
       ? (staffProfile?.displayName ?? null)
       : null;

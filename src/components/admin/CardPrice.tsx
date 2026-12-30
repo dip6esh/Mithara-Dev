@@ -31,3 +31,12 @@ export function CardPrice({ label, compact }: { label: string | null | undefined
     </div>
   );
 }
+
+/** One short price for a list row: "₹400" or "₹700 – ₹1,800". */
+export function priceRange(label: string | null | undefined): string {
+  const amounts = parsePricing(label || "").options.map((o) => o.amount).filter((n): n is number => typeof n === "number" && n > 0);
+  if (amounts.length === 0) return label || "";
+  const low = Math.min(...amounts);
+  const high = Math.max(...amounts);
+  return low === high ? formatINR(low) : `${formatINR(low)} – ${formatINR(high)}`;
+}

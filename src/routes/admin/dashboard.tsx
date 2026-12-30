@@ -1,3 +1,4 @@
+import { priceRange } from "../../components/admin/CardPrice";
 import { useState, useEffect, useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { supabase } from "../../lib/supabase";
@@ -577,11 +578,11 @@ function AdminDashboardPage() {
                   const { level, text } = stockLevel(p, variants);
                   return (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <Link to="/admin/menu" className="min-w-0">
+                      <Link to="/admin/menu" className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-foreground">{p.name}</span>
                         <span className="block truncate text-xs text-muted-foreground">
                           {CATEGORY_LABEL[p.category] ?? p.category}
-                          {p.price_label ? `, ${p.price_label}` : ""}
+                          {p.price_label ? ` · ${priceRange(p.price_label)}` : ""}
                         </span>
                       </Link>
                       {level === "out" ? (
